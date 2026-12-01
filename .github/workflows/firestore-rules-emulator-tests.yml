@@ -10,6 +10,7 @@ on:
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
       - 'index.html'
+      - 'indian-message-push-worker.js'
       - 'games.html'
       - 'indian-racing.html'
       - 'indian-firestore-rules-racing-review.txt'
@@ -24,6 +25,7 @@ on:
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
       - 'index.html'
+      - 'indian-message-push-worker.js'
       - 'public-profile-migration.js'
       - '.github/workflows/firestore-rules-emulator-tests.yml'
 

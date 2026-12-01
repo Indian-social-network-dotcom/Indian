@@ -36,6 +36,23 @@ async function seed(path, data) {
   });
 }
 
+test("Uran views: each playback creates a separate record owned by the signed-in viewer", async () => {
+  const first = doc(db("alice"), "uranShorts/video-1/views/view-event-1");
+  const second = doc(db("alice"), "uranShorts/video-1/views/view-event-2");
+  const view = {
+    uid: "alice", displayName: "Alice", photoURL: "", viewedAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(first, view));
+  await assertSucceeds(setDoc(second, view));
+  await assertSucceeds(getDocs(collection(db("bob"), "uranShorts/video-1/views")));
+  await assertFails(setDoc(doc(db("bob"), "uranShorts/video-1/views/fake-event"), {
+    ...view, uid: "alice"
+  }));
+  await assertFails(setDoc(doc(db("alice"), "uranShorts/video-1/views/spoofed-user"), {
+    ...view, uid: "bob"
+  }));
+});
+
 test("publicProfiles: signed-in read, owner-only validated writes", async () => {
   await seed("publicProfiles/alice", { uid: "alice", displayName: "Alice" });
   await assertSucceeds(getDoc(doc(db("bob"), "publicProfiles/alice")));

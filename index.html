@@ -8195,7 +8195,7 @@ window.openIndianGames=function(){window.location.href='games.html';};
   'use strict';
   var currentRoute = 'home';
   var authClassPreviouslyRequired = document.body.classList.contains('auth-required');
-  var sectionIds = ['homeSection','homeStoriesSection','homeMixedFeed','shortsSection','postsSection','firebaseSection','notificationSetupSection','searchSection','storiesSection','notificationsSection','feedbackSection','messagesSection','profileSection','liveZoneSection','helpSection','peopleSection','placeSection'];
+  var sectionIds = ['homeSection','homeStoriesSection','homeMixedFeed','shortsSection','postsSection','firebaseSection','notificationSetupSection','searchSection','storiesSection','notificationsSection','feedbackSection','messagesSection','profileSection','liveZoneSection','helpSection','peopleSection','placeSection','indianShortsViewer'];
   var routeSections = {
     home: ['homeStoriesSection','homeMixedFeed'],
     notificationSetup: ['notificationSetupSection'],
@@ -8208,9 +8208,10 @@ window.openIndianGames=function(){window.location.href='games.html';};
     help: ['helpSection'],
     notifications: ['notificationsSection'],
     feedback: ['feedbackSection'],
-    profile: ['profileSection']
+    profile: ['profileSection'],
+    uran: ['indianShortsViewer']
   };
-  var routeTitles = {home:'Home',notificationSetup:'Notifications',search:'Search',place:'Place',stories:'Story',posts:'Post',messages:'Messages',live:'Live Zone',help:'Help',notifications:'Notifications',feedback:'Feedback',profile:'Profile'};
+  var routeTitles = {home:'Home',notificationSetup:'Notifications',search:'Search',place:'Place',stories:'Story',posts:'Post',messages:'Messages',live:'Live Zone',help:'Help',notifications:'Notifications',feedback:'Feedback',profile:'Profile',uran:'Uran'};
   function byId(id){return document.getElementById(id);}
   function appIsSignedOut(){return document.body.classList.contains('auth-required');}
   function shouldShowNotificationSetup(){
@@ -8268,13 +8269,14 @@ window.openIndianGames=function(){window.location.href='games.html';};
       try{history.replaceState({indianApp:true,route:route},'', '#'+route);}catch(e){}
     }
     currentRoute=route;
-    if(document.body){document.body.classList.toggle('indian-home-route',route==='home');document.body.classList.remove('indian-bottom-nav-hidden');}
+    document.dispatchEvent(new CustomEvent('indian-route-changed',{detail:{route:route}}));
+    if(document.body){document.body.classList.toggle('indian-home-route',route==='home');document.body.classList.toggle('indian-uran-route',route==='uran');document.body.classList.remove('indian-bottom-nav-hidden');}
     var visible=routeSections[route]||routeSections.home;
     sectionIds.forEach(function(id){
       var el=byId(id); if(!el)return;
       if(id==='firebaseSection'){el.style.display='none';return;}
       if(id==='homeSection'){el.style.display='none';return;}
-      el.style.display=visible.indexOf(id)>=0?'block':'none';
+      el.style.display=visible.indexOf(id)>=0?(id==='indianShortsViewer'?'flex':'block'):'none';
     });
     var back=byId('indianRouteBackBar'); if(back)back.hidden=(route==='home');
     refreshSelectedNav(route);
@@ -8302,6 +8304,7 @@ window.openIndianGames=function(){window.location.href='games.html';};
   }
   function navigate(route){applyRoute(route,true,true);}
   window.indianNavigate = navigate;
+  window.indianReplaceRoute = function(route){applyRoute(route,false,true);};
   window.indianGoBack = function(){
     if(currentRoute==='home'){return;}
     if(history.state && history.state.indianApp){history.back();}
@@ -9088,7 +9091,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 </script>
 
 <link rel="stylesheet" href="shorts.css">
-<div id="indianShortsViewer" role="dialog" aria-modal="true" aria-labelledby="isvHeading" aria-describedby="isvStatus" tabindex="-1">
+<main id="indianShortsViewer" aria-labelledby="isvHeading" aria-describedby="isvStatus" tabindex="-1">
  <div class="isv-shell">
   <header class="isv-top">
    <h1 id="isvHeading">Uran</h1>
@@ -9103,13 +9106,13 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   <section class="isv-comments" id="isvComments" aria-label="Video comments" hidden></section>
   <p id="isvStatus" role="status" aria-live="polite">Uran video viewer. Swipe up or use Next to see the next video. Swipe down or use Previous to see the previous video. Screen reader users can use the Previous and Next buttons.</p>
  </div>
-</div>
+</main>
 <script id="indianSwipeShortsFeature">
 (function(){
  'use strict';
  var viewer=document.getElementById('indianShortsViewer'),stage=document.getElementById('isvStage'),social=document.getElementById('isvSocial'),comments=document.getElementById('isvComments'),status=document.getElementById('isvStatus');
  if(!viewer||!stage||!social||!comments)return;
- var cards=[],index=0,touchY=null,previousFocus=null,commentsOpen=false;
+ var cards=[],index=0,touchY=null,commentsOpen=false,openedFromCard=false,returnRoute='home';
  var activeFullscreenVideo=null;
  function collect(){
   var found=Array.from(document.querySelectorAll('#shortsFeed>article[data-uran-video-id],#indianMixedFeedItems article[data-uran-video-id]'));
@@ -9206,13 +9209,16 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   stage.setAttribute('aria-label','Uran video '+(index+1)+' of '+cards.length);
   status.textContent='Uran video '+(index+1)+' of '+cards.length+'. Swipe up or select Next for the next video. Swipe down or select Previous for the previous video.';
  }
+ function stopPlayback(){if(activeFullscreenVideo){try{activeFullscreenVideo.pause();activeFullscreenVideo.removeAttribute('src');activeFullscreenVideo.load();}catch(stopError){}activeFullscreenVideo=null;}}
+ function clearViewer(){stopPlayback();viewer.classList.remove('open');viewer.style.display='none';document.body.classList.remove('indian-fullscreen-open');stage.replaceChildren();social.replaceChildren();comments.replaceChildren();comments.hidden=true;}
  function openForId(id){
   collect();var found=cards.findIndex(function(card){return String(card.dataset.uranVideoId)===String(id);});
   if(found<0){status.textContent='This video is not available in Uran yet.';return;}
-  index=found;open();
+  returnRoute=(location.hash||'#home').replace(/^#/,'')||'home';if(returnRoute==='uran')returnRoute='home';openedFromCard=true;
+  index=found;if(window.indianNavigate&&location.hash!=='#uran')window.indianNavigate('uran');open();
  }
- function open(){previousFocus=document.activeElement;if(window.indianPushOverlayHistory)window.indianPushOverlayHistory('uran');viewer.classList.add('open');document.body.classList.add('indian-fullscreen-open');document.body.style.overflow='hidden';show();document.getElementById('isvClose').focus();}
- function close(){if(activeFullscreenVideo){try{activeFullscreenVideo.pause();activeFullscreenVideo.removeAttribute('src');activeFullscreenVideo.load();}catch(stopError){}activeFullscreenVideo=null;}viewer.classList.remove('open');document.body.classList.remove('indian-fullscreen-open');document.body.style.overflow='';stage.replaceChildren();social.replaceChildren();comments.replaceChildren();comments.hidden=true;if(window.indianCloseOverlayHistory)window.indianCloseOverlayHistory('uran');if(previousFocus&&previousFocus.focus)previousFocus.focus();}
+ function open(){viewer.classList.add('open');viewer.style.display='flex';document.body.classList.add('indian-fullscreen-open');show();document.getElementById('isvClose').focus();}
+ function close(){clearViewer();if(openedFromCard&&window.indianGoBack)window.indianGoBack();else if(window.indianReplaceRoute)window.indianReplaceRoute(returnRoute||'home');openedFromCard=false;}
  function move(n){index+=n;show();}
  document.getElementById('isvClose').addEventListener('click',close);
  document.getElementById('isvPrev').addEventListener('click',function(){move(-1);});
@@ -9236,8 +9242,10 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
  var feed=document.getElementById('shortsFeed');if(feed)new MutationObserver(collect).observe(feed,{childList:true,subtree:true});
  var homeFeed=document.getElementById('indianMixedFeedItems');if(homeFeed)new MutationObserver(collect).observe(homeFeed,{childList:true,subtree:true});
  collect();
+ document.addEventListener('indian-route-changed',function(e){if(!e.detail||e.detail.route!=='uran')clearViewer();});
  document.addEventListener('indian-uran-social-updated',function(e){if(!viewer.classList.contains('open'))return;var card=cards[index],id=card&&card.dataset.uranVideoId;if(id&&e.detail&&String(e.detail.videoId)===String(id))renderSocial(card);});
- window.openIndianShortsSwipeViewer=function(){collect();index=0;open();};window.openIndianUranVideoPage=openForId;
+ window.openIndianShortsSwipeViewer=function(){collect();index=0;returnRoute=(location.hash||'#home').replace(/^#/,'')||'home';if(returnRoute==='uran')returnRoute='home';openedFromCard=true;if(window.indianNavigate&&location.hash!=='#uran')window.indianNavigate('uran');open();};window.openIndianUranVideoPage=openForId;
+ if(location.hash==='#uran'){returnRoute='home';openedFromCard=false;open();}
 })();
 </script>
 <script id="indianLiteStatusController">

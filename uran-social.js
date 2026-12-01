@@ -69,6 +69,7 @@
    // Count one view after at least 3 seconds of actual playback; pause/resume stays one view.
    // A replay after the video ends starts a fresh view.
    var video=card.querySelector('video');
+   if(video){video.controlsList='nofullscreen';video.setAttribute('controlsList','nofullscreen');}
    if(video&&!video.dataset.uranViewListener){
     video.dataset.uranViewListener='yes';
     var watchedSeconds=0,lastPlaybackTime=null,viewCounted=false,viewSaving=false;

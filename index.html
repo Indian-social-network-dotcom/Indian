@@ -9198,7 +9198,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
     if(watchedSeconds<3)return;
     viewRecorded=true;viewSaving=true;
     try{await window.indianUranRecordView(card.dataset.uranVideoId);var data=await window.indianUranGetSocialData(card.dataset.uranVideoId);var count=social.querySelector('[data-uran-fullscreen-views-for="'+card.dataset.uranVideoId+'"]');if(count){count.textContent=String(data.views);count.setAttribute('aria-label','Video views '+data.views);}var cardCount=card.querySelector('[data-uran-views-for="'+card.dataset.uranVideoId+'"]');if(cardCount)cardCount.textContent='Views: '+data.views;}
-    catch(viewError){viewRecorded=false;console.warn('Uran fullscreen view could not be recorded',viewError);status.textContent='Video view save nahi hua: '+String(viewError.message||viewError);}
+    catch(viewError){viewRecorded=true;console.warn('Uran fullscreen view could not be recorded; continuing without interrupting playback.',viewError);}
     finally{viewSaving=false;}
    });
    v.addEventListener('ended',function(){try{v.currentTime=0;var replay=v.play();if(replay&&replay.catch)replay.catch(function(){status.textContent='Video khatam hua. Dobara chalane ke liye Play dabayein.';});}catch(replayError){status.textContent='Video khatam hua. Dobara chalane ke liye Play dabayein.';}});

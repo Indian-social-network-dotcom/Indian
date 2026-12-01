@@ -8171,7 +8171,7 @@ import { getFirestore, collection, getDocs, query, where } from "https://www.gst
   if(!['video/mp4','video/webm'].includes(file.type)){status('Sirf MP4 ya WebM video select karein.');return;}
   if(file.size>50*1024*1024){status('Video 50 MB se chhota hona chahiye.');return;}
   var uranEdit=null;
-  try{if(typeof window.uranEditorValidateBeforeUpload==='function')uranEdit=await window.uranEditorValidateBeforeUpload(file);}
+  try{if(typeof window.uranEditorValidateBeforeUpload!=='function')throw new Error('Uran editor load nahi hua. Page refresh karke dobara try karein.');uranEdit=await window.uranEditorValidateBeforeUpload(file);}
   catch(validationError){status(validationError&&validationError.message||'Video editing check fail hui.');return;}
   if(!window.indianUranCloudAdd){status('Uran upload setup load nahi hua. Page refresh karke dobara try karein.');return;}
   if(typeof window.indianUranIsSignedIn!=='function'||!window.indianUranIsSignedIn()){status('Video upload karne se pehle Indian account mein sign in karein.');return;}

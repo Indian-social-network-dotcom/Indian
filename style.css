@@ -1500,6 +1500,7 @@ body:not(.auth-required) #indianMixedFeedStatus {
 
 /* Uran upload wizard: hidden must win over the grid display styles on its panels. */
 #uranAddForm[hidden],
+#uranAddForm [hidden],
 #uranUploadStep1[hidden],
 #uranUploadStep2[hidden],
 #uranAccessibleEditor[hidden],

@@ -9156,11 +9156,18 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
  function renderSocial(card){
   social.replaceChildren();comments.replaceChildren();
   if(!card){social.textContent='Video details are not available.';return;}
+  // Ensure the social layer exists before cloning it into the fullscreen viewer.
+  // MutationObserver timing can otherwise leave the first-open viewer without controls.
+  if(typeof window.indianUranEnsureSocialCard==='function')window.indianUranEnsureSocialCard(card);
   var creator=card.querySelector('.uran-creator-row');
   if(creator)social.appendChild(creator.cloneNode(true));
   var cap=card.querySelector(':scope > p');
-  var caption=document.createElement('p');caption.className='isv-caption';caption.textContent=cap?cap.textContent:'';
-  caption.setAttribute('aria-label','Video caption');social.appendChild(caption);
+  var captionText=cap?String(cap.textContent||'').trim():'';
+  if(!captionText){
+   try{var cached=JSON.parse(localStorage.getItem('indian_uran_youtube_links_v1')||'[]');var item=Array.isArray(cached)?cached.find(function(x){return String(x.id)===String(card.dataset.uranVideoId);}):null;captionText=String(item&&item.caption||'').trim();}catch(e){}
+  }
+  var caption=document.createElement('p');caption.className='isv-caption';caption.textContent=captionText;
+  caption.setAttribute('aria-label','Video caption');caption.hidden=!captionText;social.appendChild(caption);
   var panel=card.querySelector('.uran-social-panel');
   var actions=document.createElement('div');actions.className='isv-action-rail';actions.setAttribute('aria-label','Video actions');
   var like=cloneAction(card,'like');
@@ -9171,7 +9178,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   var commentList=panel&&panel.querySelector('.uran-comment-list');
   var commentRows=commentList?commentList.querySelectorAll('.uran-comment-row').length:0;
   var commentButton=document.createElement('button');commentButton.type='button';commentButton.className='isv-icon-action';commentButton.textContent='▤';commentButton.dataset.isvCommentsToggle='yes';commentButton.setAttribute('aria-expanded',String(commentsOpen));commentButton.setAttribute('aria-controls','isvComments');commentButton.setAttribute('aria-label','Comments, '+commentRows+'. '+(commentsOpen?'Hide comments':'Show comments'));actions.appendChild(commentButton);
-  var commentNumber=document.createElement('span');commentNumber.className='isv-count';commentNumber.textContent=String(commentRows);commentNumber.setAttribute('aria-label',commentRows+' comments');actions.appendChild(commentNumber);
+  var commentNumber=document.createElement('span');commentNumber.className='isv-count';commentNumber.dataset.isvCommentsCount=card.dataset.uranVideoId;commentNumber.textContent=String(commentRows);commentNumber.setAttribute('aria-label',commentRows+' comments');actions.appendChild(commentNumber);
   var share=cloneAction(card,'share');
   if(share){share.textContent='↗';share.classList.add('isv-icon-action');share.setAttribute('aria-label','Share this Uran video');actions.appendChild(share);}
   social.appendChild(actions);
@@ -9239,7 +9246,8 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
  document.getElementById('isvNext').addEventListener('click',function(){move(1);});
  stage.addEventListener('touchstart',function(e){touchY=e.touches&&e.touches.length?e.touches[0].clientY:null;},{passive:true});
  stage.addEventListener('touchend',function(e){if(touchY===null||!e.changedTouches||!e.changedTouches.length)return;var dy=e.changedTouches[0].clientY-touchY;touchY=null;if(Math.abs(dy)>55)move(dy<0?1:-1);},{passive:true});
- social.addEventListener('click',function(e){var b=e.target.closest('[data-isv-comments-toggle]');if(!b)return;commentsOpen=!commentsOpen;comments.hidden=!commentsOpen;b.setAttribute('aria-expanded',String(commentsOpen));b.setAttribute('aria-label','Comments. '+(commentsOpen?'Hide comments':'Show comments'));if(commentsOpen){var h=comments.querySelector('.uran-comments-heading');if(h){h.tabIndex=-1;h.focus();}}else b.focus();});
+ social.addEventListener('click',function(e){var b=e.target.closest('[data-isv-comments-toggle]');if(!b)return;commentsOpen=!commentsOpen;comments.hidden=!commentsOpen;b.setAttribute('aria-expanded',String(commentsOpen));var count=comments.querySelectorAll('.uran-comment-row').length;b.setAttribute('aria-label','Comments, '+count+'. '+(commentsOpen?'Hide comments':'Show comments'));if(commentsOpen){var h=comments.querySelector('.uran-comments-heading');if(h){h.tabIndex=-1;h.focus();}}else b.focus();});
+ document.addEventListener('indian-uran-social-updated',function(e){var id=e.detail&&String(e.detail.videoId||'');if(!id||!viewer.classList.contains('open'))return;var card=cards[index];if(card&&String(card.dataset.uranVideoId)===id){var wasOpen=commentsOpen;renderSocial(card);commentsOpen=wasOpen;comments.hidden=!wasOpen;var toggle=social.querySelector('[data-isv-comments-toggle]');if(toggle){var count=comments.querySelectorAll('.uran-comment-row').length;toggle.setAttribute('aria-expanded',String(wasOpen));toggle.setAttribute('aria-label','Comments, '+count+'. '+(wasOpen?'Hide comments':'Show comments'));}}});
  viewer.addEventListener('keydown',function(e){
   if(e.key==='Escape'){e.preventDefault();close();return;}
   if(e.key==='Tab'){var focusable=Array.from(viewer.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),textarea:not([disabled]),select:not([disabled]),video[controls]')).filter(function(n){return !n.hidden&&n.getAttribute('aria-hidden')!=='true'&&n.offsetParent!==null;});if(!focusable.length){e.preventDefault();viewer.focus();return;}var first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}return;}

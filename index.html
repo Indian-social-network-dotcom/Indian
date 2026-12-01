@@ -8186,10 +8186,6 @@ import { getFirestore, collection, getDocs, query, where } from "https://www.gst
    status('Video Cloudinary par upload ho raha hai. Upload ke dauran page band na karein.');
    var moderationEnabled=window.__URAN_VIDEO_MODERATION_ENABLED===true;
    var data=new FormData();data.append('file',file);data.append('upload_preset','indian_social_upload');
-   if(moderationEnabled){
-    data.append('moderation','aws_rek_video');
-    data.append('notification_url','https://indian-message-push.sadrealam892075.workers.dev/uran-moderation-webhook');
-   }
    var response=await fetch('https://api.cloudinary.com/v1_1/k4cyxxet/video/upload',{method:'POST',body:data});
    var result=await response.json();if(!response.ok||!result.secure_url)throw Error(result.error&&result.error.message||'Cloudinary upload fail hua.');
    var uranDeliveryUrl=typeof window.uranEditorGetDeliveryUrl==='function'?window.uranEditorGetDeliveryUrl(result.secure_url,uranEdit):result.secure_url;

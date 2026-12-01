@@ -44,7 +44,8 @@
     b.addEventListener('click', handler);
     return b;
   }
-  node('h3', 'Uran Video Editor', panel);
+  var panelHeading = node('h3', 'Uran Video Editor', panel);
+  panelHeading.id = 'uranEditorHeading';
   var modeGroup = node('div', null, panel);
   modeGroup.setAttribute('role', 'group');
   modeGroup.setAttribute('aria-label', 'Editor mode');
@@ -186,7 +187,9 @@
     }
   }
   var uploadButton = document.getElementById('uranUploadButton');
-  if (uploadButton) form.insertBefore(panel, uploadButton);
+  var editorMount = document.getElementById('uranEditorMount');
+  if (editorMount) editorMount.appendChild(panel);
+  panel.hidden = true;
 
   function announce(message) {
     live.textContent = message;
@@ -202,7 +205,7 @@
     modeStatus.textContent = simple
       ? 'Simple Mode: ek video trim karein aur upload karein.'
       : 'Advanced Mode: multi-clip timeline, trim, split, reorder, music, caption, filter aur fade transition. Export se edited video banega.';
-    if (uploadButton) uploadButton.textContent = simple ? 'Upload video to Uran' : 'Upload edited video to Uran';
+    if (uploadButton) uploadButton.textContent = simple ? 'Upload Uran Video' : 'Upload edited Uran Video';
     invalidateExport();
     exportButton.hidden = simple;
   }
@@ -240,6 +243,10 @@
       } catch (error) { announce(file.name + ': ' + error.message); }
     }
     validateTotal();
+    panel.hidden = clips.length === 0;
+    document.dispatchEvent(new CustomEvent('indian-uran-editor-ready', {
+      detail: { ready: clips.length > 0, clipCount: clips.length }
+    }));
   }
   function selectedPreview(file) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -454,6 +461,41 @@
     if (!edit || edit.rendered || (edit.startSeconds <= 0 && edit.durationSeconds >= clips[0].duration)) return url;
     return String(url).replace('/upload/', '/upload/so_' + edit.startSeconds + ',du_' + edit.durationSeconds + '/');
   };
+  window.uranEditorReset = function () {
+    clips = [];
+    musicFile = null;
+    musicVolume = 0.35;
+    filterName = 'none';
+    transitionName = 'cut';
+    playbackSpeed = 1;
+    captionText = '';
+    clipCounter = 0;
+    exportedFile = null;
+    fileInput.value = '';
+    start.value = '0';
+    end.value = '';
+    addMore.value = '';
+    transition.value = 'cut';
+    filter.value = 'none';
+    speed.value = '1';
+    caption.value = '';
+    music.value = '';
+    volume.value = '35';
+    volumeValue.value = '35%';
+    volumeValue.textContent = '35%';
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = '';
+    preview.pause();
+    preview.removeAttribute('src');
+    preview.load();
+    preview.hidden = true;
+    invalidateExport();
+    clipList.replaceChildren();
+    clipStatus.textContent = 'Abhi koi clip nahi hai.';
+    setMode('simple');
+    panel.hidden = true;
+    announce('Pehle MP4 ya WebM video choose karein.');
+    document.dispatchEvent(new CustomEvent('indian-uran-editor-ready', { detail: { ready: false, clipCount: 0 } }));
+  };
   setMode('simple');
-  form.insertBefore(panel, uploadButton || null);
 })();

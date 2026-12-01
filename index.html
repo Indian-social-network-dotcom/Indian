@@ -9116,9 +9116,20 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   var seen=Object.create(null);
   cards=found.filter(function(card){var id=String(card.dataset.uranVideoId||'');if(!id||seen[id])return false;seen[id]=true;return true;});
   found.forEach(function(card){
+   var video=card.querySelector('video');
+   if(video&&!video.dataset.uranSwipeOpenBound){
+    video.dataset.uranSwipeOpenBound='yes';
+    video.style.cursor='pointer';
+    video.setAttribute('aria-label',(video.getAttribute('aria-label')||'Uran video')+'. Click or activate to open in full-screen swipe viewer.');
+    video.addEventListener('click',function(event){
+     event.preventDefault();event.stopPropagation();
+     if(event.stopImmediatePropagation)event.stopImmediatePropagation();
+     openForId(card.dataset.uranVideoId);
+    });
+   }
    if(card.querySelector('.shortsOpenViewer'))return;
-   var b=document.createElement('button');b.type='button';b.className='action shortsOpenViewer';b.textContent='Open Uran video';
-   b.setAttribute('aria-label','Open this Uran video in the full-screen viewer');card.appendChild(b);
+   var button=document.createElement('button');button.type='button';button.className='action shortsOpenViewer';button.textContent='Open Uran video';
+   button.setAttribute('aria-label','Open this Uran video in the full-screen viewer');card.appendChild(button);
   });
  }
  function cloneAction(card,action){
@@ -9217,13 +9228,14 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
  });
  document.addEventListener('click',function(e){
   var openButton=e.target.closest?e.target.closest('.shortsOpenViewer'):null;
-  var video=e.target.closest?e.target.closest('video'):null;
-  var card=openButton?openButton.closest('article[data-uran-video-id]'):(video?video.closest('article[data-uran-video-id]'):null);
+  var card=openButton&&openButton.closest('article[data-uran-video-id]');
   if(!card||(!card.closest('#shortsFeed')&&!card.closest('#indianMixedFeedItems')))return;
   e.preventDefault();e.stopPropagation();if(e.stopImmediatePropagation)e.stopImmediatePropagation();openForId(card.dataset.uranVideoId);
  },true);
  document.addEventListener('keydown',function(e){var video=e.target;if(!video||video.tagName!=='VIDEO')return;var card=video.closest('article[data-uran-video-id]');if(!card||(!card.closest('#shortsFeed')&&!card.closest('#indianMixedFeedItems')))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();openForId(card.dataset.uranVideoId);}},true);
- var feed=document.getElementById('shortsFeed');if(feed)new MutationObserver(collect).observe(feed,{childList:true,subtree:true});collect();
+ var feed=document.getElementById('shortsFeed');if(feed)new MutationObserver(collect).observe(feed,{childList:true,subtree:true});
+ var homeFeed=document.getElementById('indianMixedFeedItems');if(homeFeed)new MutationObserver(collect).observe(homeFeed,{childList:true,subtree:true});
+ collect();
  document.addEventListener('indian-uran-social-updated',function(e){if(!viewer.classList.contains('open'))return;var card=cards[index],id=card&&card.dataset.uranVideoId;if(id&&e.detail&&String(e.detail.videoId)===String(id))renderSocial(card);});
  window.openIndianShortsSwipeViewer=function(){collect();index=0;open();};window.openIndianUranVideoPage=openForId;
 })();

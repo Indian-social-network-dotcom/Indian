@@ -363,7 +363,7 @@
         var alpha = 1;
         if (transitionName === 'fade' && video.duration) {
           var remaining = Math.min(video.currentTime - activeClip.start, activeClip.end - video.currentTime);
-          alpha = Math.max(0.08, Math.min(1, remaining / 0.45));
+          alpha = Math.max(0, Math.min(1, remaining / 0.45));
         }
         ctx.globalAlpha = alpha;
         try { ctx.drawImage(video, 0, 0, canvas.width, canvas.height); } catch (e) {}

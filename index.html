@@ -9112,7 +9112,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
  'use strict';
  var viewer=document.getElementById('indianShortsViewer'),stage=document.getElementById('isvStage'),social=document.getElementById('isvSocial'),comments=document.getElementById('isvComments'),status=document.getElementById('isvStatus');
  if(!viewer||!stage||!social||!comments)return;
- var cards=[],index=0,touchY=null,commentsOpen=false,openedFromCard=false,returnRoute='home';
+ var cards=[],index=0,touchY=null,commentsOpen=false,openedFromCard=false,returnRoute='home',previousBodyOverflow='';
  var activeFullscreenVideo=null;
  function collect(){
   var found=Array.from(document.querySelectorAll('#shortsFeed>article[data-uran-video-id],#indianMixedFeedItems article[data-uran-video-id]'));
@@ -9210,14 +9210,14 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   status.textContent='Uran video '+(index+1)+' of '+cards.length+'. Swipe up or select Next for the next video. Swipe down or select Previous for the previous video.';
  }
  function stopPlayback(){if(activeFullscreenVideo){try{activeFullscreenVideo.pause();activeFullscreenVideo.removeAttribute('src');activeFullscreenVideo.load();}catch(stopError){}activeFullscreenVideo=null;}}
- function clearViewer(){stopPlayback();viewer.classList.remove('open');viewer.style.display='none';document.body.classList.remove('indian-fullscreen-open');stage.replaceChildren();social.replaceChildren();comments.replaceChildren();comments.hidden=true;}
+ function clearViewer(){var wasOpen=viewer.classList.contains('open');stopPlayback();viewer.classList.remove('open');viewer.style.display='none';if(wasOpen){document.body.classList.remove('indian-fullscreen-open');document.body.style.overflow=previousBodyOverflow;}stage.replaceChildren();social.replaceChildren();comments.replaceChildren();comments.hidden=true;}
  function openForId(id){
   collect();var found=cards.findIndex(function(card){return String(card.dataset.uranVideoId)===String(id);});
   if(found<0){status.textContent='This video is not available in Uran yet.';return;}
   returnRoute=(location.hash||'#home').replace(/^#/,'')||'home';if(returnRoute==='uran')returnRoute='home';openedFromCard=true;
   index=found;if(window.indianNavigate&&location.hash!=='#uran')window.indianNavigate('uran');open();
  }
- function open(){viewer.classList.add('open');viewer.style.display='flex';document.body.classList.add('indian-fullscreen-open');show();document.getElementById('isvClose').focus();}
+ function open(){if(!viewer.classList.contains('open'))previousBodyOverflow=document.body.style.overflow;viewer.classList.add('open');viewer.style.display='flex';document.body.classList.add('indian-fullscreen-open');document.body.style.overflow='hidden';show();document.getElementById('isvClose').focus();}
  function close(){clearViewer();if(openedFromCard&&window.indianGoBack)window.indianGoBack();else if(window.indianReplaceRoute)window.indianReplaceRoute(returnRoute||'home');openedFromCard=false;}
  function move(n){index+=n;show();}
  document.getElementById('isvClose').addEventListener('click',close);

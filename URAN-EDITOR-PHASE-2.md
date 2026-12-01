@@ -15,14 +15,15 @@
 The branch now includes a signed Cloudinary webhook route in the existing Cloudflare Worker:
 `/uran-moderation-webhook`.
 
-When enabled, the browser upload sends `moderation=aws_rek_video` and the notification URL. The Firestore upload record is marked `pending`; the Uran feed hides pending and rejected records. The webhook verifies Cloudinary's SHA-1 signature, then updates the matching `uranShorts` record to `approved` or `rejected`.
+When enabled, the unsigned browser upload uses the existing `indian_social_upload` preset. Because Cloudinary restricts parameters in unsigned browser uploads, moderation and notification settings must be configured in that upload preset itself (not appended from JavaScript). Set the preset's moderation add-on to `aws_rek_video` and its notification URL to the Worker endpoint below. The Firestore upload record is marked `pending`; the Uran feed hides pending and rejected records. The webhook verifies Cloudinary's SHA-1 signature, then updates the matching `uranShorts` record to `approved` or `rejected`.
 
 It is deliberately OFF by default: `window.__URAN_VIDEO_MODERATION_ENABLED` must be set to `true` only after the add-on and webhook secret are configured. Before enabling:
 1. Register Cloudinary's Amazon Rekognition Video Moderation add-on in the Cloudinary Console.
-2. Add the Cloudinary API secret to Cloudflare Worker secrets as `CLOUDINARY_API_SECRET`. Do not put it in GitHub or `index.html`.
-3. Deploy the updated `indian-message-push` Worker source.
-4. Ask Cloudinary Support to block delivery of assets while moderation is pending; Cloudinary documents that pending assets are deliverable by default unless delivery blocking is arranged.
-5. Set `window.__URAN_VIDEO_MODERATION_ENABLED = true` in the site only after those steps succeed.
+2. In the `indian_social_upload` unsigned upload preset, configure the `aws_rek_video` moderation add-on and set the notification URL to `https://indian-message-push.sadrealam892075.workers.dev/uran-moderation-webhook`.
+3. Add the Cloudinary API secret to Cloudflare Worker secrets as `CLOUDINARY_API_SECRET`. Do not put it in GitHub or `index.html`.
+4. Deploy the updated `indian-message-push` Worker source.
+5. Ask Cloudinary Support to block delivery of assets while moderation is pending; Cloudinary documents that pending assets are deliverable by default unless delivery blocking is arranged.
+6. Set `window.__URAN_VIDEO_MODERATION_ENABLED = true` in the site only after those steps succeed.
 
 The Cloudinary add-on page lists a limited free tier of 300 moderation seconds; check the current console allowance and overage terms before enabling at scale.
 
@@ -36,6 +37,7 @@ Therefore this frontend must not treat an upload response as approved, and must 
 
 Official docs:
 - https://cloudinary.com/documentation/aws_rekognition_video_moderation_addon
+- https://cloudinary.com/documentation/client_side_uploading
 - https://cloudinary.com/documentation/notifications
 - https://cloudinary.com/documentation/signatures
 - https://cloudinary.com/documentation/moderate_assets

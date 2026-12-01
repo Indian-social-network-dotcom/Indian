@@ -11,6 +11,7 @@ on:
       - 'firestore-rules-tests/**'
       - 'index.html'
       - 'uran-editor.js'
+      - 'uran-upload-flow.js'
       - 'indian-message-push-worker.js'
       - 'games.html'
       - 'indian-racing.html'
@@ -27,6 +28,7 @@ on:
       - 'firestore-rules-tests/**'
       - 'index.html'
       - 'uran-editor.js'
+      - 'uran-upload-flow.js'
       - 'indian-message-push-worker.js'
       - 'public-profile-migration.js'
       - '.github/workflows/firestore-rules-emulator-tests.yml'
@@ -59,6 +61,7 @@ jobs:
         run: |
           npm run check:syntax
           node --check ../uran-editor.js
+          node --check ../uran-upload-flow.js
           node --check ../indian-message-push-worker.js
       - name: Prepare Rules file inside emulator project
         run: cp firestore.rules.public-profiles-migration-FINAL-REVIEW.txt firestore-rules-tests/firestore.rules

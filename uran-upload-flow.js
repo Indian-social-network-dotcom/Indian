@@ -131,6 +131,10 @@
 
   document.addEventListener('indian-uran-upload-success', function () {
     showFeedPage();
+    var heading = document.getElementById('uranTitle');
+    if (heading) {
+      window.setTimeout(function () { heading.focus({ preventScroll: true }); }, 0);
+    }
     if (typeof window.renderIndianUran === 'function') {
       try { window.renderIndianUran(); } catch (error) { console.warn('Uran feed refresh failed', error); }
     }

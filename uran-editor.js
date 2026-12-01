@@ -9,7 +9,7 @@
   var status = document.getElementById('shortsStatus');
   if (!form || !fileInput || !status || form.dataset.uranEditorReady === 'yes') return;
   form.dataset.uranEditorReady = 'yes';
-  fileInput.multiple = true;
+  fileInput.multiple = false;
   fileInput.accept = 'video/mp4,video/webm';
 
   var clips = [];
@@ -117,6 +117,11 @@
   label('Add background music (optional)', music, advanced);
   music.addEventListener('change', function () {
     musicFile = music.files && music.files[0] || null;
+    if (musicFile && musicFile.size > 20 * 1024 * 1024) {
+      music.value = ''; musicFile = null;
+      announce('Background music 20 MB se chhota hona chahiye.');
+      return;
+    }
     announce(musicFile ? 'Background music select ho gaya.' : 'Background music remove kar diya.');
   });
   var volume = node('input', null, advanced);
@@ -414,5 +419,4 @@
   };
   setMode('simple');
   form.insertBefore(panel, uploadButton || null);
-  if (uploadButton) form.insertBefore(panel, uploadButton);
 })();

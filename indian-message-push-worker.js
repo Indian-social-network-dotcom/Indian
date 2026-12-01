@@ -503,9 +503,117 @@ async function sendOneSignalPush(env, receiverUid, messageId, senderName, messag
   return result;
 }
 
+
+async function verifyCloudinaryWebhook(rawBody, timestamp, signature, secret) {
+  if (!rawBody || !timestamp || !signature || !secret) return false;
+  const seconds = Number(timestamp);
+  if (!Number.isFinite(seconds) || Math.abs(Math.floor(Date.now() / 1000) - seconds) > 3600) return false;
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(rawBody + timestamp + secret));
+  const expected = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const a = expected.toLowerCase(), b = String(signature).toLowerCase();
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function handleUranModerationWebhook(request, env, origin) {
+  if (request.method !== "POST") return json({ error: "Use POST." }, 405, origin);
+  if (!env.CLOUDINARY_API_SECRET || !env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    return json({ error: "Uran moderation secrets are not configured." }, 503, origin);
+  }
+  const rawBody = await request.text();
+  if (rawBody.length > 1024 * 1024) return json({ error: "Webhook payload is too large." }, 413, origin);
+  const timestamp = request.headers.get("X-Cld-Timestamp") || "";
+  const signature = request.headers.get("X-Cld-Signature") || "";
+  const valid = await verifyCloudinaryWebhook(rawBody, timestamp, signature, env.CLOUDINARY_API_SECRET);
+  if (!valid) return json({ error: "Cloudinary webhook signature is invalid or expired." }, 401, origin);
+
+  let payload;
+  try { payload = JSON.parse(rawBody); }
+  catch { return json({ error: "Invalid JSON payload." }, 400, origin); }
+
+  if (payload.notification_type !== "moderation") {
+    return json({ success: true, ignored: true, reason: "Not a moderation notification." }, 200, origin);
+  }
+  const publicId = typeof payload.public_id === "string" ? payload.public_id : "";
+  const kind = typeof payload.moderation_kind === "string" ? payload.moderation_kind : "";
+  const moderationStatus = typeof payload.moderation_status === "string" ? payload.moderation_status.toLowerCase() : "";
+  if (!publicId || !["aws_rek_video", "google_video_moderation"].includes(kind) ||
+      !["approved", "rejected", "pending"].includes(moderationStatus)) {
+    return json({ error: "Moderation event fields are missing or unsupported." }, 400, origin);
+  }
+
+  const token = await getFirestoreAdminToken(env);
+  const root = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID + "/databases/(default)/documents";
+  const queryResponse = await fetch(root + ":runQuery", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: "uranShorts" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "publicId" },
+            op: "EQUAL",
+            value: { stringValue: publicId }
+          }
+        },
+        limit: 5
+      }
+    })
+  });
+  const queryRows = await queryResponse.json().catch(() => []);
+  if (!queryResponse.ok) {
+    console.error("Uran moderation Firestore lookup failed:", queryResponse.status);
+    return json({ error: "Could not locate Uran upload record." }, 503, origin);
+  }
+  const documents = Array.isArray(queryRows) ? queryRows.map(row => row && row.document).filter(Boolean) : [];
+  if (!documents.length) return json({ error: "Uran upload record not found yet; Cloudinary may retry." }, 404, origin);
+
+  const moderationLabels = Array.isArray(payload.moderation_response && payload.moderation_response.moderation_labels)
+    ? payload.moderation_response.moderation_labels.slice(0, 100).map(label => {
+        const nested = label && label.moderation_label;
+        return String(nested && nested.name || label && label.name || "").slice(0, 100);
+      }).filter(Boolean)
+    : [];
+  const fields = {
+    moderationStatus: { stringValue: moderationStatus },
+    moderationKind: { stringValue: kind },
+    moderationUpdatedAt: { timestampValue: new Date().toISOString() },
+    moderationLabels: { arrayValue: { values: moderationLabels.map(name => ({ stringValue: name })) } }
+  };
+  for (const document of documents) {
+    const patchUrl = new URL("https://firestore.googleapis.com/v1/" + document.name);
+    ["moderationStatus", "moderationKind", "moderationUpdatedAt", "moderationLabels"].forEach(field => {
+      patchUrl.searchParams.append("updateMask.fieldPaths", field);
+    });
+    const patch = await fetch(patchUrl.toString(), {
+      method: "PATCH",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields })
+    });
+    if (!patch.ok) {
+      console.error("Uran moderation Firestore update failed:", patch.status);
+      return json({ error: "Could not update Uran moderation status." }, 503, origin);
+    }
+  }
+  return json({ success: true, updated: documents.length, moderationStatus: moderationStatus }, 200, origin);
+}
+
+
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin") || "";
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname === "/uran-moderation-webhook") {
+      try { return await handleUranModerationWebhook(request, env, origin); }
+      catch (error) {
+        console.error("Uran moderation webhook failed:", String(error && error.message || error).slice(0, 220));
+        return json({ error: "Uran moderation webhook processing failed." }, 500, origin);
+      }
+    }
 
     // A harmless GET status response is useful for opening/testing the Worker URL directly.
     if (request.method === "GET") {
@@ -545,7 +653,7 @@ export default {
     const action = typeof body.action === "string" ? body.action.trim() : "";
     if (action) {
       try {
-        if (action === "leaveUnfundedStarChallenge") {
+if (action === "leaveUnfundedStarChallenge") {
           const roomId = typeof body.roomId === "string" ? body.roomId.trim().toUpperCase() : "";
           const result = await leaveUnfundedStarChallenge(env, roomId, callerUid);
           return json({ success: true, ...result }, 200, origin);

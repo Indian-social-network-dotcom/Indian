@@ -25,35 +25,9 @@ It is deliberately OFF by default: `window.__URAN_VIDEO_MODERATION_ENABLED` must
 5. Ask Cloudinary Support to block delivery of assets while moderation is pending; Cloudinary documents that pending assets are deliverable by default unless delivery blocking is arranged.
 6. Set `window.__URAN_VIDEO_MODERATION_ENABLED = true` in the site only after those steps succeed.
 
-## AudD music fingerprinting integration (prepared; requires API token)
+## Copyright handling (manual for now)
 
-The Uran upload flow now creates a Firestore record with `copyrightStatus=pending`, then calls the authenticated Cloudflare Worker action `scanUranCopyright`. The Worker verifies the Firebase ID token, checks that the caller owns the video, reads the Cloudinary URL from Firestore (it does not trust a URL supplied by the browser), and queues an AudD Enterprise scan in the background.
-
-The AudD API token is read only from the Cloudflare Worker secret `AUDD_API_TOKEN`; it is never placed in `index.html` or GitHub. The Enterprise endpoint accepts video URLs, returns recognized tracks with offsets, and counts one request per 12 seconds scanned. This implementation caps scanning at 15 chunks, matching the current 180-second Uran limit.
-
-Results are stored in Firestore. The uploader's accessible Uran status message announces up to the first three recognized artist/title matches. The current public-feed filter is client-side only; until the separately postponed Firestore Rules update and Cloudinary private-delivery controls are implemented, a signed-in user who obtains a video URL may still access the underlying asset. Do not treat this UI filter as a complete security or rights-enforcement boundary.
-
-
-- `no_match`: no known recording was identified; this is NOT proof that the video is copyright-free.
-- `review_required`: one or more tracks were identified. The video stays hidden from the public Uran feed pending human review.
-- `pending`: scan queued/running; the video stays hidden.
-- `scan_failed` / `not_configured`: scan did not complete; the video stays hidden.
-
-To activate:
-1. Create an AudD account and obtain an API token from https://dashboard.audd.io/.
-2. In Cloudflare, open the `indian-message-push` Worker, then Settings → Variables and Secrets.
-3. Add a secret named `AUDD_API_TOKEN` and paste the token there. Never paste it into GitHub or chat.
-4. Deploy the updated Worker from this branch after merging the PR.
-5. Upload a test video with a known song and check the Firestore `copyrightStatus` and `copyrightMatches` fields.
-
-AudD pricing currently lists 300 free trial requests where available for 14 days. The Enterprise endpoint counts one request per 12 seconds of audio. A full 180-second video can therefore use up to 15 requests. The listed Indie plan is USD $5/month for 1,000 requests, with extra requests charged at USD $5 per 1,000. Check the dashboard before enabling for all users.
-
-Official docs:
-- https://docs.audd.io/enterprise
-- https://docs.audd.io/
-- https://audd.io/pricing/
-
-This detects recognized music recordings, not every kind of copyrighted video, visuals, samples, or unregistered content. A match is a review signal, not a legal finding; no match is not clearance.
+Automatic music fingerprint scanning is intentionally not included in this phase. The site owner will review uploaded Uran videos manually and respond to any copyright complaint. This is not a guarantee against claims or legal notices; keep a process for reviewing complaints and removing content when appropriate.
 
 ## Important service dependencies not enabled by this code
 

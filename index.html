@@ -349,7 +349,7 @@ Welcome to Indian. Here people can connect, share, help each other and participa
 <!-- POSTS -->
 <section id="shortsSection" style="display:none;" tabindex="-1" aria-labelledby="uranTitle">
 <h2 id="uranTitle">Uran 🎬</h2>
-<p>Yahan Indian par upload kiye gaye videos chalenge. MP4 ya WebM, maximum 50 MB aur maximum 3 minute (180 seconds). Upload se pehle accessible editor mein video check aur trim karein.</p>
+<p>Uran mein MP4/WebM videos upload karein. Final edited video maximum 50 MB aur 3 minute (180 seconds) ho sakta hai. Simple Mode mein single video trim karein; Advanced Mode mein multiple clips, reorder, split, trim, music, captions, filters aur fade transition ke saath WebM export karein.</p>
 <form id="uranAddForm" style="display:grid;gap:8px;max-width:620px;">
 <label for="uranVideoFile">Apne device se video select karein:</label>
 <input id="uranVideoFile" type="file" accept="video/mp4,video/webm" required aria-label="Uran ke liye MP4 ya WebM video select karein" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;">
@@ -8171,8 +8171,14 @@ import { getFirestore, collection, getDocs, query, where } from "https://www.gst
   if(!['video/mp4','video/webm'].includes(file.type)){status('Sirf MP4 ya WebM video select karein.');return;}
   if(file.size>50*1024*1024){status('Video 50 MB se chhota hona chahiye.');return;}
   var uranEdit=null;
-  try{if(typeof window.uranEditorValidateBeforeUpload!=='function')throw new Error('Uran editor load nahi hua. Page refresh karke dobara try karein.');uranEdit=await window.uranEditorValidateBeforeUpload(file);}
-  catch(validationError){status(validationError&&validationError.message||'Video editing check fail hui.');return;}
+  try{
+   if(typeof window.uranEditorValidateBeforeUpload!=='function')throw new Error('Uran editor load nahi hua. Page refresh karke dobara try karein.');
+   uranEdit=await window.uranEditorValidateBeforeUpload(file);
+   if(typeof window.uranEditorPrepareUpload!=='function')throw new Error('Uran editor export service load nahi hui.');
+   file=await window.uranEditorPrepareUpload();
+   if(!file||!['video/mp4','video/webm'].includes(file.type))throw new Error('Edited output MP4/WebM video nahi bana.');
+   if(file.size>50*1024*1024)throw new Error('Final edited video 50 MB se bada hai.');
+  }catch(validationError){status(validationError&&validationError.message||'Video editing check fail hui.');return;}
   if(!window.indianUranCloudAdd){status('Uran upload setup load nahi hua. Page refresh karke dobara try karein.');return;}
   if(typeof window.indianUranIsSignedIn!=='function'||!window.indianUranIsSignedIn()){status('Video upload karne se pehle Indian account mein sign in karein.');return;}
   var button=el('uranUploadButton');if(button)button.disabled=true;

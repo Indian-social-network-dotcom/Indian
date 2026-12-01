@@ -108,6 +108,7 @@
    document.dispatchEvent(new CustomEvent('indian-uran-social-updated',{detail:{videoId:id}}));
   }catch(error){var view=card.querySelector('[data-uran-views-for="'+id+'"]');if(view)view.textContent='Views unavailable';console.warn('Uran social data load failed',error);}
  }
+ window.indianUranEnsureSocialCard=ensureCard;
  function collect(){var selector='#shortsFeed > article[data-uran-video-id], #indianMixedFeedItems article[data-uran-video-id]';Array.from(document.querySelectorAll(selector)).forEach(ensureCard);}
  function findCreatorButton(target){return target&&target.closest?target.closest('[data-uran-social-action]'):null;}
  async function openProfile(uid){
@@ -170,7 +171,7 @@
   if(!window.firebaseCurrentUid){setStatus('Comment karne ke liye sign in karein.');return;}
   if(!input||!input.value.trim())return;
   if(send)send.disabled=true;
-  try{await window.indianUranAddComment(id,input.value);input.value='';var data=await window.indianUranGetSocialData(id);document.querySelectorAll('[data-uran-comments-for]').forEach(function(list){if(String(list.dataset.uranCommentsFor)===String(id))renderCommentRows(list,data.comments);});setStatus('Comment publish ho gaya.');}
+  try{await window.indianUranAddComment(id,input.value);input.value='';var data=await window.indianUranGetSocialData(id);document.querySelectorAll('[data-uran-comments-for]').forEach(function(list){if(String(list.dataset.uranCommentsFor)===String(id))renderCommentRows(list,data.comments);});document.querySelectorAll('[data-isv-comments-count]').forEach(function(count){if(String(count.dataset.isvCommentsCount)===String(id)){count.textContent=String(data.comments.length);count.setAttribute('aria-label',data.comments.length+' comments');}});document.dispatchEvent(new CustomEvent('indian-uran-social-updated',{detail:{videoId:id}}));setStatus('Comment publish ho gaya.');}
   catch(error){setStatus('Comment save nahi hua: '+safeText(error.message,''));}
   finally{if(send)send.disabled=false;}
  });

@@ -601,8 +601,93 @@ async function handleUranModerationWebhook(request, env, origin) {
   return json({ success: true, updated: documents.length, moderationStatus: moderationStatus }, 200, origin);
 }
 
+
+
+// --- Uran music fingerprint scan via AudD (server-side token only) ---
+async function updateUranCopyrightStatus(env, videoId, status, matches, errorText) {
+  const path = "uranShorts/" + videoId;
+  const token = await getFirestoreAdminToken(env);
+  const url = new URL(firestoreDocUrl(path));
+  ["copyrightStatus", "copyrightUpdatedAt", "copyrightMatches", "copyrightScanError"].forEach(field => {
+    url.searchParams.append("updateMask.fieldPaths", field);
+  });
+  const data = {
+    copyrightStatus: status,
+    copyrightUpdatedAt: new Date().toISOString(),
+    copyrightMatches: Array.isArray(matches) ? matches.slice(0, 30) : [],
+    copyrightScanError: String(errorText || "").slice(0, 240)
+  };
+  const response = await fetch(url.toString(), {
+    method: "PATCH",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: encodeFirestoreFields(data) })
+  });
+  if (!response.ok) throw new Error("Uran copyright status update failed (" + response.status + ").");
+}
+
+function extractAudDCopyrightMatches(payload) {
+  const rows = Array.isArray(payload && payload.result) ? payload.result : [];
+  const found = [];
+  const seen = new Set();
+  for (const row of rows) {
+    const songs = Array.isArray(row && row.songs) ? row.songs : (row && row.title ? [row] : []);
+    for (const song of songs) {
+      if (!song || !song.title || !song.artist) continue;
+      const key = String(song.isrc || (song.artist + "|" + song.title)).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({
+        artist: String(song.artist).slice(0, 160),
+        title: String(song.title).slice(0, 160),
+        album: String(song.album || "").slice(0, 160),
+        label: String(song.label || "").slice(0, 160),
+        timecode: String(song.timecode || row.offset || "").slice(0, 32),
+        startOffset: Number.isFinite(Number(song.start_offset)) ? Number(song.start_offset) : null,
+        endOffset: Number.isFinite(Number(song.end_offset)) ? Number(song.end_offset) : null,
+        isrc: String(song.isrc || "").slice(0, 32),
+        score: Number.isFinite(Number(song.score)) ? Number(song.score) : null,
+        songLink: String(song.song_link || "").slice(0, 500)
+      });
+    }
+  }
+  return found.slice(0, 30);
+}
+
+async function runUranCopyrightScan(env, videoId) {
+  let currentStatus = "scan_failed";
+  try {
+    if (!env.AUDD_API_TOKEN) throw new Error("AudD API token is not configured.");
+    const videoDoc = await adminGetDocument(env, "uranShorts/" + videoId);
+    if (!videoDoc || !videoDoc.data) throw new Error("Uran video record was not found.");
+    const video = videoDoc.data;
+    const mediaUrl = String(video.mediaUrl || "");
+    if (!/^https:\/\/res\.cloudinary\.com\/[A-Za-z0-9_-]+\/video\/upload\//.test(mediaUrl)) {
+      throw new Error("Uran video URL is not a trusted Cloudinary video URL.");
+    }
+    const form = new FormData();
+    form.append("api_token", env.AUDD_API_TOKEN);
+    form.append("url", mediaUrl);
+    form.append("accurate_offsets", "true");
+    form.append("limit", "15");
+    const response = await fetch("https://enterprise.audd.io/", { method: "POST", body: form });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || payload.status !== "success") {
+      const message = String(payload && (payload.error || payload.message) || "AudD recognition request failed.").slice(0, 220);
+      throw new Error(message);
+    }
+    const matches = extractAudDCopyrightMatches(payload);
+    currentStatus = matches.length ? "review_required" : "no_match";
+    await updateUranCopyrightStatus(env, videoId, currentStatus, matches, "");
+  } catch (error) {
+    const message = String(error && error.message || "AudD scan failed.").slice(0, 220);
+    try { await updateUranCopyrightStatus(env, videoId, "scan_failed", [], message); }
+    catch (saveError) { console.error("Uran copyright scan status save failed:", String(saveError && saveError.message || saveError).slice(0, 180)); }
+    console.error("Uran AudD scan failed:", message);
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin") || "";
     const requestUrl = new URL(request.url);
     if (requestUrl.pathname === "/uran-moderation-webhook") {
@@ -651,6 +736,23 @@ export default {
     const action = typeof body.action === "string" ? body.action.trim() : "";
     if (action) {
       try {
+        if (action === "scanUranCopyright") {
+          const videoId = typeof body.videoId === "string" ? body.videoId.trim() : "";
+          if (!/^[A-Za-z0-9_-]{10,40}$/.test(videoId)) return json({ error: "Valid Uran video ID is required." }, 400, origin);
+          if (!env.AUDD_API_TOKEN) return json({ error: "AudD API token is not configured in Cloudflare Worker secrets." }, 503, origin);
+          const videoDoc = await adminGetDocument(env, "uranShorts/" + videoId);
+          if (!videoDoc || !videoDoc.data) return json({ error: "Uran video record not found." }, 404, origin);
+          if (String(videoDoc.data.addedBy || "") !== callerUid) return json({ error: "Only the video uploader can request its copyright scan." }, 403, origin);
+          if (String(videoDoc.data.copyrightStatus || "") === "pending") return json({ success: true, queued: true, alreadyQueued: true }, 202, origin);
+          await updateUranCopyrightStatus(env, videoId, "pending", [], "");
+          if (ctx && typeof ctx.waitUntil === "function") {
+            ctx.waitUntil(runUranCopyrightScan(env, videoId));
+            return json({ success: true, queued: true, videoId: videoId }, 202, origin);
+          }
+          await runUranCopyrightScan(env, videoId);
+          return json({ success: true, queued: false, videoId: videoId }, 200, origin);
+        }
+
         if (action === "leaveUnfundedStarChallenge") {
           const roomId = typeof body.roomId === "string" ? body.roomId.trim().toUpperCase() : "";
           const result = await leaveUnfundedStarChallenge(env, roomId, callerUid);

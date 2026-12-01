@@ -31,7 +31,9 @@ The Uran upload flow now creates a Firestore record with `copyrightStatus=pendin
 
 The AudD API token is read only from the Cloudflare Worker secret `AUDD_API_TOKEN`; it is never placed in `index.html` or GitHub. The Enterprise endpoint accepts video URLs, returns recognized tracks with offsets, and counts one request per 12 seconds scanned. This implementation caps scanning at 15 chunks, matching the current 180-second Uran limit.
 
-Results are stored in Firestore:
+Results are stored in Firestore. The uploader's accessible Uran status message announces up to the first three recognized artist/title matches. The current public-feed filter is client-side only; until the separately postponed Firestore Rules update and Cloudinary private-delivery controls are implemented, a signed-in user who obtains a video URL may still access the underlying asset. Do not treat this UI filter as a complete security or rights-enforcement boundary.
+
+
 - `no_match`: no known recording was identified; this is NOT proof that the video is copyright-free.
 - `review_required`: one or more tracks were identified. The video stays hidden from the public Uran feed pending human review.
 - `pending`: scan queued/running; the video stays hidden.

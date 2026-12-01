@@ -18,6 +18,7 @@
   var musicVolume = 0.35;
   var filterName = 'none';
   var transitionName = 'cut';
+  var playbackSpeed = 1;
   var captionText = '';
   var previewUrl = '';
   var clipCounter = 0;
@@ -72,6 +73,9 @@
   label('End time', end, trimSet);
   node('p', 'Start aur End seconds mein bharein. Maximum final video 180 seconds hai.', trimSet);
 
+  var safetyNote = node('p', 'Important: copyright fingerprint scan aur automatic adult/child-safety approval abhi server service se connect nahi hain. In checks ko active batakar upload nahi kiya jayega.', panel);
+  safetyNote.setAttribute('role', 'note');
+
   var advanced = node('section', null, panel);
   advanced.id = 'uranAdvancedControls';
   advanced.hidden = true;
@@ -106,6 +110,14 @@
   });
   label('Video filter', filter, advanced);
   filter.addEventListener('change', function () { filterName = filter.value; });
+
+  var speed = node('select', null, advanced);
+  speed.id = 'uranPlaybackSpeed';
+  [['0.5','0.5x (slow)'],['0.75','0.75x'],['1','Normal 1x'],['1.25','1.25x'],['1.5','1.5x'],['2','2x (fast)']].forEach(function (item) {
+    var option = node('option', item[1], speed); option.value = item[0]; if (item[0] === '1') option.selected = true;
+  });
+  label('Playback speed', speed, advanced);
+  speed.addEventListener('change', function () { playbackSpeed = Number(speed.value) || 1; exportedFile = null; validateTotal(); });
 
   var caption = node('input', null, advanced);
   caption.id = 'uranCaptionOverlay'; caption.type = 'text'; caption.maxLength = 120;
@@ -220,7 +232,7 @@
     preview.src = previewUrl; preview.hidden = false;
   }
   function totalDuration() {
-    return clips.reduce(function (sum, clip) { return sum + Math.max(0, clip.end - clip.start); }, 0);
+    return clips.reduce(function (sum, clip) { return sum + Math.max(0, clip.end - clip.start); }, 0) / (mode === 'advanced' ? playbackSpeed : 1);
   }
   function validateTotal() {
     var seconds = totalDuration();
@@ -361,6 +373,7 @@
           await new Promise(function (ok, no) {
             video.onloadedmetadata = ok; video.onerror = no;
           });
+          video.playbackRate = playbackSpeed;
           video.currentTime = activeClip.start;
           await new Promise(function (ok) {
             var ready = function () { video.removeEventListener('seeked', ready); ok(); };

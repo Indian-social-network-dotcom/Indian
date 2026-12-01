@@ -743,7 +743,12 @@ export default {
           const videoDoc = await adminGetDocument(env, "uranShorts/" + videoId);
           if (!videoDoc || !videoDoc.data) return json({ error: "Uran video record not found." }, 404, origin);
           if (String(videoDoc.data.addedBy || "") !== callerUid) return json({ error: "Only the video uploader can request its copyright scan." }, 403, origin);
-          if (String(videoDoc.data.copyrightStatus || "") === "pending") return json({ success: true, queued: true, alreadyQueued: true }, 202, origin);
+          const existingCopyrightStatus = String(videoDoc.data.copyrightStatus || "");
+          if (["pending", "no_match", "review_required"].includes(existingCopyrightStatus)) {
+            return json({ success: true, queued: existingCopyrightStatus === "pending", alreadyProcessed: existingCopyrightStatus !== "pending", status: existingCopyrightStatus }, 202, origin);
+          }
+          const duration = Number(videoDoc.data.duration || 0);
+          if (!Number.isFinite(duration) || duration <= 0 || duration > 180) return json({ error: "Uran copyright scans are limited to videos up to 180 seconds; verified video duration is missing or invalid." }, 400, origin);
           await updateUranCopyrightStatus(env, videoId, "pending", [], "");
           if (ctx && typeof ctx.waitUntil === "function") {
             ctx.waitUntil(runUranCopyrightScan(env, videoId));

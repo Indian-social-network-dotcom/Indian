@@ -385,7 +385,7 @@
       try {
         recorder.start(1000);
         requestAnimationFrame(draw);
-        if (musicElement) { try { await musicElement.play(); } catch (e) {} }
+        if (musicElement) { try { await musicElement.play(); } catch (e) { throw new Error('Background music play nahi ho saka. Audio file ya browser permission check karein.'); } }
         for (var i = 0; i < clips.length; i++) {
           activeClip = clips[i];
           announce('Rendering clip ' + (i + 1) + ' of ' + clips.length + '.');

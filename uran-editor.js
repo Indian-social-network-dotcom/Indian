@@ -385,7 +385,6 @@
       try {
         recorder.start(1000);
         requestAnimationFrame(draw);
-        if (musicElement) { try { await musicElement.play(); } catch (e) { throw new Error('Background music play nahi ho saka. Audio file ya browser permission check karein.'); } }
         for (var i = 0; i < clips.length; i++) {
           activeClip = clips[i];
           announce('Rendering clip ' + (i + 1) + ' of ' + clips.length + '.');
@@ -400,6 +399,10 @@
             var ready = function () { video.removeEventListener('seeked', ready); ok(); };
             video.addEventListener('seeked', ready); if (Math.abs(video.currentTime - activeClip.start) < 0.02) { video.removeEventListener('seeked', ready); ok(); }
           });
+          if (i === 0 && musicElement) {
+            try { await musicElement.play(); }
+            catch (e) { throw new Error('Background music play nahi ho saka. Audio file ya browser permission check karein.'); }
+          }
           await video.play();
           await new Promise(function (ok, no) {
             var check = function () {

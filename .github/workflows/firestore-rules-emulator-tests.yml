@@ -52,7 +52,9 @@ jobs:
           node --input-type=module -e "import fs from 'node:fs'; const a=JSON.parse(fs.readFileSync('npm-audit.json','utf8')); for (const [name,item] of Object.entries(a.vulnerabilities || {})) console.log(JSON.stringify({name,severity:item.severity,range:item.range,fixAvailable:item.fixAvailable,via:item.via.map(v=>typeof v==='string'?v:{name:v.name,title:v.title,url:v.url,range:v.range})})); console.log('Total:', JSON.stringify(a.metadata?.vulnerabilities || {}));"
       - name: Check application JavaScript syntax
         working-directory: firestore-rules-tests
-        run: npm run check:syntax
+        run: |
+          npm run check:syntax
+          node --check ../uran-editor.js
       - name: Prepare Rules file inside emulator project
         run: cp firestore.rules.public-profiles-migration-FINAL-REVIEW.txt firestore-rules-tests/firestore.rules
       - name: Compile Rules and run emulator tests

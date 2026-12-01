@@ -1,0 +1,46 @@
+name: Offline App Shell Check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'OneSignalSDKWorker.js'
+      - '.github/workflows/offline-app-shell-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check service worker JavaScript syntax
+        run: node --check OneSignalSDKWorker.js
+      - name: Verify offline Home cache and OneSignal integration
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('OneSignalSDKWorker.js', 'utf8');
+          const required = [
+            'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js',
+            'indian-app-shell-v2',
+            '"./index.html"',
+            '"./style.css"',
+            'await indianPrecacheAppShell()',
+            'request.mode === "navigate"',
+            'indianAppUrl("./index.html")',
+            'url.pathname.includes("/fcm/")'
+          ];
+          const missing = required.filter((value) => !source.includes(value));
+          if (missing.length) {
+            console.error('Offline worker checks failed. Missing:', missing.join(', '));
+            process.exit(1);
+          }
+          console.log('Offline Home cache entries and existing OneSignal/FCM worker integration are present.');
+          NODE

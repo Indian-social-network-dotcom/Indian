@@ -356,14 +356,17 @@ Welcome to Indian. Here people can connect, share, help each other and participa
     <label for="uranVideoFile">Apne device se MP4 ya WebM video choose karein:</label>
     <input id="uranVideoFile" type="file" accept="video/mp4,video/webm" required aria-label="Uran ke liye MP4 ya WebM video choose karein" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;">
     <div id="uranEditorMount"></div>
-    <button class="action" id="uranNextButton" type="button" hidden disabled>Next</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="action" id="uranCancelButton" type="button">Back to Uran</button>
+      <button class="action" id="uranNextButton" type="button" hidden disabled>Next</button>
+    </div>
   </section>
   <section id="uranUploadStep2" role="region" aria-labelledby="uranUploadStep2Heading" hidden style="display:grid;gap:10px;">
     <h3 id="uranUploadStep2Heading" tabindex="-1">Step 2: Caption likhein</h3>
     <label for="uranShortCaption">Video ka caption (optional):</label>
     <textarea id="uranShortCaption" rows="4" maxlength="300" placeholder="Video ke baare mein likhein..." aria-label="Uran video caption likhein, maximum 300 characters" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;"></textarea>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="action" id="uranBackButton" type="button">Back</button>
+      <button class="action" id="uranBackButton" type="button">Back to Video Edit</button>
       <button class="action" id="uranUploadButton" type="submit">Upload Uran Video</button>
     </div>
   </section>

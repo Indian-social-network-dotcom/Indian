@@ -193,3 +193,16 @@ test("Indian Racing: only the two room players can read race state; each player 
   await assertSucceeds(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { distance: 140 }));
   await assertFails(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { speed: 999 }));
 });
+
+test("Uran views: each playback event is counted; users can only create their own events", async () => {
+  const ownEvent = {
+    uid: "alice", displayName: "Alice", photoURL: "", viewedAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(db("alice"), "uranShorts/video-1/views/play-1"), ownEvent));
+  await assertSucceeds(setDoc(doc(db("alice"), "uranShorts/video-1/views/play-2"), ownEvent));
+  await assertFails(setDoc(doc(db("bob"), "uranShorts/video-1/views/bob-forged"), ownEvent));
+  await assertFails(setDoc(doc(db("alice"), "uranShorts/video-1/views/extra-fields"), {
+    ...ownEvent, extra: true
+  }));
+  await assertSucceeds(getDocs(collection(db("bob"), "uranShorts/video-1/views")));
+});

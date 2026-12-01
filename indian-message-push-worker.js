@@ -739,10 +739,13 @@ export default {
         if (action === "scanUranCopyright") {
           const videoId = typeof body.videoId === "string" ? body.videoId.trim() : "";
           if (!/^[A-Za-z0-9_-]{10,40}$/.test(videoId)) return json({ error: "Valid Uran video ID is required." }, 400, origin);
-          if (!env.AUDD_API_TOKEN) return json({ error: "AudD API token is not configured in Cloudflare Worker secrets." }, 503, origin);
           const videoDoc = await adminGetDocument(env, "uranShorts/" + videoId);
           if (!videoDoc || !videoDoc.data) return json({ error: "Uran video record not found." }, 404, origin);
           if (String(videoDoc.data.addedBy || "") !== callerUid) return json({ error: "Only the video uploader can request its copyright scan." }, 403, origin);
+          if (!env.AUDD_API_TOKEN) {
+            await updateUranCopyrightStatus(env, videoId, "scan_failed", [], "AudD API token is not configured in Cloudflare Worker secrets.");
+            return json({ error: "AudD API token is not configured in Cloudflare Worker secrets." }, 503, origin);
+          }
           const existingCopyrightStatus = String(videoDoc.data.copyrightStatus || "");
           if (["pending", "no_match", "review_required"].includes(existingCopyrightStatus)) {
             return json({ success: true, queued: existingCopyrightStatus === "pending", alreadyProcessed: existingCopyrightStatus !== "pending", status: existingCopyrightStatus }, 202, origin);

@@ -1497,3 +1497,14 @@ body:not(.auth-required) #indianMixedFeedStatus {
 @media(max-width:480px){.indian-story-viewer{padding:8px!important;gap:8px}.indian-story-media-stage img,.indian-story-media-stage video{max-height:calc(100dvh - 250px)}}
 
 .indian-story-owner-fallback,.indian-story-viewer-photo-fallback{width:42px;height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#34443a;color:#fff;font-size:22px}
+
+/* Uran upload wizard: hidden must win over the grid display styles on its panels. */
+#uranAddForm[hidden],
+#uranUploadStep1[hidden],
+#uranUploadStep2[hidden],
+#uranAccessibleEditor[hidden],
+#uranNextButton[hidden],
+#shortsFeed[hidden],
+#uranIntro[hidden] {
+  display: none !important;
+}

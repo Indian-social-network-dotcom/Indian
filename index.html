@@ -8205,6 +8205,7 @@ import { getFirestore, collection, getDocs, query, where } from "https://www.gst
    var savedVideoId=await window.indianUranCloudAdd({mediaUrl:uranDeliveryUrl,caption:caption,publicId:result.public_id||'',duration:Number(result.duration||0),moderationStatus:moderationStatus});
    input.value='';el('uranShortCaption').value='';
    status('Video Indian Uran mein upload aur save ho gaya.');
+   document.dispatchEvent(new CustomEvent('indian-uran-upload-success'));
   }catch(e){status('Video save nahi hua: '+(e&&e.message||'Unknown error'));}
   finally{if(button)button.disabled=false;}
  });

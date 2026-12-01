@@ -350,14 +350,26 @@ Welcome to Indian. Here people can connect, share, help each other and participa
 <section id="shortsSection" style="display:none;" tabindex="-1" aria-labelledby="uranTitle">
 <h2 id="uranTitle">Uran 🎬</h2>
 <p>Uran mein MP4/WebM videos upload karein. Final edited video maximum 50 MB aur 3 minute (180 seconds) ho sakta hai. Simple Mode mein single video trim karein; Advanced Mode mein multiple clips, reorder, split, trim, music, captions, filters aur fade transition ke saath WebM export karein.</p>
-<form id="uranAddForm" style="display:grid;gap:8px;max-width:620px;">
-<label for="uranVideoFile">Apne device se video select karein:</label>
-<input id="uranVideoFile" type="file" accept="video/mp4,video/webm" required aria-label="Uran ke liye MP4 ya WebM video select karein" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;">
-<label for="uranShortCaption">Caption (optional):</label>
-<textarea id="uranShortCaption" rows="2" maxlength="300" placeholder="Video ke baare mein likhein..." style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;"></textarea>
-<button class="action" id="uranUploadButton" type="submit">Upload video to Uran</button>
+<p id="uranIntro">Uran mein MP4/WebM videos dekhein aur apne videos share karein. Upload ke liye pehle video select aur edit karein, phir caption likh kar final upload karein.</p>
+<form id="uranAddForm" hidden style="display:grid;gap:12px;max-width:620px;">
+  <section id="uranUploadStep1" role="region" aria-labelledby="uranUploadStep1Heading" style="display:grid;gap:10px;">
+    <h3 id="uranUploadStep1Heading" tabindex="-1">Step 1: Video select aur edit karein</h3>
+    <label for="uranVideoFile">Apne device se MP4 ya WebM video choose karein:</label>
+    <input id="uranVideoFile" type="file" accept="video/mp4,video/webm" required aria-label="Uran ke liye MP4 ya WebM video choose karein" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;">
+    <div id="uranEditorMount"></div>
+    <button class="action" id="uranNextButton" type="button" hidden disabled>Next</button>
+  </section>
+  <section id="uranUploadStep2" role="region" aria-labelledby="uranUploadStep2Heading" hidden style="display:grid;gap:10px;">
+    <h3 id="uranUploadStep2Heading" tabindex="-1">Step 2: Caption likhein</h3>
+    <label for="uranShortCaption">Video ka caption (optional):</label>
+    <textarea id="uranShortCaption" rows="4" maxlength="300" placeholder="Video ke baare mein likhein..." aria-label="Uran video caption likhein, maximum 300 characters" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:10px;"></textarea>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="action" id="uranBackButton" type="button">Back</button>
+      <button class="action" id="uranUploadButton" type="submit">Upload Uran Video</button>
+    </div>
+  </section>
 </form>
-<div id="shortsStatus" role="status" aria-live="polite" style="margin-top:12px;"></div>
+<div id="shortsStatus" role="status" aria-live="polite" aria-atomic="true" style="margin-top:12px;"></div>
 <div id="shortsFeed" style="margin-top:16px;"></div>
 </section>
 <section id="postsSection" tabindex="-1">
@@ -9340,7 +9352,15 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
       var homeFeed=byId('homeMixedFeed'), stories=byId('homeStoriesSection'), shorts=byId('shortsSection'), posts=byId('postsSection');
       if(homeFeed)homeFeed.style.display='none'; if(stories)stories.style.display='none'; if(posts)posts.style.display='none';
       if(shorts){shorts.style.display='block';shorts.scrollIntoView({behavior:'smooth',block:'start'});shorts.focus({preventScroll:true});}
-      if(focusUpload){var file=byId('uranVideoFile');if(file)file.focus({preventScroll:true});}
+      if(focusUpload && typeof window.indianOpenUranUploadWizard==='function')window.indianOpenUranUploadWizard();
+      else if(typeof window.indianShowUranFeedPage==='function')window.indianShowUranFeedPage();
+      else {
+        var form=byId('uranAddForm'), feed=byId('shortsFeed'), intro=byId('uranIntro');
+        if(form)form.hidden=!!focusUpload;
+        if(feed)feed.hidden=!!focusUpload;
+        if(intro)intro.hidden=!!focusUpload;
+        if(focusUpload){var file=byId('uranVideoFile');if(file)file.focus({preventScroll:true});}
+      }
     },80);
   }
   // Keep links from Search/shorts viewer able to open the existing Uran page.
@@ -10051,5 +10071,6 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 <script type="module" src="friend-requests.js"></script>
 <script type="module" src="group-chat.js"></script>
 <script src="uran-editor.js"></script>
+<script src="uran-upload-flow.js"></script>
 </body>
 </html>

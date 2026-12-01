@@ -9245,7 +9245,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
  document.addEventListener('indian-route-changed',function(e){if(!e.detail||e.detail.route!=='uran')clearViewer();});
  document.addEventListener('indian-uran-social-updated',function(e){if(!viewer.classList.contains('open'))return;var card=cards[index],id=card&&card.dataset.uranVideoId;if(id&&e.detail&&String(e.detail.videoId)===String(id))renderSocial(card);});
  window.openIndianShortsSwipeViewer=function(){collect();index=0;returnRoute=(location.hash||'#home').replace(/^#/,'')||'home';if(returnRoute==='uran')returnRoute='home';openedFromCard=true;if(window.indianNavigate&&location.hash!=='#uran')window.indianNavigate('uran');open();};window.openIndianUranVideoPage=openForId;
- if(location.hash==='#uran'){returnRoute='home';openedFromCard=false;open();}
+ if(location.hash==='#uran'&&!document.body.classList.contains('auth-required')){returnRoute='home';openedFromCard=false;open();}
 })();
 </script>
 <script id="indianLiteStatusController">

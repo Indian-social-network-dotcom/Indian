@@ -584,7 +584,7 @@ async function handleUranModerationWebhook(request, env, origin) {
     moderationLabels: { arrayValue: { values: moderationLabels.map(name => ({ stringValue: name })) } }
   };
   for (const document of documents) {
-    const patchUrl = new URL(document.name);
+    const patchUrl = new URL("https://firestore.googleapis.com/v1/" + document.name);
     ["moderationStatus", "moderationKind", "moderationUpdatedAt", "moderationLabels"].forEach(field => {
       patchUrl.searchParams.append("updateMask.fieldPaths", field);
     });

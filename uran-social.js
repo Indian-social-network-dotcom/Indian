@@ -66,31 +66,42 @@
    var list=card.querySelector('[data-uran-comments-for="'+id+'"]');if(list)renderCommentRows(list,data.comments);
    var uid=creatorUid||data.creatorUid;var remove=card.querySelector('[data-uran-remove-video]');if(remove)remove.hidden=!(window.firebaseCurrentUid&&uid&&String(window.firebaseCurrentUid)===String(uid));var follow=card.querySelector('[data-uran-social-action="follow"]');if(follow&&uid&&uid!==String(window.firebaseCurrentUid||'')){follow.hidden=false;if(typeof window.indianUranIsFollowing==='function'){var isFollowing=await window.indianUranIsFollowing(uid);follow.textContent=isFollowing?'Following':'Follow';follow.dataset.following=String(isFollowing);}}
    if(uid){var who=card.querySelector('[data-uran-social-action="profile"]');if(who){who.dataset.uranCreatorUid=uid;who.setAttribute('aria-label','Open '+(data.creatorName||'creator')+' profile');if(typeof window.indianUranGetPublicProfile==='function'){try{var creator=await window.indianUranGetPublicProfile(uid);who.textContent=creator.displayName||data.creatorName||'Indian creator';who.setAttribute('aria-label','Open '+who.textContent+' profile');if(creator.photoURL){var avatar=make('img','uran-creator-avatar');avatar.src=creator.photoURL;avatar.alt=who.textContent+' profile photo';who.prepend(avatar);}}catch(profileError){console.warn('Uran creator photo could not load',profileError);}}}}
-   // A view is recorded only when a signed-in viewer actually starts playback.
+   // Count one view after at least 3 seconds of actual playback; pause/resume stays one view.
+   // A replay after the video ends starts a fresh view.
    var video=card.querySelector('video');
    if(video&&!video.dataset.uranViewListener){
     video.dataset.uranViewListener='yes';
-    video.addEventListener('play',async function(){
+    var watchedSeconds=0,lastPlaybackTime=null,viewCounted=false,viewSaving=false;
+    video.addEventListener('play',function(){lastPlaybackTime=video.currentTime;});
+    video.addEventListener('pause',function(){lastPlaybackTime=null;});
+    video.addEventListener('seeking',function(){lastPlaybackTime=null;});
+    video.addEventListener('ended',function(){watchedSeconds=0;lastPlaybackTime=null;viewCounted=false;});
+    video.addEventListener('timeupdate',async function(){
      var viewerUid=String(window.firebaseCurrentUid||'');
-     if(!viewerUid||typeof window.indianUranRecordView!=='function')return;
-     var key='indian_uran_viewed_'+viewerUid+'_'+id;
+     if(!viewerUid||typeof window.indianUranRecordView!=='function'||viewCounted||viewSaving||video.paused)return;
+     var currentTime=Number(video.currentTime)||0;
+     if(lastPlaybackTime!==null){
+      var elapsed=currentTime-lastPlaybackTime;
+      if(elapsed>0&&elapsed<=2.5)watchedSeconds+=elapsed;
+     }
+     lastPlaybackTime=currentTime;
+     if(watchedSeconds<3)return;
+     viewCounted=true;viewSaving=true;
      try{
-      if(!sessionStorage.getItem(key)){
-       await window.indianUranRecordView(id);
-       sessionStorage.setItem(key,'1');
-      }
+      await window.indianUranRecordView(id);
       var updated=await window.indianUranGetSocialData(id);
       var currentView=card.querySelector('[data-uran-views-for="'+id+'"]');
       if(currentView)currentView.textContent=countLabel('Views',updated.views);
       var fullscreenCount=document.querySelector('[data-uran-fullscreen-views-for="'+id+'"]');
       if(fullscreenCount){fullscreenCount.textContent=String(updated.views);fullscreenCount.setAttribute('aria-label','Video views '+updated.views);}
      }catch(viewError){
+      viewCounted=false;
       console.warn('Uran view could not be recorded',viewError);
       var currentView=card.querySelector('[data-uran-views-for="'+id+'"]');
       if(currentView)currentView.textContent='Views not saved';
       var liveStatus=document.getElementById('isvStatus')||document.getElementById('shortsStatus');
       if(liveStatus)liveStatus.textContent='Video view save nahi hua: '+String(viewError.message||viewError);
-     }
+     }finally{viewSaving=false;}
     });
    }
    var removeControl=card.querySelector('[data-uran-remove-video]');

@@ -11,11 +11,12 @@
   var captionInput = document.getElementById('uranShortCaption');
   var nextButton = document.getElementById('uranNextButton');
   var backButton = document.getElementById('uranBackButton');
+  var cancelButton = document.getElementById('uranCancelButton');
   var status = document.getElementById('shortsStatus');
   var feed = document.getElementById('shortsFeed');
   var intro = document.getElementById('uranIntro');
 
-  if (!form || !step1 || !step2 || !fileInput || !nextButton || !backButton || form.dataset.uranFlowReady === 'yes') return;
+  if (!form || !step1 || !step2 || !fileInput || !nextButton || !backButton || !cancelButton || form.dataset.uranFlowReady === 'yes') return;
   form.dataset.uranFlowReady = 'yes';
 
   var editorReady = false;
@@ -119,6 +120,15 @@
     showStep(1, nextButton);
     nextButton.disabled = !editorReady;
     announce('Aap video edit wale Step 1 par wapas aa gaye hain.');
+  });
+
+  cancelButton.addEventListener('click', function () {
+    showFeedPage();
+    var heading = document.getElementById('uranTitle');
+    if (heading) {
+      window.setTimeout(function () { heading.focus({ preventScroll: true }); }, 0);
+    }
+    announce('Uran feed par wapas aa gaye hain. Upload abhi shuru nahi hua.');
   });
 
   form.addEventListener('submit', function (event) {

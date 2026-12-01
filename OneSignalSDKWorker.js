@@ -83,7 +83,7 @@ self.addEventListener("fetch", function(event) {
 
   if (url.origin !== self.location.origin || !url.pathname.startsWith("/Indian/")) return;
   // Firebase Messaging has its own /Indian/fcm/ worker. Do not intercept it.
-  if (url.pathname.includes("/fcm/") || /OneSignalSDKWorker\\.js$/.test(url.pathname)) return;
+  if (url.pathname.includes("/fcm/") || /OneSignalSDKWorker\.js$/.test(url.pathname)) return;
 
   const eligible = request.mode === "navigate"
     || ["style", "script", "image", "font", "manifest"].includes(request.destination);

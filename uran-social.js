@@ -96,12 +96,10 @@
       var fullscreenCount=document.querySelector('[data-uran-fullscreen-views-for="'+id+'"]');
       if(fullscreenCount){fullscreenCount.textContent=String(updated.views);fullscreenCount.setAttribute('aria-label','Video views '+updated.views);}
      }catch(viewError){
-      viewCounted=false;
-      console.warn('Uran view could not be recorded',viewError);
-      var currentView=card.querySelector('[data-uran-views-for="'+id+'"]');
-      if(currentView)currentView.textContent='Views not saved';
-      var liveStatus=document.getElementById('isvStatus')||document.getElementById('shortsStatus');
-      if(liveStatus)liveStatus.textContent='Video view save nahi hua: '+String(viewError.message||viewError);
+      // Keep a failed analytics write invisible to viewers and avoid retrying on every timeupdate.
+      // The next genuine replay resets viewCounted and gets its own attempt.
+      viewCounted=true;
+      console.warn('Uran view could not be recorded; continuing without interrupting playback.',viewError);
      }finally{viewSaving=false;}
     });
    }

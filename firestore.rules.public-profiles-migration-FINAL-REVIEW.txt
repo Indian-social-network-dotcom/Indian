@@ -674,11 +674,12 @@ service cloud.firestore {
                     );
 
       // Views: each signed-in viewer can create/update only their own view.
-      match /views/{viewerUid} {
+      match /views/{viewId} {
         allow read: if request.auth != null;
 
+        // Every playback creates a new immutable view event document. The document ID is random;
+        // ownership is validated using the authenticated UID stored in the event.
         allow create: if request.auth != null
-                      && viewerUid == request.auth.uid
                       && request.resource.data.keys().hasAll([
                         'uid',
                         'displayName',
@@ -698,8 +699,9 @@ service cloud.firestore {
                       && request.resource.data.photoURL.size() <= 2048
                       && request.resource.data.viewedAt == request.time;
 
+        // Legacy per-user view documents remain readable/updatable for compatibility.
         allow update: if request.auth != null
-                      && viewerUid == request.auth.uid
+                      && viewId == request.auth.uid
                       && resource.data.uid == request.auth.uid
                       && request.resource.data.uid == resource.data.uid
                       && request.resource.data.diff(resource.data)

@@ -70,15 +70,13 @@
    var video=card.querySelector('video');
    if(video&&!video.dataset.uranViewListener){
     video.dataset.uranViewListener='yes';
+    var uranPlayCounted=false;
     video.addEventListener('play',async function(){
      var viewerUid=String(window.firebaseCurrentUid||'');
-     if(!viewerUid||typeof window.indianUranRecordView!=='function')return;
-     var key='indian_uran_viewed_'+viewerUid+'_'+id;
+     if(!viewerUid||typeof window.indianUranRecordView!=='function'||uranPlayCounted)return;
+     uranPlayCounted=true;
      try{
-      if(!sessionStorage.getItem(key)){
-       await window.indianUranRecordView(id);
-       sessionStorage.setItem(key,'1');
-      }
+      await window.indianUranRecordView(id);
       var updated=await window.indianUranGetSocialData(id);
       var currentView=card.querySelector('[data-uran-views-for="'+id+'"]');
       if(currentView)currentView.textContent=countLabel('Views',updated.views);
@@ -92,6 +90,7 @@
       if(liveStatus)liveStatus.textContent='Video view save nahi hua: '+String(viewError.message||viewError);
      }
     });
+    video.addEventListener('ended',function(){uranPlayCounted=false;});
    }
    var removeControl=card.querySelector('[data-uran-remove-video]');
    if(removeControl)removeControl.hidden=!(window.firebaseCurrentUid&&data.creatorUid&&String(window.firebaseCurrentUid)===String(data.creatorUid));

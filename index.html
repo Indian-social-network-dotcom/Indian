@@ -9123,7 +9123,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
    if(video&&!video.dataset.uranSwipeOpenBound){
     video.dataset.uranSwipeOpenBound='yes';
     video.style.cursor='pointer';
-    video.setAttribute('aria-label',(video.getAttribute('aria-label')||'Uran video')+'. Click or activate to open in full-screen swipe viewer.');
+    video.setAttribute('aria-label',(video.getAttribute('aria-label')||'Uran video')+'. Click or activate to open on the Uran Shorts page.');
     video.addEventListener('click',function(event){
      event.preventDefault();event.stopPropagation();
      if(event.stopImmediatePropagation)event.stopImmediatePropagation();
@@ -9132,7 +9132,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
    }
    if(card.querySelector('.shortsOpenViewer'))return;
    var button=document.createElement('button');button.type='button';button.className='action shortsOpenViewer';button.textContent='Open Uran video';
-   button.setAttribute('aria-label','Open this Uran video in the full-screen viewer');card.appendChild(button);
+   button.setAttribute('aria-label','Open this Uran video on its own Shorts page');card.appendChild(button);
   });
  }
  function cloneAction(card,action){

@@ -3712,8 +3712,16 @@ async function saveProfile(){
             return;
         }
         try{
+            // The compression library is loaded lazily, so explicitly load it
+            // before checking/calling imageCompression.
             if(typeof window.imageCompression !== "function"){
-                throw new Error("Photo compression tool load nahi hua. Page refresh karke dobara koshish karein.");
+                if(typeof window.loadIndianImageCompression !== "function"){
+                    throw new Error("Photo compression loader available nahi hai. Page ko dobara kholkar koshish karein.");
+                }
+                await window.loadIndianImageCompression();
+            }
+            if(typeof window.imageCompression !== "function"){
+                throw new Error("Photo compression library load nahi ho saki. Internet connection check karke dobara koshish karein.");
             }
             const compressed = await window.imageCompression(file, {
                 maxSizeMB: 0.08,
@@ -4833,19 +4841,40 @@ setInterval(
 <!-- Browser-side WebP compression library. It runs locally in the browser before Firebase Storage upload. -->
 <script id="indianLazyImageCompressionLoader">
 // Load the photo-compression library only when a user actually uploads a photo.
+// Try jsDelivr first and unpkg as a fallback; clear failed promises so retry works.
 window.loadIndianImageCompression = function(){
   if (typeof window.imageCompression === "function") return Promise.resolve();
   if (window.__indianImageCompressionPromise) return window.__indianImageCompressionPromise;
-  window.__indianImageCompressionPromise = new Promise(function(resolve,reject){
-    var script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js";
-    script.async = true;
-    script.onload = function(){
-      if (typeof window.imageCompression === "function") resolve();
-      else reject(new Error("Photo compression library loaded but is unavailable."));
-    };
-    script.onerror = function(){ reject(new Error("Photo compression library could not load. Check your connection and retry.")); };
-    document.head.appendChild(script);
+  var sources = [
+    "https://cdn.jsdelivr.net/npm/browser-image-compression@2.0.2/dist/browser-image-compression.js",
+    "https://unpkg.com/browser-image-compression@2.0.2/dist/browser-image-compression.js"
+  ];
+  function loadSource(index){
+    return new Promise(function(resolve,reject){
+      if(index >= sources.length){
+        reject(new Error("Photo compression library dono CDN se load nahi hui. Internet connection check karke dobara koshish karein."));
+        return;
+      }
+      var script = document.createElement("script");
+      script.src = sources[index];
+      script.async = true;
+      script.onload = function(){
+        if(typeof window.imageCompression === "function") resolve();
+        else {
+          script.remove();
+          loadSource(index + 1).then(resolve,reject);
+        }
+      };
+      script.onerror = function(){
+        script.remove();
+        loadSource(index + 1).then(resolve,reject);
+      };
+      document.head.appendChild(script);
+    });
+  }
+  window.__indianImageCompressionPromise = loadSource(0).catch(function(error){
+    window.__indianImageCompressionPromise = null;
+    throw error;
   });
   return window.__indianImageCompressionPromise;
 };

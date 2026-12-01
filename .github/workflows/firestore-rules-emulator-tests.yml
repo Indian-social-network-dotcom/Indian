@@ -10,6 +10,7 @@ on:
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
       - 'index.html'
+      - 'uran-editor.js'
       - 'indian-message-push-worker.js'
       - 'games.html'
       - 'indian-racing.html'

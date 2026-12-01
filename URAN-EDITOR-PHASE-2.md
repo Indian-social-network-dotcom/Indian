@@ -25,8 +25,6 @@ It is deliberately OFF by default: `window.__URAN_VIDEO_MODERATION_ENABLED` must
 5. Ask Cloudinary Support to block delivery of assets while moderation is pending; Cloudinary documents that pending assets are deliverable by default unless delivery blocking is arranged.
 6. Set `window.__URAN_VIDEO_MODERATION_ENABLED = true` in the site only after those steps succeed.
 
-The Cloudinary add-on page lists a limited free tier of 300 moderation seconds; check the current console allowance and overage terms before enabling at scale.
-
 ## Important service dependencies not enabled by this code
 
 ### Adult / explicit video moderation

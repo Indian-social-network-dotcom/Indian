@@ -101,7 +101,7 @@
     var option = node('option', item[1], transition); option.value = item[0];
   });
   label('Transition between clips', transition, advanced);
-  transition.addEventListener('change', function () { transitionName = transition.value; });
+  transition.addEventListener('change', function () { transitionName = transition.value; invalidateExport(); });
 
   var filter = node('select', null, advanced);
   filter.id = 'uranFilter';
@@ -109,7 +109,7 @@
     var option = node('option', item[1], filter); option.value = item[0];
   });
   label('Video filter', filter, advanced);
-  filter.addEventListener('change', function () { filterName = filter.value; });
+  filter.addEventListener('change', function () { filterName = filter.value; invalidateExport(); });
 
   var speed = node('select', null, advanced);
   speed.id = 'uranPlaybackSpeed';
@@ -122,13 +122,14 @@
   var caption = node('input', null, advanced);
   caption.id = 'uranCaptionOverlay'; caption.type = 'text'; caption.maxLength = 120;
   label('Caption on video (maximum 120 characters)', caption, advanced);
-  caption.addEventListener('input', function () { captionText = caption.value; });
+  caption.addEventListener('input', function () { captionText = caption.value; invalidateExport(); });
 
   var music = node('input', null, advanced);
   music.id = 'uranMusicTrack'; music.type = 'file'; music.accept = 'audio/*';
   label('Add background music (optional)', music, advanced);
   music.addEventListener('change', function () {
     musicFile = music.files && music.files[0] || null;
+    invalidateExport();
     if (musicFile && musicFile.size > 20 * 1024 * 1024) {
       music.value = ''; musicFile = null;
       announce('Background music 20 MB se chhota hona chahiye.');
@@ -142,6 +143,7 @@
   var volumeValue = node('output', '35%', advanced);
   volume.addEventListener('input', function () {
     musicVolume = Number(volume.value) / 100;
+    invalidateExport();
     volumeValue.value = volume.value + '%';
     volumeValue.textContent = volume.value + '%';
   });
@@ -164,6 +166,7 @@
       var out = document.getElementById('uranExportPreview');
       if (!out) { out = node('video', null, panel); out.id = 'uranExportPreview'; out.controls = true; out.preload = 'metadata'; out.style.cssText = 'width:100%;max-height:360px;'; out.setAttribute('aria-label', 'Edited video preview'); }
       out.src = URL.createObjectURL(result);
+      out.hidden = false;
     } catch (error) {
       exportedFile = null;
       announce('Video export nahi hua: ' + error.message);
@@ -171,6 +174,17 @@
   });
   exportButton.id = 'uranCreateEditedVideo';
   var exportedFile = null;
+  function invalidateExport() {
+    exportedFile = null;
+    var previous = document.getElementById('uranExportPreview');
+    if (previous) {
+      previous.pause();
+      if (previous.src) URL.revokeObjectURL(previous.src);
+      previous.removeAttribute('src');
+      previous.load();
+      previous.hidden = true;
+    }
+  }
   var uploadButton = document.getElementById('uranUploadButton');
   if (uploadButton) form.insertBefore(panel, uploadButton);
 
@@ -189,7 +203,8 @@
       ? 'Simple Mode: ek video trim karein aur upload karein.'
       : 'Advanced Mode: multi-clip timeline, trim, split, reorder, music, caption, filter aur fade transition. Export se edited video banega.';
     if (uploadButton) uploadButton.textContent = simple ? 'Upload video to Uran' : 'Upload edited video to Uran';
-    exportedFile = null;
+    invalidateExport();
+    exportButton.hidden = simple;
   }
   function readDuration(file) {
     return new Promise(function (resolve, reject) {
@@ -215,7 +230,7 @@
       try {
         var duration = await readDuration(file);
         clips.push({ id: ++clipCounter, file: file, duration: duration, start: 0, end: duration });
-        exportedFile = null;
+        invalidateExport();
         if (clips.length === 1) {
           start.value = '0'; end.value = String(Math.round(duration * 10) / 10);
           selectedPreview(file);
@@ -254,11 +269,11 @@
         if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b <= a || b > clip.duration) {
           announce('Clip ' + (index + 1) + ' ka trim time galat hai.'); return;
         }
-        clip.start = a; clip.end = b; exportedFile = null; validateTotal();
+        clip.start = a; clip.end = b; invalidateExport(); validateTotal();
       }
       s.addEventListener('change', updateRange); e.addEventListener('change', updateRange);
       var actions = node('div', null, li); actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
-      var up = button('Move up', actions, function () { if (index > 0) { var x = clips[index - 1]; clips[index - 1] = clips[index]; clips[index] = x; exportedFile = null; renderClips(); } });
+      var up = button('Move up', actions, function () { if (index > 0) { var x = clips[index - 1]; clips[index - 1] = clips[index]; clips[index] = x; invalidateExport(); renderClips(); } });
       up.disabled = index === 0;
       var down = button('Move down', actions, function () { if (index < clips.length - 1) { var x = clips[index + 1]; clips[index + 1] = clips[index]; clips[index] = x; exportedFile = null; renderClips(); } });
       down.disabled = index === clips.length - 1;
@@ -266,9 +281,9 @@
         var mid = (clip.start + clip.end) / 2;
         if (clip.end - clip.start < 1) { announce('Split ke liye clip kam se kam 1 second ki honi chahiye.'); return; }
         var second = { id: ++clipCounter, file: clip.file, duration: clip.duration, start: mid, end: clip.end };
-        clip.end = mid; clips.splice(index + 1, 0, second); exportedFile = null; renderClips(); validateTotal();
+        clip.end = mid; clips.splice(index + 1, 0, second); invalidateExport(); renderClips(); validateTotal();
       });
-      button('Remove clip', actions, function () { clips.splice(index, 1); exportedFile = null; renderClips(); validateTotal(); });
+      button('Remove clip', actions, function () { clips.splice(index, 1); invalidateExport(); renderClips(); validateTotal(); });
     });
     validateTotal();
   }
@@ -400,7 +415,7 @@
   }
 
   fileInput.addEventListener('change', function () {
-    clips = []; exportedFile = null; clipCounter = 0;
+    clips = []; invalidateExport(); clipCounter = 0;
     if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = ''; }
     preview.pause(); preview.removeAttribute('src'); preview.load(); preview.hidden = true;
     addFiles(fileInput.files);

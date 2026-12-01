@@ -49,7 +49,10 @@
   var send=make('button','action uran-comment-send','Comment bhejein');send.type='submit';form.appendChild(send);social.appendChild(form);
   card.appendChild(social);
   var oldActions=card.querySelector(':scope > div[style*="display:flex"]');
-  if(oldActions){Array.from(oldActions.querySelectorAll('button')).forEach(function(b){if(!/Remove from Uran/.test(b.textContent)){b.hidden=true;b.setAttribute('aria-hidden','true');}});}
+  if(oldActions){Array.from(oldActions.querySelectorAll('button')).forEach(function(b){
+   if(/Remove from Uran/.test(b.textContent)){b.hidden=true;b.dataset.uranRemoveVideo=id;}
+   else{b.hidden=true;b.setAttribute('aria-hidden','true');}
+  });}
   Array.from(card.querySelectorAll(':scope > div button')).forEach(function(b){var label=String(b.textContent||'').trim();if(/^(Share video link|♡ Like|♥ Liked|Like|Liked)$/.test(label)){b.hidden=true;b.setAttribute('aria-hidden','true');}});
   loadCardData(card,id,creatorUid);
  }
@@ -61,9 +64,37 @@
    var likeCount=card.querySelector('[data-uran-like-count-for="'+id+'"]');if(likeCount){likeCount.textContent=String(data.likes);likeCount.setAttribute('aria-label',data.likes+' likes');}
    var view=card.querySelector('[data-uran-views-for="'+id+'"]');if(view)view.textContent=countLabel('Views',data.views);
    var list=card.querySelector('[data-uran-comments-for="'+id+'"]');if(list)renderCommentRows(list,data.comments);
-   var uid=creatorUid||data.creatorUid;var follow=card.querySelector('[data-uran-social-action="follow"]');if(follow&&uid&&uid!==String(window.firebaseCurrentUid||'')){follow.hidden=false;if(typeof window.indianUranIsFollowing==='function'){var isFollowing=await window.indianUranIsFollowing(uid);follow.textContent=isFollowing?'Following':'Follow';follow.dataset.following=String(isFollowing);}}
+   var uid=creatorUid||data.creatorUid;var remove=card.querySelector('[data-uran-remove-video]');if(remove)remove.hidden=!(window.firebaseCurrentUid&&uid&&String(window.firebaseCurrentUid)===String(uid));var follow=card.querySelector('[data-uran-social-action="follow"]');if(follow&&uid&&uid!==String(window.firebaseCurrentUid||'')){follow.hidden=false;if(typeof window.indianUranIsFollowing==='function'){var isFollowing=await window.indianUranIsFollowing(uid);follow.textContent=isFollowing?'Following':'Follow';follow.dataset.following=String(isFollowing);}}
    if(uid){var who=card.querySelector('[data-uran-social-action="profile"]');if(who){who.dataset.uranCreatorUid=uid;who.setAttribute('aria-label','Open '+(data.creatorName||'creator')+' profile');if(typeof window.indianUranGetPublicProfile==='function'){try{var creator=await window.indianUranGetPublicProfile(uid);who.textContent=creator.displayName||data.creatorName||'Indian creator';who.setAttribute('aria-label','Open '+who.textContent+' profile');if(creator.photoURL){var avatar=make('img','uran-creator-avatar');avatar.src=creator.photoURL;avatar.alt=who.textContent+' profile photo';who.prepend(avatar);}}catch(profileError){console.warn('Uran creator photo could not load',profileError);}}}}
-   if(typeof window.indianUranRecordView==='function'&&window.firebaseCurrentUid){var key='indian_uran_viewed_'+window.firebaseCurrentUid+'_'+id;try{if(!sessionStorage.getItem(key)){await window.indianUranRecordView(id);sessionStorage.setItem(key,'1');}var updated=await window.indianUranGetSocialData(id);if(view)view.textContent=countLabel('Views',updated.views);var fullscreenCount=document.querySelector('[data-uran-fullscreen-views-for="'+id+'"]');if(fullscreenCount){fullscreenCount.textContent=String(updated.views);fullscreenCount.setAttribute('aria-label','Video views '+updated.views);}}catch(viewError){console.warn('Uran view could not be recorded',viewError);if(view)view.textContent='Views unavailable';}}
+   // A view is recorded only when a signed-in viewer actually starts playback.
+   var video=card.querySelector('video');
+   if(video&&!video.dataset.uranViewListener){
+    video.dataset.uranViewListener='yes';
+    video.addEventListener('play',async function(){
+     var viewerUid=String(window.firebaseCurrentUid||'');
+     if(!viewerUid||typeof window.indianUranRecordView!=='function')return;
+     var key='indian_uran_viewed_'+viewerUid+'_'+id;
+     try{
+      if(!sessionStorage.getItem(key)){
+       await window.indianUranRecordView(id);
+       sessionStorage.setItem(key,'1');
+      }
+      var updated=await window.indianUranGetSocialData(id);
+      var currentView=card.querySelector('[data-uran-views-for="'+id+'"]');
+      if(currentView)currentView.textContent=countLabel('Views',updated.views);
+      var fullscreenCount=document.querySelector('[data-uran-fullscreen-views-for="'+id+'"]');
+      if(fullscreenCount){fullscreenCount.textContent=String(updated.views);fullscreenCount.setAttribute('aria-label','Video views '+updated.views);}
+     }catch(viewError){
+      console.warn('Uran view could not be recorded',viewError);
+      var currentView=card.querySelector('[data-uran-views-for="'+id+'"]');
+      if(currentView)currentView.textContent='Views not saved';
+      var liveStatus=document.getElementById('isvStatus')||document.getElementById('shortsStatus');
+      if(liveStatus)liveStatus.textContent='Video view save nahi hua: '+String(viewError.message||viewError);
+     }
+    });
+   }
+   var removeControl=card.querySelector('[data-uran-remove-video]');
+   if(removeControl)removeControl.hidden=!(window.firebaseCurrentUid&&data.creatorUid&&String(window.firebaseCurrentUid)===String(data.creatorUid));
    document.dispatchEvent(new CustomEvent('indian-uran-social-updated',{detail:{videoId:id}}));
   }catch(error){var view=card.querySelector('[data-uran-views-for="'+id+'"]');if(view)view.textContent='Views unavailable';console.warn('Uran social data load failed',error);}
  }

@@ -9217,7 +9217,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
    });
    v.addEventListener('ended',function(){try{v.currentTime=0;var replay=v.play();if(replay&&replay.catch)replay.catch(function(){status.textContent='Video khatam hua. Dobara chalane ke liye Play dabayein.';});}catch(replayError){status.textContent='Video khatam hua. Dobara chalane ke liye Play dabayein.';}});
    v.addEventListener('click',function(e){if(e.defaultPrevented)return;var rect=v.getBoundingClientRect();if(e.clientY-rect.top>rect.height-56)return;if(v.paused){var start=v.play();if(start&&start.catch)start.catch(function(){});}else{v.pause();}});
-   var playAttempt=v.play();if(playAttempt&&playAttempt.then)playAttempt.then(recordFullscreenView).catch(function(){status.textContent='Automatic playback browser ne roka. Video ke Play control ko dabakar chalayen.';});
+   var playAttempt=v.play();if(playAttempt&&playAttempt.catch)playAttempt.catch(function(){status.textContent='Automatic playback browser ne roka. Video ke Play control ko dabakar chalayen.';});
   }else{stage.textContent='Video player is unavailable.';}
   renderSocial(card);
   stage.setAttribute('aria-label','Uran video '+(index+1)+' of '+cards.length);

@@ -117,7 +117,7 @@
     var option = node('option', item[1], speed); option.value = item[0]; if (item[0] === '1') option.selected = true;
   });
   label('Playback speed', speed, advanced);
-  speed.addEventListener('change', function () { playbackSpeed = Number(speed.value) || 1; exportedFile = null; validateTotal(); });
+  speed.addEventListener('change', function () { playbackSpeed = Number(speed.value) || 1; invalidateExport(); validateTotal(); });
 
   var caption = node('input', null, advanced);
   caption.id = 'uranCaptionOverlay'; caption.type = 'text'; caption.maxLength = 120;
@@ -275,7 +275,7 @@
       var actions = node('div', null, li); actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
       var up = button('Move up', actions, function () { if (index > 0) { var x = clips[index - 1]; clips[index - 1] = clips[index]; clips[index] = x; invalidateExport(); renderClips(); } });
       up.disabled = index === 0;
-      var down = button('Move down', actions, function () { if (index < clips.length - 1) { var x = clips[index + 1]; clips[index + 1] = clips[index]; clips[index] = x; exportedFile = null; renderClips(); } });
+      var down = button('Move down', actions, function () { if (index < clips.length - 1) { var x = clips[index + 1]; clips[index + 1] = clips[index]; clips[index] = x; invalidateExport(); renderClips(); } });
       down.disabled = index === clips.length - 1;
       button('Split at midpoint', actions, function () {
         var mid = (clip.start + clip.end) / 2;

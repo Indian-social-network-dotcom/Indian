@@ -316,6 +316,7 @@
       var audioContext = null, audioDestination = null, videoSource = null, videoGain = null, musicElement = null;
       try {
         var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error('Browser audio mixing supported nahi hai; audio ke saath export nahi ho sakta.');
         if (AudioContextClass) {
           audioContext = new AudioContextClass();
           audioDestination = audioContext.createMediaStreamDestination();
@@ -332,7 +333,12 @@
           audioDestination.stream.getAudioTracks().forEach(function (track) { stream.addTrack(track); });
           await audioContext.resume();
         }
-      } catch (audioError) { console.warn('Uran audio mixing unavailable', audioError); }
+      } catch (audioError) {
+        console.warn('Uran audio mixing unavailable', audioError);
+        URL.revokeObjectURL(firstUrl);
+        reject(new Error('Audio mixing start nahi hua: ' + (audioError.message || 'browser support check karein.')));
+        return;
+      }
       var mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm';
       var recorder;
       try { recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1500000, audioBitsPerSecond: 96000 }); }

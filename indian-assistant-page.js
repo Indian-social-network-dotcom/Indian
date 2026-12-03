@@ -61,11 +61,15 @@
       return;
     }
 
-    window.indianAssistantNativeState = function (enabled) {
+    window.indianAssistantNativeState = function (enabled, floating) {
       if (!status) return;
-      status.textContent = enabled
-        ? 'Indian Assistant चालू है। Floating button उपलब्ध होना चाहिए।'
-        : 'Indian Assistant बंद है। इसे चालू करने के लिए ऊपर का बटन दबाएँ।';
+      if (!enabled) {
+        status.textContent = 'Indian Assistant बंद है। इसे चालू करने के लिए ऊपर का बटन दबाएँ।';
+      } else if (floating) {
+        status.textContent = 'Indian Assistant चालू है और floating button भी चालू है।';
+      } else {
+        status.textContent = 'Indian Assistant चालू है, लेकिन floating button बंद है। इसे चालू करने के लिए Assistant खोलें।';
+      }
     };
 
     // Ask the trusted Android WebView to report the saved ON/OFF state.

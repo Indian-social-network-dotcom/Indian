@@ -7,7 +7,8 @@
     section.innerHTML=`
       <h2 id="indianContactTitle">Contact Indian</h2>
       <p>Send a message to the Indian team.</p>
-      <p id="indianContactStatus" class="indian-contact-status" role="status" aria-live="polite">Message delivery is not connected yet because the official contact destination has not been configured.</p>
+      <p class="indian-contact-email">Email: <a href="mailto:sadrealamsjwgbe@gmail.com">sadrealamsjwgbe@gmail.com</a></p>
+      <p id="indianContactStatus" class="indian-contact-status" role="status" aria-live="polite">Submitting this form opens your default email app with the message ready to send. You must press Send in that app.</p>
       <form id="indianContactForm" class="indian-contact-form">
         <div>
           <label for="contactName">Name</label>
@@ -30,8 +31,19 @@
     var form=section.querySelector('#indianContactForm');
     form.addEventListener('submit',function(event){
       event.preventDefault();
+      var data=new FormData(form);
+      var subject=String(data.get('subject')||'Contact message from Indian website');
+      var body=[
+        'Name: '+String(data.get('name')||''),
+        'Email or Mobile: '+String(data.get('replyAddress')||''),
+        '',
+        'Message:',
+        String(data.get('message')||'')
+      ].join('\n');
+      var mailto='mailto:sadrealamsjwgbe@gmail.com?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
       var status=section.querySelector('#indianContactStatus');
-      if(status)status.textContent='Your message has not been sent. Indian’s official contact destination is not connected yet.';
+      if(status)status.textContent='Your email app should open with the message prepared. Check the details and press Send there. If no email app opens, use the email address shown above.';
+      window.location.href=mailto;
     });
     section.dataset.pageBuilt='true';
   };

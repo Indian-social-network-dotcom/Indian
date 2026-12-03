@@ -81,7 +81,7 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
-            safeStart(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+            safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         })
         root.addView(status, matchWrap())
         val scroll = ScrollView(this).apply { addView(root) }
@@ -268,7 +268,8 @@ class IndianAssistantActivity : Activity() {
             "date and time" to Settings.ACTION_DATE_SETTINGS,
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
             "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
-            "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+            "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
+            "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
         )
         settings[target]?.let { safeStart(Intent(it)); return }
         if (target.startsWith("http://") || target.startsWith("https://") ||

@@ -215,6 +215,8 @@ class MainActivity : Activity() {
 
     private fun syncAssistantStateToPage() {
         if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val currentPage = webView.url?.let(Uri::parse) ?: return
+        if (currentPage.scheme != "https" || currentPage.host != INDIAN_HOST) return
         val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
         val enabled = prefs.getBoolean("assistant_enabled", false)
         val floating = prefs.getBoolean("floating_enabled", false)

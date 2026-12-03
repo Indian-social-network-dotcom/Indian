@@ -41,6 +41,15 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
+            intent.removeExtra(EXTRA_AUTO_VOICE)
+            startVoiceCommand()
+        }
+    }
+
     private fun buildAccessibleUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

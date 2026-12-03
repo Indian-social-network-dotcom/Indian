@@ -330,11 +330,16 @@ class IndianAssistantActivity : Activity() {
             showStatus("फ़्लोटिंग बटन बंद कर दिया गया।")
         } else if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             showStatus("फ़्लोटिंग बटन के लिए Display over other apps permission चालू करें।")
-            safeStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            try {
+                startActivityForResult(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                    REQUEST_OVERLAY
+                )
+            } catch (_: Exception) {
+                showStatus("Overlay permission settings नहीं खुल सकीं।")
+            }
         } else {
-            startService(Intent(this, IndianAssistantFloatingService::class.java))
-            prefs.edit().putBoolean(KEY_FLOATING, true).apply()
-            showStatus("फ़्लोटिंग बटन चालू हो गया।")
+            enableFloatingButtonService()
         }
     }
 
@@ -355,15 +360,59 @@ class IndianAssistantActivity : Activity() {
 
     private fun applyPageToggle(incoming: Intent): Boolean {
         if (!incoming.hasExtra(EXTRA_SET_ENABLED)) return false
-        setAssistantEnabled(incoming.getBooleanExtra(EXTRA_SET_ENABLED, false))
+        val enabled = incoming.getBooleanExtra(EXTRA_SET_ENABLED, false)
+        setAssistantEnabled(enabled)
+        if (!enabled) {
+            finish()
+            return true
+        }
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            showStatus("Assistant चालू है। Floating button दिखाने के लिए Display over other apps permission दें।")
+            try {
+                startActivityForResult(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")),
+                    REQUEST_OVERLAY
+                )
+            } catch (_: Exception) {
+                showStatus("Overlay permission settings नहीं खुल सकीं।")
+            }
+            return true
+        }
+        enableFloatingButtonService()
         finish()
         return true
+    }
+
+    private fun enableFloatingButtonService() {
+        try {
+            startService(Intent(this, IndianAssistantFloatingService::class.java))
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_FLOATING, true).apply()
+            showStatus("Indian Assistant और floating button चालू हैं।")
+        } catch (_: Exception) {
+            showStatus("Assistant चालू है, लेकिन floating button शुरू नहीं हो सका।")
+        }
     }
 
     private fun showStatus(message: String) {
         status.text = message
         status.contentDescription = message
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    @Deprecated("Deprecated in Android 6.0; kept for overlay settings compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_OVERLAY) {
+            if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)) {
+                if (isAssistantEnabled()) {
+                    enableFloatingButtonService()
+                    if (intent.hasExtra(EXTRA_SET_ENABLED)) finish()
+                }
+            } else {
+                showStatus("Overlay permission नहीं मिली। Assistant चालू है, लेकिन floating button नहीं दिखेगा।")
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -395,5 +444,6 @@ class IndianAssistantActivity : Activity() {
         private const val REQUEST_AUDIO = 7101
         private const val REQUEST_CAMERA = 7102
         private const val REQUEST_CONTACTS = 7103
+        private const val REQUEST_OVERLAY = 7104
     }
 }

@@ -228,6 +228,22 @@ body.indian-uran-upload-open #shortsSection{display:block!important;min-height:c
 body.indian-uran-upload-open #shortsSection>h2{margin-top:8px}
 </style>
 
+<style id="indianStandalonePageStyles">
+body.indian-standalone-page-open{padding:0!important;overflow:hidden!important;background:#f4f7f5}
+body.indian-standalone-page-open #indianTopHeader,body.indian-standalone-page-open #indianActionBar,body.indian-standalone-page-open #indianBottomNav,body.indian-standalone-page-open footer{display:none!important}
+body.indian-standalone-page-open #mainContent{position:fixed!important;inset:0!important;width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;margin:0!important;padding:0!important;overflow-y:auto!important;overscroll-behavior:contain!important;box-sizing:border-box}
+body.indian-standalone-page-open #mainContent>*:not(#feedbackSection):not(#contactSection):not(#indianAssistantSection):not(#indianRouteBackBar){display:none!important}
+body.indian-standalone-page-open #indianRouteBackBar{position:sticky!important;top:0!important;z-index:10002!important;width:100%!important;margin:0!important;padding:calc(7px + env(safe-area-inset-top,0px)) 12px 7px!important;background:#fff!important;border-bottom:1px solid #dbe3e8!important;box-sizing:border-box}
+body.indian-standalone-page-open #feedbackSection,body.indian-standalone-page-open #contactSection,body.indian-standalone-page-open #indianAssistantSection{display:block!important;min-height:calc(100vh - 58px);min-height:calc(100dvh - 58px);max-width:760px!important;margin:0 auto!important;padding:18px 14px calc(28px + env(safe-area-inset-bottom,0px))!important;box-sizing:border-box;background:#f4f7f5}
+body.indian-standalone-page-open #feedbackSection h2,body.indian-standalone-page-open #contactSection h2,body.indian-standalone-page-open #indianAssistantSection h2{margin:8px 0 12px;font-size:1.4rem}
+.indian-contact-form{display:grid;gap:10px;max-width:680px}
+.indian-contact-form label{display:block;font-weight:600;margin-top:4px}
+.indian-contact-form input,.indian-contact-form textarea{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font:inherit;background:#fff;color:#172b24}
+.indian-contact-form textarea{min-height:140px;resize:vertical}
+.indian-contact-form button{width:100%;max-width:260px;min-height:46px}
+.indian-contact-status{min-height:1.5em;margin:8px 0;color:#314c3b}
+</style>
+
 <style id="indianWhatsAppChatStyles">
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 body.indian-chat-open{padding:0!important;overflow:hidden!important;background:#f2f5f3}
@@ -614,19 +630,10 @@ Search registered users, places, posts or help requests:
 </section>
 
 
-<!-- FEEDBACK SECTION: submitted through the existing Help Requests service -->
-<section id="feedbackSection" style="display:none;" tabindex="-1" aria-labelledby="indianFeedbackTitle">
-  <h2 id="indianFeedbackTitle">Website Feedback</h2>
-  <p>Share a suggestion or report a problem with Indian.</p>
-  <p class="indian-feedback-privacy-note">Feedback is submitted as a “Website feedback” Help Request and is visible to Indian users. Do not include passwords or private information.</p>
-  <label for="indianFeedbackText">Your feedback</label>
-  <textarea id="indianFeedbackText" rows="5" maxlength="2000" placeholder="Write your feedback or describe the problem…" style="display:block;width:100%;max-width:760px;box-sizing:border-box;margin:8px 0;padding:12px;border:1px solid #cbd5e1;border-radius:10px;"></textarea>
-  <p id="indianFeedbackStatus" role="status" aria-live="polite"></p>
-  <div class="indian-feedback-actions">
-    <button type="button" class="action" onclick="submitIndianFeedback()">Submit feedback</button>
-    <button type="button" class="action" onclick="openIndianHome()">Back to Home</button>
-  </div>
-</section>
+<!-- These pages are populated by their small page scripts only after the user opens them. -->
+<section id="feedbackSection" style="display:none;" tabindex="-1"></section>
+<section id="contactSection" style="display:none;" tabindex="-1"></section>
+<section id="indianAssistantSection" style="display:none;" tabindex="-1"></section>
 
 <!-- MESSAGES / CHAT -->
 <section id="messagesSection" class="messagesPage" style="display:none;" tabindex="-1">
@@ -1048,7 +1055,8 @@ Explore places and their local communities.
     <h2 id="indianMoreDialogTitle">More options</h2>
     <button type="button" class="indian-dialog-option" onclick="closeIndianMenus()"><span aria-hidden="true">←</span><span>Back</span></button>
     <button type="button" class="indian-dialog-option" onclick="indianOpenFeedbackFromMenu()"><span aria-hidden="true">💬</span><span>Feedback</span></button>
-    <button type="button" class="indian-dialog-option" onclick="indianOpenHelpFromMenu()"><span aria-hidden="true">🆘</span><span>Help</span></button>
+    <button type="button" class="indian-dialog-option" onclick="indianOpenContactFromMenu()"><span aria-hidden="true">✉️</span><span>Contact</span></button>
+    <button type="button" class="indian-dialog-option" onclick="indianOpenAssistantFromMenu()"><span aria-hidden="true">🤖</span><span>Indian Assistant</span></button>
   </div>
 </dialog>
 
@@ -8234,7 +8242,7 @@ window.openIndianGames=function(){window.location.href='games.html';};
   'use strict';
   var currentRoute = 'home';
   var authClassPreviouslyRequired = document.body.classList.contains('auth-required');
-  var sectionIds = ['homeSection','homeStoriesSection','homeMixedFeed','shortsSection','postsSection','firebaseSection','notificationSetupSection','searchSection','storiesSection','notificationsSection','feedbackSection','messagesSection','profileSection','liveZoneSection','helpSection','peopleSection','placeSection','indianShortsViewer'];
+  var sectionIds = ['homeSection','homeStoriesSection','homeMixedFeed','shortsSection','postsSection','firebaseSection','notificationSetupSection','searchSection','storiesSection','notificationsSection','feedbackSection','contactSection','indianAssistantSection','messagesSection','profileSection','liveZoneSection','helpSection','peopleSection','placeSection','indianShortsViewer'];
   var routeSections = {
     home: ['homeStoriesSection','homeMixedFeed'],
     notificationSetup: ['notificationSetupSection'],
@@ -8247,12 +8255,14 @@ window.openIndianGames=function(){window.location.href='games.html';};
     help: ['helpSection'],
     notifications: ['notificationsSection'],
     feedback: ['feedbackSection'],
+    contact: ['contactSection'],
+    'indian-assistant': ['indianAssistantSection'],
     profile: ['profileSection'],
     uran: ['indianShortsViewer'],
     'uran-upload': ['shortsSection'],
     'uran-feed': ['shortsSection']
   };
-  var routeTitles = {home:'Home',notificationSetup:'Notifications',search:'Search',place:'Place',stories:'Story',posts:'Post',messages:'Messages',live:'Live Zone',help:'Help',notifications:'Notifications',feedback:'Feedback',profile:'Profile',uran:'Uran Video', 'uran-upload':'Upload Uran Video', 'uran-feed':'Uran'};
+  var routeTitles = {home:'Home',notificationSetup:'Notifications',search:'Search',place:'Place',stories:'Story',posts:'Post',messages:'Messages',live:'Live Zone',help:'Help',notifications:'Notifications',feedback:'Feedback',contact:'Contact','indian-assistant':'Indian Assistant',profile:'Profile',uran:'Uran Video', 'uran-upload':'Upload Uran Video', 'uran-feed':'Uran'};
   function byId(id){return document.getElementById(id);}
   function appIsSignedOut(){return document.body.classList.contains('auth-required');}
   function shouldShowNotificationSetup(){
@@ -8311,7 +8321,7 @@ window.openIndianGames=function(){window.location.href='games.html';};
     }
     currentRoute=route;
     document.dispatchEvent(new CustomEvent('indian-route-changed',{detail:{route:route}}));
-    if(document.body){document.body.classList.toggle('indian-home-route',route==='home');document.body.classList.toggle('indian-uran-route',route==='uran');document.body.classList.toggle('indian-uran-upload-open',route==='uran-upload'||route==='uran-feed');document.body.classList.remove('indian-bottom-nav-hidden');}
+    if(document.body){document.body.classList.toggle('indian-home-route',route==='home');document.body.classList.toggle('indian-uran-route',route==='uran');document.body.classList.toggle('indian-uran-upload-open',route==='uran-upload'||route==='uran-feed');document.body.classList.toggle('indian-standalone-page-open',route==='feedback'||route==='contact'||route==='indian-assistant');document.body.classList.remove('indian-bottom-nav-hidden');}
     var visible=routeSections[route]||routeSections.home;
     sectionIds.forEach(function(id){
       var el=byId(id); if(!el)return;
@@ -9411,13 +9421,64 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   // Keep links from Search/shorts viewer able to open the existing Uran page.
   window.openShorts=function(){showUranUploadPage(false);};
   window.indianUploadUranFromMenu = function(){window.closeIndianMenus();showUranUploadPage(true);};
-  window.indianOpenHelpFromMenu = function(){ window.closeIndianMenus(); if(typeof window.openHelp==='function')window.openHelp(); };
+  var indianStandalonePageScripts = {
+    feedback:{file:'feedback-page.js',render:'indianRenderFeedbackPage',section:'feedbackSection',focus:'indianFeedbackText'},
+    contact:{file:'contact-page.js',render:'indianRenderContactPage',section:'contactSection',focus:'contactName'},
+    'indian-assistant':{file:'indian-assistant-page.js',render:'indianRenderAssistantPage',section:'indianAssistantSection',focus:'indianAssistantTitle'}
+  };
+  var indianStandalonePagePromises = Object.create(null);
+  function ensureIndianStandalonePage(route){
+    var config=indianStandalonePageScripts[route];
+    if(!config)return Promise.resolve(null);
+    var section=byId(config.section);
+    if(!section)return Promise.reject(new Error('Page container is missing.'));
+    if(section.dataset.pageLoaded==='true')return Promise.resolve(section);
+    if(!indianStandalonePagePromises[route]){
+      section.textContent='Loading page…';
+      section.setAttribute('aria-busy','true');
+      indianStandalonePagePromises[route]=new Promise(function(resolve,reject){
+        var script=document.createElement('script');
+        script.src=new URL(config.file,document.baseURI).href;
+        script.async=true;
+        script.onload=function(){
+          var render=window[config.render];
+          if(typeof render!=='function'){indianStandalonePagePromises[route]=null;reject(new Error('Page could not be prepared.'));return;}
+          try{render(section);section.dataset.pageLoaded='true';section.removeAttribute('aria-busy');resolve(section);}
+          catch(error){indianStandalonePagePromises[route]=null;section.removeAttribute('aria-busy');reject(error);}
+        };
+        script.onerror=function(){script.remove();indianStandalonePagePromises[route]=null;section.removeAttribute('aria-busy');reject(new Error('Page load nahi ho saka. Internet check karke dobara try karein.'));};
+        document.head.appendChild(script);
+      });
+    }
+    return indianStandalonePagePromises[route];
+  }
+  window.ensureIndianStandalonePage=ensureIndianStandalonePage;
+  document.addEventListener('indian-route-changed',function(event){
+    var route=event&&event.detail&&event.detail.route;
+    if(indianStandalonePageScripts[route]){
+      ensureIndianStandalonePage(route).catch(function(error){
+        var section=byId(indianStandalonePageScripts[route].section);
+        if(section){section.textContent='Page load nahi ho saka. '+String(error&&error.message||error);section.focus();}
+      });
+    }
+  });
   window.indianOpenFeedbackFromMenu = function(){
     window.closeIndianMenus();
-    if(typeof window.indianNavigate==='function') window.indianNavigate('feedback');
-    else { var section=byId('feedbackSection'); if(section)section.style.display='block'; }
-    window.setTimeout(function(){var box=byId('indianFeedbackText');if(box)box.focus();},120);
+    if(typeof window.indianNavigate==='function')window.indianNavigate('feedback');
+    ensureIndianStandalonePage('feedback').then(function(section){var box=byId('indianFeedbackText');if(box)box.focus();else if(section)section.focus();}).catch(function(){});
   };
+  window.indianOpenContactFromMenu = function(){
+    window.closeIndianMenus();
+    if(typeof window.indianNavigate==='function')window.indianNavigate('contact');
+    ensureIndianStandalonePage('contact').then(function(section){var field=byId('contactName');if(field)field.focus();else if(section)section.focus();}).catch(function(){});
+  };
+  window.indianOpenAssistantFromMenu = function(){
+    window.closeIndianMenus();
+    if(typeof window.indianNavigate==='function')window.indianNavigate('indian-assistant');
+    ensureIndianStandalonePage('indian-assistant').then(function(section){var heading=byId('indianAssistantTitle');if(heading)heading.focus();else if(section)section.focus();}).catch(function(){});
+  };
+  var requestedStandaloneRoute=(location.hash||'').replace(/^#/,'');
+  if(indianStandalonePageScripts[requestedStandaloneRoute])ensureIndianStandalonePage(requestedStandaloneRoute).catch(function(error){console.warn('Indian page load failed:',error);});
 
   // Feedback is submitted through the existing Help Requests workflow so we do not need a new collection/rule.
   window.submitIndianFeedback = async function(){
@@ -9438,10 +9499,12 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
       if(helpBox)helpBox.value='Website feedback: '+text;
       if(typeof window.submitHelp!=='function') throw new Error('Help submission is not available on this page.');
       await window.submitHelp();
+      if(typeof window.indianReplaceRoute==='function')window.indianReplaceRoute('feedback');
       if(box)box.value='';
       if(status)status.textContent='Feedback submitted. It appears as a Website feedback Help Request for Indian users.';
     }catch(error){
-      if(status)status.textContent='Feedback was not submitted: '+String(error && error.message || error).slice(0,220)+'. Please try from Help.';
+      if(typeof window.indianReplaceRoute==='function')window.indianReplaceRoute('feedback');
+      if(status)status.textContent='Feedback was not submitted: '+String(error && error.message || error).slice(0,220)+'. Please try again.';
     }
   };
 

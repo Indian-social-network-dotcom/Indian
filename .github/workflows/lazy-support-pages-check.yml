@@ -1,0 +1,58 @@
+name: Lazy Support Pages Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'feedback-page.js'
+      - 'contact-page.js'
+      - 'indian-assistant-page.js'
+      - '.github/workflows/lazy-support-pages-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  lazy-support-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify dedicated pages are loaded only after selection
+        run: |
+          node --check feedback-page.js
+          node --check contact-page.js
+          node --check indian-assistant-page.js
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const feedback = fs.readFileSync('feedback-page.js', 'utf8');
+          const contact = fs.readFileSync('contact-page.js', 'utf8');
+          const assistant = fs.readFileSync('indian-assistant-page.js', 'utf8');
+          const worker = fs.readFileSync('OneSignalSDKWorker.js', 'utf8');
+
+          const checks = [
+            [!html.includes('src="feedback-page.js"'), 'Feedback page script is not loaded at startup'],
+            [!html.includes('src="contact-page.js"'), 'Contact page script is not loaded at startup'],
+            [!html.includes('src="indian-assistant-page.js"'), 'Assistant page script is not loaded at startup'],
+            [html.includes("file:'feedback-page.js'"), 'Feedback script loads on route intent'],
+            [html.includes("file:'contact-page.js'"), 'Contact script loads on route intent'],
+            [html.includes("file:'indian-assistant-page.js'"), 'Assistant script loads on route intent'],
+            [html.includes("contact: ['contactSection']"), 'Contact has its own route'],
+            [html.includes("'indian-assistant': ['indianAssistantSection']"), 'Assistant has its own route'],
+            [html.includes('onclick="indianOpenContactFromMenu()"'), 'More menu opens Contact'],
+            [html.includes('onclick="indianOpenAssistantFromMenu()"'), 'More menu opens Assistant'],
+            [!html.includes('onclick="indianOpenHelpFromMenu()"'), 'Help is removed from the More menu'],
+            [html.includes('window.submitIndianFeedback = async function()'), 'Existing Feedback submission handler remains'],
+            [feedback.includes('Website feedback') && feedback.includes('Submit feedback'), 'Feedback page retains its existing content'],
+            [contact.includes('contactName') && contact.includes('contactReplyAddress') && contact.includes('contactSubject') && contact.includes('contactMessage') && contact.includes('Send Message'), 'Contact page includes all requested fields'],
+            [assistant.includes('Indian Assistant') && !assistant.includes('Chat Assistant'), 'Assistant page remains an empty placeholder'],
+            [!worker.includes('"./feedback-page.js"') && !worker.includes('"./contact-page.js"') && !worker.includes('"./indian-assistant-page.js"'), 'Page scripts are not fetched during app-shell installation']
+          ];
+          for (const [ok, message] of checks) console.log((ok ? 'PASS: ' : 'FAIL: ') + message);
+          if (checks.some(([ok]) => !ok)) process.exit(1);
+          NODE

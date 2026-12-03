@@ -123,6 +123,7 @@
   });
 
   cancelButton.addEventListener('click', function () {
+    if (typeof window.indianNavigate === 'function') window.indianNavigate('uran-feed');
     showFeedPage();
     var heading = document.getElementById('uranTitle');
     if (heading) {
@@ -140,6 +141,7 @@
   }, true);
 
   document.addEventListener('indian-uran-upload-success', function () {
+    if (typeof window.indianNavigate === 'function') window.indianNavigate('uran-feed');
     showFeedPage();
     var heading = document.getElementById('uranTitle');
     if (heading) {

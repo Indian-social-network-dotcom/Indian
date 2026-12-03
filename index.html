@@ -9349,20 +9349,47 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   });
   window.indianCreatePostFromMenu = function(){ window.closeIndianMenus(); if(typeof window.createPost==='function') window.createPost(); };
   window.indianAddStoryFromMenu = function(){ window.closeIndianMenus(); if(typeof window.openStoriesFromHome==='function') window.openStoriesFromHome(); else if(typeof window.openStories==='function') window.openStories(); };
+  var indianUranUploadToolsPromise = null;
+  function loadIndianUranScript(src){
+    return new Promise(function(resolve,reject){
+      var script=document.createElement('script');
+      script.src=new URL(src,document.baseURI).href;
+      script.async=false;
+      script.onload=function(){resolve();};
+      script.onerror=function(){script.remove();reject(new Error('Uran upload tools load nahi ho sake. Internet check karke dobara try karein.'));};
+      document.head.appendChild(script);
+    });
+  }
+  function ensureIndianUranUploadTools(){
+    if(typeof window.uranEditorValidateBeforeUpload==='function' &&
+       typeof window.indianOpenUranUploadWizard==='function') return Promise.resolve();
+    if(indianUranUploadToolsPromise) return indianUranUploadToolsPromise;
+    indianUranUploadToolsPromise=loadIndianUranScript('uran-editor.js')
+      .then(function(){return loadIndianUranScript('uran-upload-flow.js');})
+      .catch(function(error){indianUranUploadToolsPromise=null;throw error;});
+    return indianUranUploadToolsPromise;
+  }
   function showUranUploadPage(focusUpload){
     if(typeof window.indianNavigate==='function')window.indianNavigate('home');
     window.setTimeout(function(){
       var homeFeed=byId('homeMixedFeed'), stories=byId('homeStoriesSection'), shorts=byId('shortsSection'), posts=byId('postsSection');
       if(homeFeed)homeFeed.style.display='none'; if(stories)stories.style.display='none'; if(posts)posts.style.display='none';
       if(shorts){shorts.style.display='block';shorts.scrollIntoView({behavior:'smooth',block:'start'});shorts.focus({preventScroll:true});}
-      if(focusUpload && typeof window.indianOpenUranUploadWizard==='function')window.indianOpenUranUploadWizard();
-      else if(typeof window.indianShowUranFeedPage==='function')window.indianShowUranFeedPage();
+      if(focusUpload){
+        ensureIndianUranUploadTools().then(function(){
+          if(typeof window.indianOpenUranUploadWizard==='function')window.indianOpenUranUploadWizard();
+          else throw new Error('Uran upload wizard start nahi ho saka.');
+        }).catch(function(error){
+          var status=byId('shortsStatus'), file=byId('uranVideoFile');
+          if(status)status.textContent=error&&error.message?error.message:'Uran upload tools load nahi ho sake.';
+          if(file)file.focus({preventScroll:true});
+        });
+      }else if(typeof window.indianShowUranFeedPage==='function')window.indianShowUranFeedPage();
       else {
         var form=byId('uranAddForm'), feed=byId('shortsFeed'), intro=byId('uranIntro');
-        if(form)form.hidden=!!focusUpload;
-        if(feed)feed.hidden=!!focusUpload;
-        if(intro)intro.hidden=!!focusUpload;
-        if(focusUpload){var file=byId('uranVideoFile');if(file)file.focus({preventScroll:true});}
+        if(form)form.hidden=false;
+        if(feed)feed.hidden=false;
+        if(intro)intro.hidden=false;
       }
     },80);
   }
@@ -10073,7 +10100,6 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 </script>
 <script type="module" src="friend-requests.js"></script>
 <script type="module" src="group-chat.js"></script>
-<script src="uran-editor.js"></script>
-<script src="uran-upload-flow.js"></script>
+<!-- Uran editor and upload flow are loaded only when the upload wizard is opened. -->
 </body>
 </html>

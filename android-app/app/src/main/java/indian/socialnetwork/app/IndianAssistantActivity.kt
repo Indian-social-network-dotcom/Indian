@@ -34,8 +34,8 @@ class IndianAssistantActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (applyPageToggle(intent)) return
         buildAccessibleUi()
+        if (applyPageToggle(intent)) return
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
             startVoiceCommand()

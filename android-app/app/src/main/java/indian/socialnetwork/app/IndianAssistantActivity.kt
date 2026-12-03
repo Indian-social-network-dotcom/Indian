@@ -385,7 +385,9 @@ class IndianAssistantActivity : Activity() {
 
     private fun enableFloatingButtonService() {
         try {
-            startService(Intent(this, IndianAssistantFloatingService::class.java))
+            val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putBoolean(KEY_FLOATING, true).apply()
             showStatus("Indian Assistant और floating button चालू हैं।")

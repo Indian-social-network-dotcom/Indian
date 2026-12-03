@@ -85,6 +85,7 @@ class MainActivity : Activity() {
                 if (!trustedPage) return true
 
                 when (target.host) {
+                    "sync" -> syncAssistantStateToPage()
                     "enable" -> launchAssistantPageAction(true)
                     "disable" -> launchAssistantPageAction(false)
                     "open" -> launchAssistantPageAction(null)

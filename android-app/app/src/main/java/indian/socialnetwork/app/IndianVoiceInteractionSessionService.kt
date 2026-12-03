@@ -12,14 +12,16 @@ class IndianVoiceInteractionSessionService : VoiceInteractionSessionService() {
 
     private class IndianVoiceInteractionSession(context: android.content.Context) :
         VoiceInteractionSession(context) {
+        private val appContext = context.applicationContext
+
         override fun onShow(args: Bundle?, showFlags: Int) {
             super.onShow(args, showFlags)
-            val launch = Intent(context, IndianAssistantActivity::class.java).apply {
+            val launch = Intent(appContext, IndianAssistantActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
             }
             try {
-                context.startActivity(launch)
+                appContext.startActivity(launch)
             } finally {
                 hide()
             }

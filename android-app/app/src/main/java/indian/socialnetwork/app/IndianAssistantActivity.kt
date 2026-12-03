@@ -129,6 +129,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
         }
+        hindiPackButton.visibility = android.view.View.GONE
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
             return
@@ -175,9 +176,8 @@ class IndianAssistantActivity : Activity() {
             }
         } catch (_: Exception) {
             destroyRecognizer()
-            showStatus("Offline voice recognition शुरू नहीं हो सका। Hindi Voice Pack की उपलब्धता जाँचें; डाउनलोड विकल्प दिखाया गया है।")
-            hindiPackButton.visibility = android.view.View.VISIBLE
-            hindiPackButton.isEnabled = true
+            showStatus("Offline voice recognition शुरू नहीं हो सका। कृपया दोबारा कोशिश करें।")
+            hindiPackButton.visibility = android.view.View.GONE
         }
     }
 

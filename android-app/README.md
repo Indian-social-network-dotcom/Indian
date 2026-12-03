@@ -51,3 +51,16 @@ The native Android project now includes an initial assistant foundation:
 - A VoiceInteractionService, session entry point, and recognition-service wrapper that delegates only to Android's on-device recognizer, so the user can select Indian Assistant in Android's Default digital assistant settings. Power-button activation is controlled by Android and the phone manufacturer; it is not guaranteed on every device.
 
 This is a foundation, not a completed release. The Android assistant page still needs a safe bridge from the Indian website's Assistant page, and the offline Hindi/English recognition models must be checked on actual devices. The assistant is not always listening: voice capture begins only after the user opens it through the Assistant entry point or taps the floating button. Real-device testing is required for permissions, OEM power-button shortcuts, overlay behavior, and installed offline language support.
+
+### Indian Assistant page integration
+
+The Indian Android WebView identifies itself with the `IndianAndroidApp` user-agent token. The lazy-loaded website Assistant page uses only the narrow `indianassistant://` navigation actions (`sync`, `enable`, `disable`, and `open`). MainActivity handles these only for top-level navigations initiated while the current page is HTTPS on the trusted Indian GitHub Pages host; no general JavaScript interface is exposed.
+
+- `enable` stores the Assistant ON preference and requests the user's Display over other apps permission before starting the floating button.
+- `disable` stores OFF and stops the floating button.
+- `open` opens the native Assistant screen.
+- `sync` reports the saved ON/OFF state back to the page.
+- The website controls are being delivered separately in PR #128 and require both changes to be merged before they work together.
+
+The power-button shortcut still requires the user to select Indian as the Android default digital assistant, and device/OEM support varies. Offline recognition still requires Android 12/API 31+, an on-device recognition service, and a locally installed language model.
+

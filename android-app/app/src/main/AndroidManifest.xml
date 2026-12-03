@@ -24,6 +24,9 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
     </queries>
 
     <application
@@ -41,6 +44,19 @@
         <service
             android:name=".IndianAssistantFloatingService"
             android:exported="false" />
+
+        <service
+            android:name=".IndianOfflineRecognitionService"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/indian_offline_recognition" />
+        </service>
 
         <service
             android:name=".IndianVoiceInteractionService"

@@ -56,7 +56,7 @@ This is a foundation, not a completed release. The Android assistant page still 
 
 The Indian Android WebView identifies itself with the `IndianAndroidApp` user-agent token. The lazy-loaded website Assistant page uses only the narrow `indianassistant://` navigation actions (`sync`, `enable`, `disable`, and `open`). MainActivity handles these only for top-level navigations initiated while the current page is HTTPS on the trusted Indian GitHub Pages host; no general JavaScript interface is exposed.
 
-- `enable` stores the Assistant ON preference and requests the user's Display over other apps permission before starting the floating button.
+- `enable` stores the Assistant ON preference and requests the user's Display over other apps permission before starting the floating button. The floating button runs as a user-visible foreground service with an ongoing notification so Android background limits are less likely to stop it.
 - `disable` stores OFF and stops the floating button.
 - `open` opens the native Assistant screen.
 - `sync` reports the saved ON/OFF state back to the page.

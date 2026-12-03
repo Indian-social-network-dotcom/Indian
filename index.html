@@ -9434,6 +9434,8 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
     if(!section)return Promise.reject(new Error('Page container is missing.'));
     if(section.dataset.pageLoaded==='true')return Promise.resolve(section);
     if(!indianStandalonePagePromises[route]){
+      section.textContent='Loading page…';
+      section.setAttribute('aria-busy','true');
       indianStandalonePagePromises[route]=new Promise(function(resolve,reject){
         var script=document.createElement('script');
         script.src=new URL(config.file,document.baseURI).href;
@@ -9441,10 +9443,10 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
         script.onload=function(){
           var render=window[config.render];
           if(typeof render!=='function'){indianStandalonePagePromises[route]=null;reject(new Error('Page could not be prepared.'));return;}
-          try{render(section);section.dataset.pageLoaded='true';resolve(section);}
-          catch(error){indianStandalonePagePromises[route]=null;reject(error);}
+          try{render(section);section.dataset.pageLoaded='true';section.removeAttribute('aria-busy');resolve(section);}
+          catch(error){indianStandalonePagePromises[route]=null;section.removeAttribute('aria-busy');reject(error);}
         };
-        script.onerror=function(){script.remove();indianStandalonePagePromises[route]=null;reject(new Error('Page load nahi ho saka. Internet check karke dobara try karein.'));};
+        script.onerror=function(){script.remove();indianStandalonePagePromises[route]=null;section.removeAttribute('aria-busy');reject(new Error('Page load nahi ho saka. Internet check karke dobara try karein.'));};
         document.head.appendChild(script);
       });
     }
@@ -9463,17 +9465,17 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   window.indianOpenFeedbackFromMenu = function(){
     window.closeIndianMenus();
     if(typeof window.indianNavigate==='function')window.indianNavigate('feedback');
-    ensureIndianStandalonePage('feedback').then(function(section){var box=byId('indianFeedbackText');if(box)box.focus();else if(section)section.focus();});
+    ensureIndianStandalonePage('feedback').then(function(section){var box=byId('indianFeedbackText');if(box)box.focus();else if(section)section.focus();}).catch(function(){});
   };
   window.indianOpenContactFromMenu = function(){
     window.closeIndianMenus();
     if(typeof window.indianNavigate==='function')window.indianNavigate('contact');
-    ensureIndianStandalonePage('contact').then(function(section){var field=byId('contactName');if(field)field.focus();else if(section)section.focus();});
+    ensureIndianStandalonePage('contact').then(function(section){var field=byId('contactName');if(field)field.focus();else if(section)section.focus();}).catch(function(){});
   };
   window.indianOpenAssistantFromMenu = function(){
     window.closeIndianMenus();
     if(typeof window.indianNavigate==='function')window.indianNavigate('indian-assistant');
-    ensureIndianStandalonePage('indian-assistant').then(function(section){var heading=byId('indianAssistantTitle');if(heading)heading.focus();else if(section)section.focus();});
+    ensureIndianStandalonePage('indian-assistant').then(function(section){var heading=byId('indianAssistantTitle');if(heading)heading.focus();else if(section)section.focus();}).catch(function(){});
   };
   var requestedStandaloneRoute=(location.hash||'').replace(/^#/,'');
   if(indianStandalonePageScripts[requestedStandaloneRoute])ensureIndianStandalonePage(requestedStandaloneRoute).catch(function(error){console.warn('Indian page load failed:',error);});
@@ -9501,7 +9503,8 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
       if(box)box.value='';
       if(status)status.textContent='Feedback submitted. It appears as a Website feedback Help Request for Indian users.';
     }catch(error){
-      if(status)status.textContent='Feedback was not submitted: '+String(error && error.message || error).slice(0,220)+'. Please try from Help.';
+      if(typeof window.indianReplaceRoute==='function')window.indianReplaceRoute('feedback');
+      if(status)status.textContent='Feedback was not submitted: '+String(error && error.message || error).slice(0,220)+'. Please try again.';
     }
   };
 

@@ -124,6 +124,7 @@
 
   cancelButton.addEventListener('click', function () {
     showFeedPage();
+    if (typeof window.indianNavigate === 'function') window.indianNavigate('uranFeed');
     var heading = document.getElementById('uranTitle');
     if (heading) {
       window.setTimeout(function () { heading.focus({ preventScroll: true }); }, 0);
@@ -141,6 +142,7 @@
 
   document.addEventListener('indian-uran-upload-success', function () {
     showFeedPage();
+    if (typeof window.indianNavigate === 'function') window.indianNavigate('uranFeed');
     var heading = document.getElementById('uranTitle');
     if (heading) {
       window.setTimeout(function () { heading.focus({ preventScroll: true }); }, 0);

@@ -13,6 +13,7 @@ import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebSettings
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import com.onesignal.OneSignal
@@ -185,7 +186,7 @@ class MainActivity : Activity() {
             databaseEnabled = true
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
-            userAgentString = "$userAgentString IndianAndroidApp"
+            userAgentString = "${WebSettings.getDefaultUserAgent(this@MainActivity)} IndianAndroidApp"
         }
 
         setContentView(webView)

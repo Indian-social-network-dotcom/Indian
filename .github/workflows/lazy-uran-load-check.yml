@@ -40,7 +40,14 @@ jobs:
             [worker.includes('"./uran-editor.js"'), 'the editor must remain in the offline app-shell cache'],
             [worker.includes('"./uran-upload-flow.js"'), 'the upload flow must remain in the offline app-shell cache'],
             [editor.includes('uranEditorValidateBeforeUpload'), 'the editor validation API must remain available'],
-            [flow.includes('window.indianOpenUranUploadWizard = openUploadWizard'), 'the upload wizard API must remain available']
+            [flow.includes('window.indianOpenUranUploadWizard = openUploadWizard'), 'the upload wizard API must remain available'],
+            [html.includes("uranFeed: ['shortsSection']"), 'the Uran feed must have its own in-app route'],
+            [html.includes("uranUpload: ['shortsSection']"), 'the Uran upload wizard must have its own in-app route'],
+            [html.includes("window.indianNavigate(focusUpload?'uranUpload':'uranFeed')"), 'Uran feed and upload entry points must navigate to their dedicated routes'],
+            [html.includes("event.detail.route==='uranUpload'"), 'opening or returning to the upload route must initialize the wizard'],
+            [flow.includes("window.indianNavigate('uranFeed')"), 'cancel and successful upload must return to the Uran feed route'],
+            [html.includes("messages: ['messagesSection']") && html.includes("live: ['liveZoneSection']") && html.includes("help: ['helpSection']"), 'existing Messages, Live Zone and Help routes must remain intact'],
+            [html.includes("notifications: ['notificationsSection']") && html.includes("profile: ['profileSection']") && html.includes("stories: ['storiesSection']"), 'existing Notifications, Profile and Story routes must remain intact']
           ];
           const failed = checks.filter(([ok]) => !ok);
           for (const [ok, message] of checks) {

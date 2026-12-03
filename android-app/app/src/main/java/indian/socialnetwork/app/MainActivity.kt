@@ -13,6 +13,7 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import com.onesignal.OneSignal
 import org.json.JSONTokener
 
@@ -69,7 +70,33 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this)
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest
+            ): Boolean {
+                val target = request.url
+                if (target.scheme != "indianassistant") return false
+
+                val currentPage = view?.url?.let(Uri::parse)
+                val trustedPage = request.isForMainFrame &&
+                    currentPage?.scheme == "https" &&
+                    currentPage.host == INDIAN_HOST
+                if (!trustedPage) return true
+
+                when (target.host) {
+                    "enable" -> launchAssistantPageAction(true)
+                    "disable" -> launchAssistantPageAction(false)
+                    "open" -> launchAssistantPageAction(null)
+                }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                syncAssistantStateToPage()
+            }
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
@@ -169,6 +196,36 @@ class MainActivity : Activity() {
 
         requestStartupMediaPermissionsIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
+    }
+
+    private fun launchAssistantPageAction(enabled: Boolean?) {
+        val launch = Intent(this, IndianAssistantActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (enabled != null) {
+                putExtra(IndianAssistantActivity.EXTRA_SET_ENABLED, enabled)
+            }
+        }
+        try {
+            startActivity(launch)
+        } catch (_: Exception) {
+            // Keep the website usable if this app version does not include the assistant yet.
+        }
+    }
+
+    private fun syncAssistantStateToPage() {
+        if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val enabled = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+            .getBoolean("assistant_enabled", false)
+        webView.evaluateJavascript(
+            "if (typeof window.indianAssistantNativeState === 'function') " +
+                "window.indianAssistantNativeState($enabled);",
+            null
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncAssistantStateToPage()
     }
 
     private fun hasLocationPermission(): Boolean {

@@ -2,6 +2,7 @@ package indian.socialnetwork.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -12,7 +13,9 @@ import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebSettings
 import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
 import com.onesignal.OneSignal
 import org.json.JSONTokener
 
@@ -69,7 +72,33 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         webView = WebView(this)
-        webView.webViewClient = WebViewClient()
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest
+            ): Boolean {
+                val target = request.url
+                if (target.scheme != "indianassistant") return false
+
+                val currentPage = view?.url?.let(Uri::parse)
+                val trustedPage = request.isForMainFrame &&
+                    currentPage?.let { it.scheme == "https" && it.host == INDIAN_HOST } == true
+                if (!trustedPage) return true
+
+                when (target.host) {
+                    "sync" -> syncAssistantStateToPage()
+                    "enable" -> launchAssistantPageAction(true)
+                    "disable" -> launchAssistantPageAction(false)
+                    "open" -> launchAssistantPageAction(null)
+                }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                syncAssistantStateToPage()
+            }
+        }
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
@@ -157,6 +186,7 @@ class MainActivity : Activity() {
             databaseEnabled = true
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
+            userAgentString = "${WebSettings.getDefaultUserAgent(this@MainActivity)} IndianAndroidApp"
         }
 
         setContentView(webView)
@@ -169,6 +199,39 @@ class MainActivity : Activity() {
 
         requestStartupMediaPermissionsIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
+    }
+
+    private fun launchAssistantPageAction(enabled: Boolean?) {
+        val launch = Intent(this, IndianAssistantActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (enabled != null) {
+                putExtra(IndianAssistantActivity.EXTRA_SET_ENABLED, enabled)
+            }
+        }
+        try {
+            startActivity(launch)
+        } catch (_: Exception) {
+            // Keep the website usable if this app version does not include the assistant yet.
+        }
+    }
+
+    private fun syncAssistantStateToPage() {
+        if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val currentPage = webView.url?.let(Uri::parse) ?: return
+        if (currentPage.scheme != "https" || currentPage.host != INDIAN_HOST) return
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("assistant_enabled", false)
+        val floating = prefs.getBoolean("floating_enabled", false)
+        webView.evaluateJavascript(
+            "if (typeof window.indianAssistantNativeState === 'function') " +
+                "window.indianAssistantNativeState($enabled, $floating);",
+            null
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncAssistantStateToPage()
     }
 
     private fun hasLocationPermission(): Boolean {

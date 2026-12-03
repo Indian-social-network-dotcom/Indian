@@ -1,0 +1,130 @@
+package indian.socialnetwork.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
+
+class IndianAssistantFloatingService : Service() {
+    private var windowManager: WindowManager? = null
+    private var floatingView: TextView? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        startAssistantForegroundNotification()
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val button = TextView(this).apply {
+            text = "आ"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            contentDescription = "Indian Assistant खोलें और बोलें"
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0xFF2457A6.toInt())
+            setPadding(18, 12, 18, 12)
+            setOnClickListener {
+                val launch = Intent(this@IndianAssistantFloatingService, IndianAssistantActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
+                }
+                startActivity(launch)
+            }
+        }
+        val type = if (Build.VERSION.SDK_INT >= 26) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            x = 20
+            y = 120
+        }
+        floatingView = button
+        try {
+            windowManager?.addView(button, params)
+        } catch (_: Exception) {
+            stopSelf()
+        }
+    }
+
+    private fun startAssistantForegroundNotification() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Indian Assistant",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+
+        val openAssistant = Intent(this, IndianAssistantActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            openAssistant,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Indian Assistant")
+            .setContentText("Floating Assistant button is active.")
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    override fun onDestroy() {
+        floatingView?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) { }
+        }
+        floatingView = null
+        windowManager = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        private const val CHANNEL_ID = "indian_assistant_floating"
+        private const val NOTIFICATION_ID = 7301
+    }
+}

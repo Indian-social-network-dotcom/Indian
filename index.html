@@ -9365,7 +9365,13 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
        typeof window.indianOpenUranUploadWizard==='function') return Promise.resolve();
     if(indianUranUploadToolsPromise) return indianUranUploadToolsPromise;
     indianUranUploadToolsPromise=loadIndianUranScript('uran-editor.js')
-      .then(function(){return loadIndianUranScript('uran-upload-flow.js');})
+      .then(function(){
+        if(typeof window.uranEditorValidateBeforeUpload!=='function')throw new Error('Uran editor initialize nahi ho saka. Page refresh karke dobara try karein.');
+        return loadIndianUranScript('uran-upload-flow.js');
+      })
+      .then(function(){
+        if(typeof window.indianOpenUranUploadWizard!=='function')throw new Error('Uran upload wizard initialize nahi ho saka.');
+      })
       .catch(function(error){indianUranUploadToolsPromise=null;throw error;});
     return indianUranUploadToolsPromise;
   }
@@ -9387,7 +9393,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
       }else if(typeof window.indianShowUranFeedPage==='function')window.indianShowUranFeedPage();
       else {
         var form=byId('uranAddForm'), feed=byId('shortsFeed'), intro=byId('uranIntro');
-        if(form)form.hidden=false;
+        if(form)form.hidden=true;
         if(feed)feed.hidden=false;
         if(intro)intro.hidden=false;
       }

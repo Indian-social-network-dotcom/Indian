@@ -215,11 +215,12 @@ class MainActivity : Activity() {
 
     private fun syncAssistantStateToPage() {
         if (!::webView.isInitialized || isFinishing || isDestroyed) return
-        val enabled = getSharedPreferences("indian_assistant", MODE_PRIVATE)
-            .getBoolean("assistant_enabled", false)
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("assistant_enabled", false)
+        val floating = prefs.getBoolean("floating_enabled", false)
         webView.evaluateJavascript(
             "if (typeof window.indianAssistantNativeState === 'function') " +
-                "window.indianAssistantNativeState($enabled);",
+                "window.indianAssistantNativeState($enabled, $floating);",
             null
         )
     }

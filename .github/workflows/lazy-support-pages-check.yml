@@ -36,9 +36,9 @@ jobs:
           const worker = fs.readFileSync('OneSignalSDKWorker.js', 'utf8');
 
           const checks = [
-            [!/<script\\b[^>]*src=["']feedback-page\\.js["']/i.test(html), 'Feedback page script is not loaded at startup'],
-            [!/<script\\b[^>]*src=["']contact-page\\.js["']/i.test(html), 'Contact page script is not loaded at startup'],
-            [!/<script\\b[^>]*src=["']indian-assistant-page\\.js["']/i.test(html), 'Assistant page script is not loaded at startup'],
+            [!html.includes('src="feedback-page.js"'), 'Feedback page script is not loaded at startup'],
+            [!html.includes('src="contact-page.js"'), 'Contact page script is not loaded at startup'],
+            [!html.includes('src="indian-assistant-page.js"'), 'Assistant page script is not loaded at startup'],
             [html.includes("file:'feedback-page.js'"), 'Feedback script loads on route intent'],
             [html.includes("file:'contact-page.js'"), 'Contact script loads on route intent'],
             [html.includes("file:'indian-assistant-page.js'"), 'Assistant script loads on route intent'],

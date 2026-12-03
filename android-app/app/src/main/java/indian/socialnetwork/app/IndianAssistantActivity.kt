@@ -34,6 +34,7 @@ class IndianAssistantActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (applyPageToggle(intent)) return
         buildAccessibleUi()
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
@@ -44,6 +45,7 @@ class IndianAssistantActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (applyPageToggle(intent)) return
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
             startVoiceCommand()
@@ -68,7 +70,11 @@ class IndianAssistantActivity : Activity() {
             contentDescription = "कमांड लिखें"
         }
         status = TextView(this).apply {
-            text = "Assistant तैयार है। माइक्रोफ़ोन दबाकर बोलें।"
+            text = if (isAssistantEnabled()) {
+                "Assistant चालू है। माइक्रोफ़ोन दबाकर बोलें।"
+            } else {
+                "Assistant बंद है। पहले Assistant चालू करें।"
+            }
             textSize = 16f
             setPadding(0, 20, 0, 20)
             contentDescription = text
@@ -78,6 +84,8 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("कमांड चलाएँ") {
             runCommand(commandInput.text.toString())
         })
+        root.addView(actionButton("Assistant चालू करें") { setAssistantEnabled(true) })
+        root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
         root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
@@ -103,6 +111,10 @@ class IndianAssistantActivity : Activity() {
         }
 
     private fun startVoiceCommand() {
+        if (!isAssistantEnabled()) {
+            showStatus("Assistant बंद है। पहले इसे चालू करें।")
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
             return
@@ -156,6 +168,10 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun runCommand(raw: String) {
+        if (!isAssistantEnabled()) {
+            showStatus("Assistant बंद है। पहले इसे चालू करें।")
+            return
+        }
         val command = raw.trim().lowercase(Locale.ROOT)
         if (command.isBlank()) {
             showStatus("पहले कमांड बोलें या लिखें।")
@@ -302,6 +318,10 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun toggleFloatingButton() {
+        if (!isAssistantEnabled()) {
+            showStatus("फ़्लोटिंग बटन के लिए पहले Assistant चालू करें।")
+            return
+        }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_FLOATING, false)
         if (enabled) {
@@ -316,6 +336,28 @@ class IndianAssistantActivity : Activity() {
             prefs.edit().putBoolean(KEY_FLOATING, true).apply()
             showStatus("फ़्लोटिंग बटन चालू हो गया।")
         }
+    }
+
+    private fun isAssistantEnabled(): Boolean {
+        return getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getBoolean(KEY_ASSISTANT_ENABLED, false)
+    }
+
+    private fun setAssistantEnabled(enabled: Boolean) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        prefs.edit().putBoolean(KEY_ASSISTANT_ENABLED, enabled).apply()
+        if (!enabled) {
+            stopService(Intent(this, IndianAssistantFloatingService::class.java))
+            prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+        }
+        showStatus(if (enabled) "Indian Assistant चालू हो गया।" else "Indian Assistant बंद कर दिया गया।")
+    }
+
+    private fun applyPageToggle(incoming: Intent): Boolean {
+        if (!incoming.hasExtra(EXTRA_SET_ENABLED)) return false
+        setAssistantEnabled(incoming.getBooleanExtra(EXTRA_SET_ENABLED, false))
+        finish()
+        return true
     }
 
     private fun showStatus(message: String) {
@@ -346,7 +388,9 @@ class IndianAssistantActivity : Activity() {
 
     companion object {
         const val EXTRA_AUTO_VOICE = "indian.assistant.AUTO_VOICE"
+        const val EXTRA_SET_ENABLED = "indian.assistant.SET_ENABLED"
         private const val PREFS = "indian_assistant"
+        private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
         private const val KEY_FLOATING = "floating_enabled"
         private const val REQUEST_AUDIO = 7101
         private const val REQUEST_CAMERA = 7102

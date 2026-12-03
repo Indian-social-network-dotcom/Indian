@@ -185,6 +185,7 @@ class MainActivity : Activity() {
             databaseEnabled = true
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
+            userAgentString = "$userAgentString IndianAndroidApp"
         }
 
         setContentView(webView)

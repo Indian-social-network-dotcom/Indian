@@ -1,0 +1,50 @@
+name: Lazy Uran Upload Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'uran-editor.js'
+      - 'uran-upload-flow.js'
+      - 'OneSignalSDKWorker.js'
+      - '.github/workflows/lazy-uran-load-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  lazy-uran-load:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify Uran scripts are lazy-loaded and remain offline-cached
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const worker = fs.readFileSync('OneSignalSDKWorker.js', 'utf8');
+          const editor = fs.readFileSync('uran-editor.js', 'utf8');
+          const flow = fs.readFileSync('uran-upload-flow.js', 'utf8');
+
+          const checks = [
+            [!/<script\\b[^>]*src=["']uran-editor\\.js["']/i.test(html), 'uran-editor.js must not load eagerly from index.html'],
+            [!/<script\\b[^>]*src=["']uran-upload-flow\\.js["']/i.test(html), 'uran-upload-flow.js must not load eagerly from index.html'],
+            [html.includes("loadIndianUranScript('uran-editor.js')"), 'the editor must load on upload intent'],
+            [html.includes("loadIndianUranScript('uran-upload-flow.js')"), 'the upload flow must load after the editor'],
+            [html.includes('ensureIndianUranUploadTools().then'), 'the upload wizard must wait for both scripts'],
+            [worker.includes('"./uran-editor.js"'), 'the editor must remain in the offline app-shell cache'],
+            [worker.includes('"./uran-upload-flow.js"'), 'the upload flow must remain in the offline app-shell cache'],
+            [editor.includes('uranEditorValidateBeforeUpload'), 'the editor validation API must remain available'],
+            [flow.includes('window.indianOpenUranUploadWizard = openUploadWizard'), 'the upload wizard API must remain available']
+          ];
+          const failed = checks.filter(([ok]) => !ok);
+          for (const [ok, message] of checks) {
+            console.log((ok ? 'PASS: ' : 'FAIL: ') + message);
+          }
+          if (failed.length) process.exit(1);
+          NODE

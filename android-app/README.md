@@ -38,3 +38,16 @@ Native OneSignal initialization and Firebase-user identity linking are present i
 - Do not change the production website, Cloudflare Worker, Firebase Security Rules, Messages audio attachments, or Games as part of this Android build.
 - Do not commit service-account keys, OneSignal REST API keys, or other private secrets.
 - Android notification permission, OneSignal subscription state, channel settings, device manufacturer restrictions, battery settings, and force-stop behavior must be tested on the actual phone. Do not promise that a notification will always arrive in every OS state.
+
+
+## Indian Assistant foundation
+
+The native Android project now includes an initial assistant foundation:
+
+- A native, TalkBack-friendly Assistant screen with typed commands and microphone control.
+- Offline-only speech recognition through Android's on-device SpeechRecognizer API (Android 12 / API 31 or newer, only when the device reports an on-device recognizer available). It deliberately does not fall back to a network speech recognizer.
+- A floating overlay button, enabled from the Assistant screen after the user grants Android's "Display over other apps" permission.
+- Initial commands for opening installed apps and websites, opening supported Settings screens, torch control, camera/video intents, Home/Back, and opening the dialer for a number or a uniquely matched contact. Calls are not placed automatically.
+- A VoiceInteractionService and session entry point so the user can select Indian Assistant in Android's Default digital assistant settings. Power-button activation is controlled by Android and the phone manufacturer; it is not guaranteed on every device.
+
+This is a foundation, not a completed release. The Android assistant page still needs a safe bridge from the Indian website's Assistant page, and the offline Hindi/English recognition models must be checked on actual devices. The assistant is not always listening: voice capture begins only after the user opens it through the Assistant entry point or taps the floating button. Real-device testing is required for permissions, OEM power-button shortcuts, overlay behavior, and installed offline language support.

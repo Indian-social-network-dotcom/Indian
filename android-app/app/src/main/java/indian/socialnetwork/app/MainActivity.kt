@@ -80,8 +80,7 @@ class MainActivity : Activity() {
 
                 val currentPage = view?.url?.let(Uri::parse)
                 val trustedPage = request.isForMainFrame &&
-                    currentPage?.scheme == "https" &&
-                    currentPage.host == INDIAN_HOST
+                    currentPage?.let { it.scheme == "https" && it.host == INDIAN_HOST } == true
                 if (!trustedPage) return true
 
                 when (target.host) {

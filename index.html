@@ -8238,9 +8238,11 @@ window.openIndianGames=function(){window.location.href='games.html';};
     notifications: ['notificationsSection'],
     feedback: ['feedbackSection'],
     profile: ['profileSection'],
-    uran: ['indianShortsViewer']
+    uran: ['indianShortsViewer'],
+    uranFeed: ['shortsSection'],
+    uranUpload: ['shortsSection']
   };
-  var routeTitles = {home:'Home',notificationSetup:'Notifications',search:'Search',place:'Place',stories:'Story',posts:'Post',messages:'Messages',live:'Live Zone',help:'Help',notifications:'Notifications',feedback:'Feedback',profile:'Profile',uran:'Uran'};
+  var routeTitles = {home:'Home',notificationSetup:'Notifications',search:'Search',place:'Place',stories:'Story',posts:'Post',messages:'Messages',live:'Live Zone',help:'Help',notifications:'Notifications',feedback:'Feedback',profile:'Profile',uran:'Uran Video',uranFeed:'Uran',uranUpload:'Upload Uran Video'};
   function byId(id){return document.getElementById(id);}
   function appIsSignedOut(){return document.body.classList.contains('auth-required');}
   function shouldShowNotificationSetup(){
@@ -8317,6 +8319,12 @@ window.openIndianGames=function(){window.location.href='games.html';};
     if(route==='messages'){
       if(typeof window.renderConversationList==='function') window.renderConversationList();
       if(typeof window.renderMessageBadge==='function') window.renderMessageBadge();
+    }
+    if(route==='uranFeed'){
+      var uploadForm=byId('uranAddForm'),uranFeed=byId('shortsFeed'),uranIntro=byId('uranIntro');
+      if(uploadForm)uploadForm.hidden=true;
+      if(uranFeed)uranFeed.hidden=false;
+      if(uranIntro)uranIntro.hidden=false;
     }
     if(route==='home' && typeof window.renderIndianHomeStories==='function') window.renderIndianHomeStories();
     if(route==='profile'){
@@ -9375,33 +9383,26 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
       .catch(function(error){indianUranUploadToolsPromise=null;throw error;});
     return indianUranUploadToolsPromise;
   }
-  function showUranUploadPage(focusUpload){
-    if(typeof window.indianNavigate==='function')window.indianNavigate('home');
-    window.setTimeout(function(){
-      var homeFeed=byId('homeMixedFeed'), stories=byId('homeStoriesSection'), shorts=byId('shortsSection'), posts=byId('postsSection');
-      if(homeFeed)homeFeed.style.display='none'; if(stories)stories.style.display='none'; if(posts)posts.style.display='none';
-      if(shorts){shorts.style.display='block';shorts.scrollIntoView({behavior:'smooth',block:'start'});shorts.focus({preventScroll:true});}
-      if(focusUpload){
-        ensureIndianUranUploadTools().then(function(){
-          if(typeof window.indianOpenUranUploadWizard==='function')window.indianOpenUranUploadWizard();
-          else throw new Error('Uran upload wizard start nahi ho saka.');
-        }).catch(function(error){
-          var status=byId('shortsStatus'), file=byId('uranVideoFile');
-          if(status)status.textContent=error&&error.message?error.message:'Uran upload tools load nahi ho sake.';
-          if(file)file.focus({preventScroll:true});
-        });
-      }else if(typeof window.indianShowUranFeedPage==='function')window.indianShowUranFeedPage();
-      else {
-        var form=byId('uranAddForm'), feed=byId('shortsFeed'), intro=byId('uranIntro');
-        if(form)form.hidden=true;
-        if(feed)feed.hidden=false;
-        if(intro)intro.hidden=false;
-      }
-    },80);
+  function handleIndianUranUploadRoute(){
+    ensureIndianUranUploadTools().then(function(){
+      if(typeof window.indianOpenUranUploadWizard==='function')window.indianOpenUranUploadWizard();
+      else throw new Error('Uran upload wizard start nahi ho saka.');
+    }).catch(function(error){
+      var status=byId('shortsStatus'), file=byId('uranVideoFile');
+      if(status)status.textContent=error&&error.message?error.message:'Uran upload tools load nahi ho sake.';
+      if(file)file.focus({preventScroll:true});
+    });
   }
-  // Keep links from Search/shorts viewer able to open the existing Uran page.
+  document.addEventListener('indian-route-changed',function(event){
+    if(event.detail && event.detail.route==='uranUpload')handleIndianUranUploadRoute();
+  });
+  function showUranUploadPage(focusUpload){
+    if(typeof window.indianNavigate==='function')window.indianNavigate(focusUpload?'uranUpload':'uranFeed');
+  }
+  // Keep the Uran feed and upload wizard on their own in-app routes.
   window.openShorts=function(){showUranUploadPage(false);};
   window.indianUploadUranFromMenu = function(){window.closeIndianMenus();showUranUploadPage(true);};
+  if((location.hash||'')==='#uranUpload')window.setTimeout(handleIndianUranUploadRoute,0);
   window.indianOpenHelpFromMenu = function(){ window.closeIndianMenus(); if(typeof window.openHelp==='function')window.openHelp(); };
   window.indianOpenFeedbackFromMenu = function(){
     window.closeIndianMenus();

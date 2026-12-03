@@ -31,6 +31,7 @@ class IndianAssistantActivity : Activity() {
     private var recognizer: SpeechRecognizer? = null
     private var torchOn = false
     private var pendingContact: String? = null
+    private lateinit var hindiPackButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,6 +88,8 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("Assistant चालू करें") { setAssistantEnabled(true) })
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
         root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
+        hindiPackButton = actionButton("हिंदी Offline Voice Pack डाउनलोड करें") { downloadHindiPack() }
+        root.addView(hindiPackButton)
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
             safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
@@ -110,6 +113,14 @@ class IndianAssistantActivity : Activity() {
             layoutParams = matchWrap()
         }
 
+    private fun hindiRecognizerIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+        putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+    }
+
     private fun startVoiceCommand() {
         if (!isAssistantEnabled()) {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
@@ -120,21 +131,28 @@ class IndianAssistantActivity : Activity() {
             return
         }
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            showStatus("इस फ़ोन में Android का offline voice recognition उपलब्ध नहीं है। कोई online recognition शुरू नहीं किया जाएगा।")
+            showStatus("इस फ़ोन में offline voice recognition engine उपलब्ध नहीं है। कोई online recognition शुरू नहीं किया जाएगा।")
+            hindiPackButton.isEnabled = false
             return
         }
         try {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ...")
+                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी में कमांड बोलें।")
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = showStatus("कमांड समझ रहा हूँ...")
+                    override fun onEndOfSpeech() = showStatus("आपकी आवाज़ समझ रहा हूँ...")
                     override fun onError(error: Int) {
-                        showStatus("आवाज़ नहीं समझ आई। दोबारा कोशिश करें। (कोड $error)")
                         destroyRecognizer()
+                        if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                            showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। नीचे दिए बटन से डाउनलोड करें।")
+                            hindiPackButton.isEnabled = true
+                        } else {
+                            showStatus("आवाज़ पहचानने में समस्या हुई। कोड $error। दोबारा कोशिश करें।")
+                        }
                     }
                     override fun onResults(results: Bundle?) {
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -148,17 +166,64 @@ class IndianAssistantActivity : Activity() {
                     override fun onPartialResults(partialResults: Bundle?) = Unit
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 })
-                val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                }
-                speech.startListening(request)
+                speech.startListening(hindiRecognizerIntent())
             }
         } catch (_: Exception) {
             destroyRecognizer()
-            showStatus("Offline voice recognition शुरू नहीं हो सका।")
+            showStatus("Offline voice recognition शुरू नहीं हो सका। Hindi Voice Pack डाउनलोड करने का विकल्प नीचे है।")
+            hindiPackButton.isEnabled = true
+        }
+    }
+
+    private fun downloadHindiPack() {
+        if (Build.VERSION.SDK_INT < 33) {
+            showStatus("इस Android version में ऐप के अंदर से voice pack डाउनलोड करने की सुविधा उपलब्ध नहीं है।")
+            return
+        }
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            showStatus("इस फ़ोन में on-device speech engine ही उपलब्ध नहीं है। Hindi pack डाउनलोड नहीं किया जा सकता।")
+            return
+        }
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
+                hindiPackButton.isEnabled = false
+                showStatus("Hindi Offline Voice Pack की उपलब्धता जाँच रहा हूँ...")
+                if (Build.VERSION.SDK_INT >= 34) {
+                    speech.triggerModelDownload(hindiRecognizerIntent(), mainExecutor,
+                        object : android.speech.ModelDownloadListener {
+                            override fun onProgress(completedPercent: Int) {
+                                showStatus("Hindi Voice Pack डाउनलोड हो रहा है: $completedPercent प्रतिशत")
+                            }
+                            override fun onSuccess() {
+                                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                    .putBoolean(KEY_HINDI_PACK_READY, true).apply()
+                                hindiPackButton.isEnabled = true
+                                showStatus("Hindi Offline Voice Pack तैयार है। अब बोलकर कमांड दें।")
+                                destroyRecognizer()
+                            }
+                            override fun onScheduled() {
+                                hindiPackButton.isEnabled = true
+                                showStatus("Hindi Voice Pack डाउनलोड के लिए schedule हो गया है। Internet चालू रखें; तैयार होने पर दोबारा कोशिश करें।")
+                                destroyRecognizer()
+                            }
+                            override fun onError(error: Int) {
+                                hindiPackButton.isEnabled = true
+                                showStatus("Hindi Voice Pack डाउनलोड नहीं हो सका। कोड $error। Internet या फोन के speech engine की उपलब्धता जाँचें।")
+                                destroyRecognizer()
+                            }
+                        })
+                } else {
+                    speech.triggerModelDownload(hindiRecognizerIntent())
+                    hindiPackButton.isEnabled = true
+                    showStatus("Hindi Voice Pack डाउनलोड का अनुरोध भेज दिया गया है। डाउनलोड पूरा होने के बाद Assistant दोबारा खोलें।")
+                    destroyRecognizer()
+                }
+            }
+        } catch (_: Exception) {
+            destroyRecognizer()
+            hindiPackButton.isEnabled = true
+            showStatus("इस फ़ोन का speech engine Hindi Voice Pack डाउनलोड करने की सुविधा नहीं देता।")
         }
     }
 
@@ -443,6 +508,7 @@ class IndianAssistantActivity : Activity() {
         private const val PREFS = "indian_assistant"
         private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
         private const val KEY_FLOATING = "floating_enabled"
+        private const val KEY_HINDI_PACK_READY = "hindi_offline_pack_ready"
         private const val REQUEST_AUDIO = 7101
         private const val REQUEST_CAMERA = 7102
         private const val REQUEST_CONTACTS = 7103

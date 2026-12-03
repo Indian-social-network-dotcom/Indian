@@ -2,6 +2,7 @@ package indian.socialnetwork.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -88,7 +89,9 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("Assistant चालू करें") { setAssistantEnabled(true) })
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
         root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
+        root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
         hindiPackButton = actionButton("हिंदी Offline Voice Pack डाउनलोड करें") { downloadHindiPack() }
+        hindiPackButton.visibility = android.view.View.GONE
         root.addView(hindiPackButton)
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
@@ -148,7 +151,8 @@ class IndianAssistantActivity : Activity() {
                         destroyRecognizer()
                         if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
-                            showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। नीचे दिए बटन से डाउनलोड करें।")
+                            showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
+                            hindiPackButton.visibility = android.view.View.VISIBLE
                             hindiPackButton.isEnabled = true
                         } else {
                             showStatus("आवाज़ पहचानने में समस्या हुई। कोड $error। दोबारा कोशिश करें।")
@@ -159,6 +163,7 @@ class IndianAssistantActivity : Activity() {
                             ?.firstOrNull().orEmpty()
                         destroyRecognizer()
                         if (spoken.isNotBlank()) {
+                            hindiPackButton.visibility = android.view.View.GONE
                             commandInput.setText(spoken)
                             runCommand(spoken)
                         } else showStatus("कोई कमांड नहीं मिली।")
@@ -170,11 +175,47 @@ class IndianAssistantActivity : Activity() {
             }
         } catch (_: Exception) {
             destroyRecognizer()
-            showStatus("Offline voice recognition शुरू नहीं हो सका। Hindi Voice Pack डाउनलोड करने का विकल्प नीचे है।")
+            showStatus("Offline voice recognition शुरू नहीं हो सका। Hindi Voice Pack की उपलब्धता जाँचें; डाउनलोड विकल्प दिखाया गया है।")
+            hindiPackButton.visibility = android.view.View.VISIBLE
             hindiPackButton.isEnabled = true
         }
     }
 
+    private fun showCommandList() {
+        val commands = """
+            1. वापस जाओ — पिछली स्क्रीन पर जाएँ
+            2. होम पर जाओ — फ़ोन की Home स्क्रीन खोलें
+            3. टॉर्च चालू करो — फ़्लैशलाइट चालू करें
+            4. टॉर्च बंद करो — फ़्लैशलाइट बंद करें
+            5. टॉर्च — टॉर्च की स्थिति बदलें
+            6. फोटो लो या फोटो खींचो — कैमरा खोलें
+            7. वीडियो रिकॉर्ड करो — वीडियो कैमरा खोलें
+            8. कॉल [नाम] — Contact का नंबर Dialer में खोलें
+            9. [नाम] को कॉल करो — Contact का नंबर Dialer में खोलें
+            10. खोलो [ऐप का नाम] — installed ऐप खोलें
+            11. ओपन [ऐप का नाम] — installed ऐप खोलें
+            12. सेटिंग्स — फ़ोन की Settings खोलें
+            13. open Wi-Fi — Wi-Fi Settings खोलें
+            14. open Bluetooth — Bluetooth Settings खोलें
+            15. open display — Display Settings खोलें
+            16. open sound — Sound Settings खोलें
+            17. open battery — Battery Settings खोलें
+            18. open location — Location Settings खोलें
+            19. open accessibility — Accessibility Settings खोलें
+            20. open notifications — App Notifications Settings खोलें
+            21. open [website] — वेबसाइट खोलें, जैसे open youtube.com
+
+            ध्यान दें:
+            • Contact का नाम बोलने पर नंबर केवल Dialer में खुलेगा; कॉल अपने-आप नहीं लगेगी।
+            • ऐप का नाम फ़ोन में installed होना चाहिए।
+            • कमांड साफ़ और धीरे बोलें। Hindi recognition के लिए Hindi offline model उपलब्ध होना ज़रूरी है।
+        """.trimIndent()
+        AlertDialog.Builder(this)
+            .setTitle("कमांड लिस्ट — क्या बोलें?")
+            .setMessage(commands)
+            .setPositiveButton("बंद करें", null)
+            .show()
+    }
     private fun downloadHindiPack() {
         if (Build.VERSION.SDK_INT < 33) {
             showStatus("इस Android version में ऐप के अंदर से voice pack डाउनलोड करने की सुविधा उपलब्ध नहीं है।")

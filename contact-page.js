@@ -7,6 +7,7 @@
     section.innerHTML=`
       <h2 id="indianContactTitle">Contact Indian</h2>
       <p>Send a message to the Indian team.</p>
+      <p id="indianContactStatus" class="indian-contact-status" role="status" aria-live="polite">Message delivery is not connected yet because the official contact destination has not been configured.</p>
       <form id="indianContactForm" class="indian-contact-form">
         <div>
           <label for="contactName">Name</label>
@@ -25,8 +26,7 @@
           <textarea id="contactMessage" name="message" maxlength="3000" required></textarea>
         </div>
         <button type="submit" class="action">Send Message</button>
-      </form>
-      <p id="indianContactStatus" class="indian-contact-status" role="status" aria-live="polite"></p>`;
+      </form>`;
     var form=section.querySelector('#indianContactForm');
     form.addEventListener('submit',function(event){
       event.preventDefault();

@@ -2,9 +2,16 @@ name: Build Indian Android APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - feature/native-android-app
+    paths:
+      - "android-app/**"
+      - ".github/workflows/android-app-build.yml"
   push:
     branches:
       - feature/native-android-app
+      - feature/indian-offline-assistant-foundation
     paths:
       - "android-app/**"
       - ".github/workflows/android-app-build.yml"

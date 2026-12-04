@@ -389,9 +389,7 @@ class IndianAssistantActivity : Activity() {
             saysTorch -> setTorch(!torchOn)
             (command.contains("फोटो") || command.contains("photo") || command.contains("picture")) &&
                 listOf("लो", "खींच", "ले", "लें", "खोल", "take", "click").any { command.contains(it) } -> {
-                val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-                if (Build.VERSION.SDK_INT >= 28) cameraIntent.putExtra(MediaStore.EXTRA_QUICK_CAPTURE, true)
-                safeStart(cameraIntent)
+                safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
             }
             (command.contains("वीडियो") || command.contains("video")) &&
                 listOf("रिकॉर्ड", "बनाओ", "शुरू", "record", "start", "खोल").any { command.contains(it) } ->

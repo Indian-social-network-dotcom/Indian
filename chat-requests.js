@@ -311,6 +311,7 @@ import {
       createdAt: serverTimestamp()
     });
     await batch.commit();
+    incomingRequests = incomingRequests.map(item => item.id === request.id ? { ...item, status: "accepted" } : item);
     acceptedPeers.add(String(request.senderUid));
     refreshAcceptedPeers();
     await notifyUser(request.senderUid, displayName() + " accepted your chat request.", request.id);
@@ -327,6 +328,9 @@ import {
       declineCount: nextCount,
       updatedAt: serverTimestamp()
     });
+    incomingRequests = incomingRequests.map(item => item.id === request.id
+      ? { ...item, status: "declined", declineCount: nextCount }
+      : item);
     await notifyUser(request.senderUid,
       displayName() + " declined your chat request (" + nextCount + " of 3).", request.id);
     setStatus(nextCount >= 3
@@ -380,6 +384,7 @@ import {
         status: "pending",
         updatedAt: serverTimestamp()
       });
+      outgoingRequests = outgoingRequests.map(item => item.id === id ? { ...item, status: "pending" } : item);
     } else {
       await setDoc(doc(db, "chatRequests", id), {
         senderUid: currentUser.uid,
@@ -390,6 +395,11 @@ import {
         declineCount: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
+      });
+      outgoingRequests.push({
+        id, senderUid: currentUser.uid, recipientUid: targetUid,
+        senderName: displayName(), recipientName: clean(person.name || "Indian User", 60),
+        status: "pending", declineCount: 0
       });
     }
     await notifyUser(targetUid, displayName() + " sent you a Chat Request.", id);

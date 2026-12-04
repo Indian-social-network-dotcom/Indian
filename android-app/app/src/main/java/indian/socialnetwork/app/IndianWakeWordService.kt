@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -24,6 +25,7 @@ class IndianWakeWordService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var stopping = false
     private var paused = false
+    private var wakeLock: PowerManager.WakeLock? = null
     private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -44,6 +46,11 @@ class IndianWakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Indian:WakeWord").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
         createChannel()
         val filter = IntentFilter().apply {
             addAction(ACTION_PAUSE)
@@ -161,6 +168,8 @@ class IndianWakeWordService : Service() {
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
+        wakeLock = null
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

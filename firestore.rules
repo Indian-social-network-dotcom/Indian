@@ -684,23 +684,26 @@ service cloud.firestore {
         );
       }
 
-      function validHelpAcceptedMessage() {
-        let helpPath = /databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId);
+      function validAcceptedHelpRequest(helpRequestId) {
+        let helpPath = /databases/$(database)/documents/helpRequests/$(helpRequestId);
         let helpData = get(helpPath).data;
-        let offerPath = /databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId);
-        let offerData = get(offerPath).data;
-        return request.resource.data.systemType == 'help_request_accepted'
-          && request.resource.data.helpRequestId is string
-          && exists(helpPath)
+        return exists(helpPath)
           && helpData.uid == request.auth.uid
           && helpData.acceptedHelperUid == request.resource.data.receiverId
           && helpData.status in ['In Progress', 'Resolved']
           && helpData.acceptedOfferId is string
-          && exists(offerPath)
-          && offerData.requestId == request.resource.data.helpRequestId
-          && offerData.requesterUid == request.auth.uid
-          && offerData.helperUid == request.resource.data.receiverId
-          && offerData.status in ['accepted', 'in_progress', 'submitted', 'completed'];
+          && exists(/databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId))
+          && get(/databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId)).data.requestId == helpRequestId
+          && get(/databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId)).data.requesterUid == request.auth.uid
+          && get(/databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId)).data.helperUid == request.resource.data.receiverId
+          && get(/databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId)).data.status in ['accepted', 'in_progress', 'submitted', 'completed'];
+      }
+
+      function validHelpAcceptedMessage() {
+        return request.resource.data.keys().hasAll(['systemType', 'helpRequestId'])
+          && request.resource.data.systemType == 'help_request_accepted'
+          && request.resource.data.helpRequestId is string
+          && validAcceptedHelpRequest(request.resource.data.helpRequestId);
       }
 
       allow read: if signedIn()

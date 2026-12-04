@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check:syntax": "node syntax-check.mjs && node --check ../public-profile-migration.js"
+    "check:syntax": "node syntax-check.mjs && node --check ../public-profile-migration.js && node --check ../chat-requests.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

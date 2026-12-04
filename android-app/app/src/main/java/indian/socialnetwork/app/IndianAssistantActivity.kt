@@ -199,7 +199,7 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
-    private fun showCommandList() {
+    fun showCommandList() {
         val commands = """
             1. वापस जाओ — पिछली स्क्रीन पर जाएँ
             2. होम पर जाओ — फ़ोन की Home स्क्रीन खोलें
@@ -336,7 +336,7 @@ class IndianAssistantActivity : Activity() {
             return
         }
         if (command in listOf("help", "help mode", "मदद", "मदद करो", "सहायता", "कमांड बताओ")) {
-            showCommandList()
+            IndianAssistantExtraCommands.handle(this, "help mode")
             return
         }
         if (IndianAssistantExtraCommands.handle(this, command)) return
@@ -698,7 +698,3 @@ class IndianAssistantActivity : Activity() {
         private const val REQUEST_AUDIO = 7101
         private const val REQUEST_CAMERA = 7102
         private const val REQUEST_CONTACTS = 7103
-        private const val REQUEST_OVERLAY = 7104
-        private const val REQUEST_WAKE_AUDIO = 7105
-    }
-}

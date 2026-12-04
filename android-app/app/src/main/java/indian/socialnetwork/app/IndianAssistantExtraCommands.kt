@@ -31,12 +31,25 @@ object IndianAssistantExtraCommands {
             tts = TextToSpeech(context.applicationContext) { status ->
                 ttsReady = status == TextToSpeech.SUCCESS
                 if (ttsReady) {
-                    tts?.language = Locale("hi", "IN")
-                    tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "indian-assistant-status")
+                    val result = tts?.setLanguage(Locale("hi", "IN")) ?: TextToSpeech.LANG_MISSING_DATA
+                    if (result < TextToSpeech.LANG_AVAILABLE) tts?.language = Locale.getDefault()
+                    speakChunks(message)
                 }
             }
         } else if (ttsReady) {
-            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "indian-assistant-status")
+            speakChunks(message)
+        }
+    }
+
+    private fun speakChunks(message: String) {
+        val chunks = message.chunked(3000)
+        chunks.forEachIndexed { index, chunk ->
+            tts?.speak(
+                chunk,
+                if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                null,
+                "indian-assistant-status-$index"
+            )
         }
     }
 
@@ -44,6 +57,11 @@ object IndianAssistantExtraCommands {
         val c = command.lowercase(Locale.ROOT).trim()
         val accessibility = IndianAssistantAccessibilityService.current()
         when {
+            c in listOf("help", "help mode", "मदद", "मदद करो", "सहायता", "कमांड बताओ") -> {
+                speak(activity, "मैं Indian Assistant हूँ। आप समय, बैटरी, स्क्रीन लॉक, स्क्रीन पढ़ने, फोटो, सर्च, अलार्म और दूसरी कमांड बोल सकते हैं। पूरी कमांड लिस्ट खोल रहा हूँ।")
+                (activity as? IndianAssistantActivity)?.showCommandList()
+                return true
+            }
             c == "time" || c.contains("time batao") || c.contains("समय बताओ") ||
                 c.contains("टाइम बताओ") || c.contains("अभी कितने बजे") || c == "समय" || c == "टाइम" ||
                 c == "what time is it" -> {

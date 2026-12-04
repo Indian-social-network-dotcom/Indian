@@ -28,6 +28,10 @@ import {
   let legacyMessageUnsubscribes = [];
   const acceptedPeers = new Set();
   const migratingPeers = new Set();
+  let connectionsReady = false;
+  let requestsReady = false;
+  let incomingReady = false;
+  let outgoingReady = false;
 
   window.indianChatAcceptedPeerUids = acceptedPeers;
   window.indianCanOpenChat = uid => !!currentUser && acceptedPeers.has(String(uid || ""));
@@ -68,6 +72,15 @@ import {
       createdAt: serverTimestamp(),
       createdAtMs: Date.now()
     }).catch(error => console.warn("Chat request notification could not be saved:", error));
+  }
+
+  function syncAcceptedRequestPeers() {
+    incomingRequests.forEach(item => {
+      if (item.status === "accepted" && item.senderUid) acceptedPeers.add(String(item.senderUid));
+    });
+    outgoingRequests.forEach(item => {
+      if (item.status === "accepted" && item.recipientUid) acceptedPeers.add(String(item.recipientUid));
+    });
   }
 
   function refreshAcceptedPeers() {
@@ -153,6 +166,8 @@ import {
         });
         acceptedPeers.clear();
         nextPeers.forEach(peerUid => acceptedPeers.add(peerUid));
+        connectionsReady = true;
+        syncAcceptedRequestPeers();
         refreshAcceptedPeers();
       },
       error => {
@@ -166,14 +181,23 @@ import {
     requestUnsubscribes = [];
     incomingRequests = [];
     outgoingRequests = [];
+    incomingReady = false;
+    outgoingReady = false;
+    requestsReady = false;
+    renderRequests();
+    refreshRequestButtons();
 
     const incomingQuery = query(collection(db, "chatRequests"), where("recipientUid", "==", uid));
     const outgoingQuery = query(collection(db, "chatRequests"), where("senderUid", "==", uid));
 
     requestUnsubscribes.push(onSnapshot(incomingQuery, snapshot => {
       incomingRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      incomingReady = true;
+      requestsReady = incomingReady && outgoingReady;
+      syncAcceptedRequestPeers();
       renderRequests();
       refreshRequestButtons();
+      if (requestsReady) refreshAcceptedPeers();
     }, error => {
       const box = byId("indianIncomingChatRequests");
       if (box) box.textContent = "Chat requests could not load: " + clean(error && error.message || error, 160);
@@ -181,8 +205,12 @@ import {
 
     requestUnsubscribes.push(onSnapshot(outgoingQuery, snapshot => {
       outgoingRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      outgoingReady = true;
+      requestsReady = incomingReady && outgoingReady;
+      syncAcceptedRequestPeers();
       renderRequests();
       refreshRequestButtons();
+      if (requestsReady) refreshAcceptedPeers();
     }, error => {
       const box = byId("indianOutgoingChatRequests");
       if (box) box.textContent = "Sent requests could not load: " + clean(error && error.message || error, 160);
@@ -221,6 +249,12 @@ import {
     if (!currentUser) {
       incomingBox.textContent = "Sign in to see chat requests.";
       outgoingBox.textContent = "";
+      countNode.textContent = "";
+      return;
+    }
+
+    if (!requestsReady || !connectionsReady) {
+      incomingBox.textContent = "Loading chat requests…";
       countNode.textContent = "";
       return;
     }
@@ -323,6 +357,9 @@ import {
   function stateFor(targetUid) {
     if (!currentUser || !targetUid || targetUid === currentUser.uid) {
       return { label: "Unavailable", disabled: true, state: "unavailable" };
+    }
+    if (!connectionsReady || !requestsReady) {
+      return { label: "Loading Requests…", disabled: true, state: "loading" };
     }
     if (acceptedPeers.has(targetUid)) return { label: "Open Chat", disabled: false, state: "accepted" };
     const incoming = incomingRequests.find(item => item.senderUid === targetUid && item.status === "pending");
@@ -465,6 +502,10 @@ import {
     acceptedPeers.clear();
     incomingRequests = [];
     outgoingRequests = [];
+    connectionsReady = false;
+    requestsReady = false;
+    incomingReady = false;
+    outgoingReady = false;
     requestUnsubscribes.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });
     requestUnsubscribes = [];
     legacyMessageUnsubscribes.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });

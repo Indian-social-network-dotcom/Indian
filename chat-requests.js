@@ -328,6 +328,7 @@ import {
     const incoming = incomingRequests.find(item => item.senderUid === targetUid && item.status === "pending");
     if (incoming) return { label: "Review in Messages", disabled: true, state: "incoming" };
     const outgoing = outgoingRequests.find(item => item.recipientUid === targetUid);
+    if (outgoing && outgoing.status === "accepted") return { label: "Open Chat", disabled: false, state: "accepted" };
     if (outgoing && outgoing.status === "pending") return { label: "Request Sent", disabled: true, state: "pending" };
     if (outgoing && (Number(outgoing.declineCount) || 0) >= 3) return { label: "Blocked After 3 Declines", disabled: true, state: "blocked" };
     if (outgoing && outgoing.status === "declined") return { label: "Send Chat Request Again", disabled: false, state: "retry" };

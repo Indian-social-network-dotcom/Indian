@@ -323,12 +323,15 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
-        if (command in listOf("wake word off", "wake word बंद", "लीजा बंद", "privacy mode", "प्राइवेसी मोड", "माइक्रोफोन बंद करो")) {
+        if (command.contains("wake word off") || command.contains("privacy mode") ||
+            command.contains("प्राइवेसी मोड") || command.contains("माइक्रोफोन बंद") ||
+            command == "wake word बंद" || command == "लीजा बंद") {
             stopWakeWordListening()
             showStatus("Privacy Mode चालू है। Wake word सुनना बंद कर दिया गया है।")
             return
         }
-        if (command in listOf("wake word on", "wake word चालू", "wake word शुरू करो", "हे लीजा चालू करो")) {
+        if (command.contains("wake word on") || command.contains("wake word चालू") ||
+            command.contains("wake word शुरू") || command.contains("हे लीजा चालू")) {
             startWakeWordService()
             return
         }
@@ -530,6 +533,11 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun startWakeWordService() {
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_WAKE_WORD, false)) {
+            sendBroadcast(Intent(IndianWakeWordService.ACTION_RESUME).setPackage(packageName))
+            showStatus("Wake word पहले से चालू है।")
+            return
+        }
         if (!isAssistantEnabled()) {
             showStatus("पहले Indian Assistant चालू करें।")
             return

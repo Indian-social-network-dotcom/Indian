@@ -35,6 +35,11 @@ class IndianVoiceKeyboardService : InputMethodService() {
         return root
     }
 
+    private fun updateStatus(message: String) {
+        status?.text = message
+        status?.announceForAccessibility(message)
+    }
+
     private fun row(keys: List<String>): LinearLayout {
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         keys.forEach { key ->
@@ -61,7 +66,7 @@ class IndianVoiceKeyboardService : InputMethodService() {
             "बोलें" -> startVoiceTyping()
             "भाषा" -> {
                 recognitionLanguage = if (recognitionLanguage == "hi-IN") "en-IN" else "hi-IN"
-                status?.text = if (recognitionLanguage == "hi-IN") "हिंदी voice typing चुनी गई।" else "English voice typing selected."
+                updateStatus(if (recognitionLanguage == "hi-IN") "हिंदी voice typing चुनी गई।" else "English voice typing selected.")
             }
             "स्पेस" -> currentInputConnection?.commitText(" ", 1)
             "मिटाएँ" -> currentInputConnection?.deleteSurroundingText(1, 0)
@@ -78,33 +83,33 @@ class IndianVoiceKeyboardService : InputMethodService() {
             variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
             variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
         if (isPasswordField) {
-            status?.text = "सुरक्षा के लिए Password वाले box में Voice Typing बंद है।"
+            updateStatus("सुरक्षा के लिए Password वाले box में Voice Typing बंद है।")
             return
         }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            status?.text = "पहले Indian Assistant खोलकर बोलकर कमांड दें और Microphone permission चालू करें।"
+            updateStatus("पहले Indian Assistant खोलकर बोलकर कमांड दें और Microphone permission चालू करें।")
             return
         }
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-            status?.text = "इस फोन में offline voice typing उपलब्ध नहीं है।"
+            updateStatus("इस फोन में offline voice typing उपलब्ध नहीं है।")
             return
         }
         try {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { engine ->
                 engine.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { status?.text = "बोलिए, मैं टाइप कर रहा हूँ।" }
+                    override fun onReadyForSpeech(params: Bundle?) { updateStatus("बोलिए, मैं टाइप कर रहा हूँ।") }
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
                     override fun onEndOfSpeech() = Unit
                     override fun onError(error: Int) {
-                        status?.text = if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                        updateStatus(if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
                             if (recognitionLanguage == "hi-IN")
                                 "Hindi offline voice pack उपलब्ध नहीं है। Indian Assistant खोलकर Hindi Voice Pack डाउनलोड करें।"
                             else "English offline voice model उपलब्ध नहीं है। भाषा बदलकर Hindi चुनें।"
-                        } else "आवाज़ नहीं समझ आई। दोबारा बोलें।"
+                        } else "आवाज़ नहीं समझ आई। दोबारा बोलें।")
                         releaseRecognizer()
                     }
                     override fun onResults(results: Bundle?) {
@@ -124,7 +129,7 @@ class IndianVoiceKeyboardService : InputMethodService() {
                 }
                 engine.startListening(request)
             }
-        } catch (_: Exception) { status?.text = "Voice typing शुरू नहीं हो सकी।"; releaseRecognizer() }
+        } catch (_: Exception) { updateStatus("Voice typing शुरू नहीं हो सकी।"); releaseRecognizer() }
     }
 
     private fun insertSpokenText(raw: String) {
@@ -157,9 +162,9 @@ class IndianVoiceKeyboardService : InputMethodService() {
             in listOf("space", "स्पेस") -> connection.commitText(" ", 1)
             else -> connection.commitText(text, 1)
         }
-        status?.text = if (text.isBlank()) "कुछ सुनाई नहीं दिया।" else "टाइप हो गया।"
+        updateStatus(if (text.isBlank()) "कुछ सुनाई नहीं दिया।" else "टाइप हो गया।")
         if (replaceSentence) {
-            status?.text = "अब नया वाक्य बोलें।"
+            updateStatus("अब नया वाक्य बोलें।")
             startVoiceTyping()
         }
     }

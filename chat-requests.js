@@ -253,7 +253,7 @@ import {
       return;
     }
 
-    if (!requestsReady || !connectionsReady) {
+    if (!requestsReady) {
       incomingBox.textContent = "Loading chat requests…";
       countNode.textContent = "";
       return;

@@ -11,6 +11,10 @@ on:
     branches:
       - fix/assistant-hindi-command-recognition
 
+concurrency:
+  group: indian-assistant-compile-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

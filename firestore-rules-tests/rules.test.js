@@ -8,11 +8,11 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection, doc, getDoc, getDocs, query, where,
-  setDoc, updateDoc, deleteDoc, serverTimestamp
+  setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch
 } from "firebase/firestore";
 
 const projectId = "demo-indian-public-profile-migration";
-const rules = await readFile(new URL("../firestore.rules.public-profiles-migration-FINAL-REVIEW.txt", import.meta.url), "utf8");
+const rules = await readFile(new URL("../firestore.rules", import.meta.url), "utf8");
 let env;
 
 before(async () => {
@@ -139,14 +139,14 @@ test("storyInteractions: legacy publicProfiles story fallback remains available"
 
 test("personal messages: receiver can only mark read; sender retains edit/delete", async () => {
   await seed("messages/message-1", {
-    senderId: "alice", receiverId: "bob", text: "hello", read: false
+    senderId: "alice", receiverId: "bob", text: "hello", read: false, edited: false
   });
   await assertSucceeds(updateDoc(doc(db("bob"), "messages/message-1"), { read: true }));
   await assertFails(updateDoc(doc(db("bob"), "messages/message-1"), { text: "changed by receiver" }));
   await assertFails(updateDoc(doc(db("bob"), "messages/message-1"), { read: false }));
   await assertFails(updateDoc(doc(db("carol"), "messages/message-1"), { read: true }));
   await assertFails(deleteDoc(doc(db("bob"), "messages/message-1")));
-  await assertSucceeds(updateDoc(doc(db("alice"), "messages/message-1"), { text: "edited" }));
+  await assertSucceeds(updateDoc(doc(db("alice"), "messages/message-1"), { text: "edited", edited: true }));
   await assertSucceeds(deleteDoc(doc(db("alice"), "messages/message-1")));
 });
 
@@ -207,4 +207,118 @@ test("Indian Racing: only the two room players can read race state; each player 
   await assertFails(updateDoc(doc(db("bob"), "games/race-1/racePlayers/alice"), { distance: 999 }));
   await assertSucceeds(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { distance: 140 }));
   await assertFails(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { speed: 999 }));
+});
+
+
+test("Chat Requests: direct messages are blocked until the recipient accepts", async () => {
+  const requestId = "request_alice_bob";
+  await assertSucceeds(setDoc(doc(db("alice"), "chatRequests/" + requestId), {
+    senderUid: "alice", recipientUid: "bob", senderName: "Alice", recipientName: "Bob",
+    status: "pending", declineCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+
+  await assertFails(setDoc(doc(db("alice"), "messages/before-accept"), {
+    senderId: "alice", receiverId: "bob", text: "hello"
+  }));
+  await assertFails(setDoc(doc(db("bob"), "messages/before-accept-reverse"), {
+    senderId: "bob", receiverId: "alice", text: "hello"
+  }));
+  await assertFails(getDoc(doc(db("carol"), "chatRequests/" + requestId)));
+
+  const batch = writeBatch(db("bob"));
+  batch.update(doc(db("bob"), "chatRequests/" + requestId), {
+    status: "accepted", acceptedAt: serverTimestamp(), updatedAt: serverTimestamp()
+  });
+  batch.set(doc(db("bob"), "chatConnections/" + requestId), {
+    requestId, senderUid: "alice", recipientUid: "bob",
+    participants: ["alice", "bob"], status: "accepted",
+    source: "request", createdAt: serverTimestamp()
+  });
+  await assertSucceeds(batch.commit());
+
+  await assertSucceeds(setDoc(doc(db("alice"), "messages/after-accept"), {
+    senderId: "alice", receiverId: "bob", text: "Now we can chat"
+  }));
+  await assertSucceeds(setDoc(doc(db("bob"), "messages/after-accept-reply"), {
+    senderId: "bob", receiverId: "alice", text: "Reply"
+  }));
+});
+
+test("Chat Requests: sender may retry twice, but the third decline blocks future requests", async () => {
+  const requestId = "request_alice_bob";
+  const requestRef = doc(db("alice"), "chatRequests/" + requestId);
+  await assertSucceeds(setDoc(requestRef, {
+    senderUid: "alice", recipientUid: "bob", senderName: "Alice", recipientName: "Bob",
+    status: "pending", declineCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+
+  for (let count = 1; count <= 3; count++) {
+    await assertSucceeds(updateDoc(doc(db("bob"), "chatRequests/" + requestId), {
+      status: "declined", declineCount: count, updatedAt: serverTimestamp()
+    }));
+    if (count < 3) {
+      await assertSucceeds(updateDoc(requestRef, {
+        status: "pending", updatedAt: serverTimestamp()
+      }));
+    }
+  }
+
+  await assertFails(updateDoc(requestRef, {
+    status: "pending", updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(doc(db("bob"), "chatRequests/" + requestId), {
+    status: "declined", declineCount: 4, updatedAt: serverTimestamp()
+  }));
+});
+
+test("Chat Connections: a real legacy message can preserve an old conversation", async () => {
+  await seed("messages/old-chat-message", {
+    senderId: "alice", receiverId: "bob", text: "Old conversation", edited: false
+  });
+  await assertSucceeds(setDoc(doc(db("alice"), "chatConnections/legacy_alice_bob"), {
+    participants: ["alice", "bob"], status: "accepted", source: "legacy",
+    legacyMessageId: "old-chat-message", createdAt: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(doc(db("bob"), "messages/new-chat-message"), {
+    senderId: "bob", receiverId: "alice", text: "Old chat continues"
+  }));
+});
+
+test("Chat Connections: legacy migration cannot invent an old conversation", async () => {
+  await seed("messages/other-users-message", {
+    senderId: "bob", receiverId: "carol", text: "Not Alice's conversation"
+  });
+  await assertFails(setDoc(doc(db("alice"), "chatConnections/legacy_alice_bob"), {
+    participants: ["alice", "bob"], status: "accepted", source: "legacy",
+    legacyMessageId: "other-users-message", createdAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(db("alice"), "chatConnections/legacy_alice_carol"), {
+    participants: ["alice", "carol"], status: "accepted", source: "legacy",
+    legacyMessageId: "missing-message", createdAt: serverTimestamp()
+  }));
+});
+
+test("Friend Requests remain supported but do not grant chat access", async () => {
+  await assertSucceeds(setDoc(doc(db("alice"), "messages/friend-request"), {
+    senderId: "alice", receiverId: "bob", senderName: "Alice",
+    friendRequestType: "request", friendRequestSenderName: "Alice",
+    friendRequestTargetName: "Bob", text: "INDIAN_FRIEND_REQUEST_V1:{}"
+  }));
+  await assertFails(setDoc(doc(db("alice"), "messages/normal-before-chat"), {
+    senderId: "alice", receiverId: "bob", text: "A normal message"
+  }));
+});
+
+test("Help acceptance system messages remain available only for the accepted helper", async () => {
+  await seed("helpRequests/help-1", {
+    uid: "alice", acceptedHelperUid: "bob", status: "In Progress"
+  });
+  await assertSucceeds(setDoc(doc(db("alice"), "messages/help-system-message"), {
+    senderId: "alice", receiverId: "bob", text: "Help Request Accepted",
+    systemType: "help_request_accepted", helpRequestId: "help-1"
+  }));
+  await assertFails(setDoc(doc(db("alice"), "messages/help-system-message-invalid"), {
+    senderId: "alice", receiverId: "carol", text: "Help Request Accepted",
+    systemType: "help_request_accepted", helpRequestId: "help-1"
+  }));
 });

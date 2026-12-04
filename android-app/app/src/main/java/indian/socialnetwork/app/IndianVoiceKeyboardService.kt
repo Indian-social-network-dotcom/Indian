@@ -108,13 +108,19 @@ class IndianVoiceKeyboardService : InputMethodService() {
         val connection: InputConnection = currentInputConnection ?: return
         val text = raw.trim()
         when (text.lowercase(Locale.ROOT)) {
-            "delete previous word", "पिछला शब्द मिटाओ", "पिछला शब्द हटाओ" -> {
+            in listOf(
+                "delete previous word", "delete last word", "remove last word", "last word delete",
+                "पिछला शब्द मिटाओ", "पिछला शब्द हटाओ", "पिछला शब्द डिलीट करो", "आखिरी शब्द हटाओ"
+            ) -> {
                 val before = connection.getTextBeforeCursor(100, 0)?.toString().orEmpty()
                 val count = before.reversed().takeWhile { it.isWhitespace() }.length +
                     before.reversed().dropWhile { it.isWhitespace() }.takeWhile { !it.isWhitespace() }.length
                 connection.deleteSurroundingText(count.coerceAtLeast(1), 0)
             }
-            "delete previous sentence", "वाक्य मिटाओ", "पिछला वाक्य मिटाओ" -> {
+            in listOf(
+                "delete previous sentence", "delete last sentence", "rewrite sentence",
+                "वाक्य मिटाओ", "पिछला वाक्य मिटाओ", "वाक्य दोबारा लिखो", "वाक्य बदलो"
+            ) -> {
                 val before = connection.getTextBeforeCursor(500, 0)?.toString().orEmpty()
                 val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('।'), before.lastIndexOf('\n'))
                 connection.deleteSurroundingText(before.length - boundary - 1, 0)

@@ -334,3 +334,43 @@ test("Help acceptance system messages remain available only for the accepted hel
     systemType: "help_request_accepted", helpRequestId: "help-1"
   }));
 });
+
+test("notifications: owner and allowlisted feature notifications only", async () => {
+  const notification = {
+    recipientId: "bob",
+    actorId: "alice",
+    message: "Alice sent you a chat request.",
+    type: "chat_request",
+    targetId: "request_alice_bob",
+    read: false,
+    createdAt: serverTimestamp(),
+    createdAtMs: 123
+  };
+  await assertSucceeds(setDoc(doc(db("alice"), "notifications/chat-request"), notification));
+  await assertSucceeds(setDoc(doc(db("alice"), "notifications/friend-request"), {
+    ...notification, type: "friend_request", targetId: "friend-request-1"
+  }));
+  await assertSucceeds(setDoc(doc(db("alice"), "notifications/help-offer"), {
+    ...notification, type: "help_offer", targetId: "help-1"
+  }));
+  await assertSucceeds(setDoc(doc(db("alice"), "notifications/self"), {
+    ...notification, recipientId: "alice", type: "general", targetId: null
+  }));
+
+  await assertFails(setDoc(doc(db("alice"), "notifications/forged-actor"), {
+    ...notification, actorId: "mallory"
+  }));
+  await assertFails(setDoc(doc(db("alice"), "notifications/arbitrary-remote"), {
+    ...notification, type: "admin_alert"
+  }));
+  await assertFails(setDoc(doc(db("alice"), "notifications/already-read"), {
+    ...notification, read: true
+  }));
+  await assertFails(setDoc(doc(db("alice"), "notifications/extra-field"), {
+    ...notification, isAdmin: true
+  }));
+  await assertFails(setDoc(doc(anon(), "notifications/anonymous"), notification));
+
+  await assertSucceeds(updateDoc(doc(db("bob"), "notifications/chat-request"), { read: true }));
+  await assertFails(updateDoc(doc(db("alice"), "notifications/chat-request"), { message: "Tampered" }));
+});

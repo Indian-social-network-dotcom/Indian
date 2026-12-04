@@ -226,11 +226,57 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
+      function validNotificationCreate() {
+        return request.resource.data.keys().hasAll([
+                 'recipientId', 'actorId', 'message', 'type', 'targetId',
+                 'read', 'createdAt', 'createdAtMs'
+               ])
+               && request.resource.data.keys().hasOnly([
+                 'recipientId', 'actorId', 'message', 'type', 'targetId',
+                 'read', 'createdAt', 'createdAtMs'
+               ])
+               && request.resource.data.recipientId is string
+               && request.resource.data.recipientId.size() > 0
+               && request.resource.data.recipientId.size() <= 128
+               && request.resource.data.actorId == request.auth.uid
+               && request.resource.data.message is string
+               && request.resource.data.message.size() <= 500
+               && request.resource.data.type is string
+               && request.resource.data.type.size() > 0
+               && request.resource.data.type.size() <= 50
+               && (
+                 request.resource.data.targetId == null
+                 || request.resource.data.targetId is string
+                 || request.resource.data.targetId is int
+               )
+               && request.resource.data.read == false
+               && request.resource.data.createdAt == request.time
+               && request.resource.data.createdAtMs is number
+               && (
+                 // Private in-app notifications may be saved by their owner.
+                 request.resource.data.recipientId == request.auth.uid
+                 ||
+                 // Remote notifications are limited to types used by verified
+                 // Indian features; arbitrary notification categories are denied.
+                 request.resource.data.type in [
+                   'chat_request',
+                   'friend_request',
+                   'friend_request_accepted',
+                   'friend_request_rejected',
+                   'help_offer',
+                   'help_offer_accepted',
+                   'help_offer_declined',
+                   'help_submitted',
+                   'help_completed',
+                   'follow'
+                 ]
+               );
+      }
+
       allow read, delete: if signedIn()
                           && resource.data.recipientId == request.auth.uid;
 
-      allow create: if signedIn()
-                    && request.resource.data.actorId == request.auth.uid;
+      allow create: if signedIn() && validNotificationCreate();
 
       allow update: if signedIn()
                     && resource.data.recipientId == request.auth.uid

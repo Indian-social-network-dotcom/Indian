@@ -224,68 +224,116 @@ class IndianAssistantActivity : Activity() {
     }
 
     fun showCommandList() {
-        val commands = """
-            1. वापस जाओ — पिछली स्क्रीन पर जाएँ
-            2. होम पर जाओ — फ़ोन की Home स्क्रीन खोलें
-            3. टॉर्च चालू करो — फ़्लैशलाइट चालू करें
-            4. टॉर्च बंद करो — फ़्लैशलाइट बंद करें
-            5. टॉर्च — टॉर्च की स्थिति बदलें
-            6. फोटो लो या फोटो खींचो — कैमरा खोलें
-            7. वीडियो रिकॉर्ड करो — वीडियो कैमरा खोलें
-            8. कॉल [नाम] — Contact का नंबर Dialer में खोलें
-            9. [नाम] को कॉल करो — Contact का नंबर Dialer में खोलें
-            10. खोलो [ऐप का नाम] — installed ऐप खोलें
-            11. ओपन [ऐप का नाम] — installed ऐप खोलें
-            12. सेटिंग्स — फ़ोन की Settings खोलें
-            13. open Wi-Fi — Wi-Fi Settings खोलें
-            14. open Bluetooth — Bluetooth Settings खोलें
-            15. open display — Display Settings खोलें
-            16. open sound — Sound Settings खोलें
-            17. open battery — Battery Settings खोलें
-            18. open location — Location Settings खोलें
-            19. open accessibility — Accessibility Settings खोलें
-            20. open notifications — App Notifications Settings खोलें
-            21. open [website] — वेबसाइट खोलें, जैसे open youtube.com
-            22. Hey Leesha / Leesha / Hey Leeza / Leeza — Assistant जगाएँ
-            23. time / time batao / samay batao / समय — समय बोलकर सुनें
-            24. battery / battery batao / बैटरी — बैटरी और charging status सुनें
-            25. storage / storage batao / स्टोरेज — खाली storage सुनें
-            26. screen lock / screen lock karo / स्क्रीन लॉक करो — स्क्रीन लॉक करें
-            27. screen read / स्क्रीन पढ़ो / स्क्रीन पर क्या है — टेक्स्ट सुनें
-            28. screenshot / screenshot lo / स्क्रीनशॉट लो — स्क्रीनशॉट लें
-                (इन तीनों के लिए Accessibility अनुमति चाहिए)
-            29. फोटो दिखाओ — Gallery खोलें
-            30. search [शब्द] — Internet पर खोजें
-            31. translate [वाक्य] — Google Translate खोलें
-            32. alarm 7:30 — अलार्म सेट करने की स्क्रीन खोलें
-            33. remind me [बात] — Reminder/Calendar स्क्रीन खोलें
-            34. navigate [जगह] — Maps में रास्ता खोलें
-            35. WhatsApp [संदेश] — संदेश तैयार करें; भेजने से पहले खुद जाँचें
-            36. copy / paste — चुना हुआ टेक्स्ट कॉपी या पेस्ट करें
-            37. emergency — 112 डायलर खोलें; कॉल आप खुद करें
-            38. privacy mode / wake word off / सुनना बंद करो — Wake word सुनना बंद करें
-            39. help mode — कमांड लिस्ट और सहायता सुनें
-            40. Voice Language — Hindi / English बदलें
-            41. Voice Keyboard — अलग keyboard में Hindi / English बोलकर टाइप करें
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 12)
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        fun addSection(title: String) {
+            val heading = TextView(this).apply {
+                text = title
+                textSize = 20f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(0, 26, 0, 12)
+                if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+                contentDescription = "शीर्षक: $title"
+            }
+            content.addView(heading, matchWrap())
+        }
+        fun addCommand(command: String, action: String) {
+            val item = TextView(this).apply {
+                text = "कमांड: $command\\nकाम: $action"
+                textSize = 17f
+                setLineSpacing(5f, 1.08f)
+                setPadding(12, 12, 12, 16)
+                contentDescription = "कमांड $command। काम $action"
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                isFocusable = true
+            }
+            content.addView(item, matchWrap())
+        }
 
-            ध्यान दें:
-            • Wake word चालू करने के लिए Assistant में Wake Word बटन दबाएँ।
-            • Wake word चालू रहने पर केवल Hey Leesha, Leesha, Hey Leeza या Leeza बोलने से Assistant खुलेगा।
-            • केवल time या battery बोलने से Wake word नहीं जागेगा; पहले Floating button या supported Power shortcut दबाएँ।
-            • Wake word बंद होने पर सीधी कमांड के लिए Floating या supported Power button shortcut इस्तेमाल करें।
-            • Voice Keyboard सेटिंग में Indian Voice Keyboard को Enable और Select करना होगा।
-            • Keyboard पर भाषा बटन से Hindi और English बदलें; Hinglish का परिणाम फोन के speech model पर निर्भर है।
-            • Power button shortcut तभी चलेगा जब Android में Indian Assistant को Default Digital Assistant चुना जाए और फोन उसे support करे।
-            • Screen lock, screenshot, copy/paste और screen reading के लिए Accessibility अनुमति अलग से देनी होगी।
-            • WhatsApp संदेश अपने-आप नहीं भेजा जाएगा; भेजने से पहले आप जाँचेंगे।
-            • ऐप का नाम फ़ोन में installed होना चाहिए। Hindi/English offline recognition फोन के speech engine पर निर्भर है।
-        """.trimIndent()
+        addSection("फ़ोन चलाने की कमांड")
+        addCommand("वापस जाओ / पीछे जाओ / बैक", "पिछली स्क्रीन पर जाएँ")
+        addCommand("होम पर जाओ / Home", "फ़ोन की Home स्क्रीन खोलें")
+        addCommand("टॉर्च चालू करो / टॉर्च बंद करो / टॉर्च", "फ़्लैशलाइट चालू, बंद या toggle करें")
+        addCommand("कैमरा खोलो / फोटो लो / फोटो खींचो", "कैमरा खोलें; फोटो लेने के लिए कैमरे का shutter दबाना पड़ सकता है")
+        addCommand("वीडियो रिकॉर्ड करो", "वीडियो कैमरा खोलें")
+        addCommand("कॉल [नाम] / [नाम] को कॉल करो", "संपर्क खोजकर Dialer खोलें; कॉल आप खुद confirm करें")
+        addCommand("खोलो [ऐप का नाम] / ओपन [ऐप का नाम]", "फ़ोन में मौजूद ऐप खोलें")
+        addCommand("सेटिंग्स खोलो", "फ़ोन की Settings खोलें")
+        addCommand("open [website] / वेबसाइट खोलो [नाम]", "वेबसाइट खोलें, उदाहरण: open youtube.com")
+
+        addSection("फ़ोन की Settings")
+        addCommand("open Wi-Fi / Wi-Fi खोलो", "Wi-Fi Settings खोलें")
+        addCommand("open Bluetooth / Bluetooth खोलो", "Bluetooth Settings खोलें")
+        addCommand("open display / brightness", "Display और brightness Settings खोलें")
+        addCommand("open sound / volume", "Sound और volume Settings खोलें")
+        addCommand("open battery", "Battery Settings खोलें")
+        addCommand("open location", "Location Settings खोलें")
+        addCommand("open accessibility", "Accessibility Settings खोलें")
+        addCommand("open notifications", "App Notifications Settings खोलें")
+        addCommand("open mobile data", "Mobile data से जुड़ी Settings खोलें")
+        addCommand("open internet", "Internet और network Settings खोलें")
+        addCommand("open airplane mode / flight mode", "Airplane mode Settings खोलें")
+        addCommand("open hotspot", "Hotspot से जुड़ी Wireless Settings खोलें")
+        addCommand("open apps", "Installed apps की Settings खोलें")
+        addCommand("open security", "Security Settings खोलें")
+        addCommand("open language", "फ़ोन की भाषा Settings खोलें")
+        addCommand("open storage / open date and time / about phone", "संबंधित फ़ोन Settings खोलें")
+
+        addSection("समय और फ़ोन की जानकारी")
+        addCommand("time / time batao / samay batao / समय बताओ", "अभी का समय बोलकर सुनें")
+        addCommand("battery / battery batao / बैटरी बताओ", "बैटरी प्रतिशत और charging स्थिति सुनें")
+        addCommand("storage / storage batao / स्टोरेज बताओ", "कुल और खाली internal storage सुनें")
+
+        addSection("स्क्रीन और Accessibility")
+        addCommand("screen lock / screen lock karo / स्क्रीन लॉक करो", "फ़ोन की स्क्रीन लॉक करें")
+        addCommand("screen read / स्क्रीन पढ़ो / स्क्रीन पर क्या है", "मौजूदा स्क्रीन का उपलब्ध टेक्स्ट सुनें")
+        addCommand("screenshot / screenshot lo / स्क्रीनशॉट लो", "स्क्रीनशॉट लें")
+        addCommand("copy / कॉपी करो", "Focused text कॉपी करने की कोशिश करें")
+        addCommand("paste / पेस्ट करो", "Clipboard का टेक्स्ट Focused field में पेस्ट करें")
+        addCommand("फोटो दिखाओ / Gallery खोलो", "Gallery या image picker खोलें")
+
+        addSection("Internet और रोज़मर्रा के काम")
+        addCommand("search [शब्द] / सर्च [शब्द] / इंटरनेट पर खोजो [शब्द]", "Internet search खोलें; इसके लिए Internet चाहिए")
+        addCommand("translate [वाक्य] / अनुवाद [वाक्य]", "Google Translate में अनुवाद खोलें; इसके लिए Internet चाहिए")
+        addCommand("alarm 7:30 / अलार्म 7:30", "अलार्म की पुष्टि वाली Clock स्क्रीन खोलें")
+        addCommand("remind me [बात] / याद दिलाओ [बात]", "Reminder बनाने के लिए Calendar स्क्रीन खोलें")
+        addCommand("navigate [जगह] / रास्ता बताओ [जगह]", "Maps में रास्ता खोलें; इसके लिए Internet और Location लग सकते हैं")
+        addCommand("WhatsApp [संदेश]", "WhatsApp में संदेश तैयार करें; भेजने से पहले आप जाँचकर भेजें")
+        addCommand("emergency / इमरजेंसी / आपातकाल", "112 Dialer खोलें; कॉल आप खुद करें")
+
+        addSection("Assistant, Wake Word और Keyboard")
+        addCommand("Hey Leesha / Leesha / Hey Leeza / Leeza", "Wake Word चालू होने पर Assistant जगाएँ")
+        addCommand("wake word on / wake word चालू / हमेशा सुनो", "Wake Word listening चालू करें")
+        addCommand("privacy mode / wake word off / सुनना बंद करो / Leesha बंद", "Wake Word listening बंद करें")
+        addCommand("help mode / मदद / सहायता / कमांड बताओ", "यह पूरी कमांड सूची खोलें")
+        addCommand("Voice Language / भाषा बदलो", "Assistant की Hindi और English voice language बदलें")
+        addCommand("Voice Keyboard / Indian Voice Keyboard", "Keyboard सेटिंग खोलें; फिर उसे Enable और Select करना होगा")
+        addCommand("Keyboard पर Hindi / English", "Voice Keyboard के भाषा बटन से typing language बदलें")
+
+        addSection("ज़रूरी बातें")
+        addCommand("Wake Word", "इसे पहले Assistant के Wake Word बटन से चालू करें। केवल Leesha या Hey Leesha जैसे wake words Assistant जगाते हैं; time या battery जैसे शब्द अपने-आप नहीं जगाते")
+        addCommand("बिना Wake Word कमांड", "Floating button या supported Power shortcut से Assistant खोलें")
+        addCommand("Offline इस्तेमाल", "समय, बैटरी, स्टोरेज और कुछ device commands offline चल सकते हैं। Search, Translate, Maps और WhatsApp जैसे काम Internet या संबंधित ऐप माँग सकते हैं")
+        addCommand("Permissions", "Microphone, Camera और Accessibility जैसी अनुमतियाँ Android में आपसे माँगी जा सकती हैं। Screen read, lock, screenshot और copy/paste के लिए Accessibility सेवा चालू करनी होगी")
+        addCommand("Voice Keyboard", "Indian Voice Keyboard को Android Settings में Enable और Select करें। Password fields में voice typing बंद रहती है")
+        addCommand("Offline voice model", "Hindi/English offline recognition आपके फ़ोन के on-device speech engine और डाउनलोड किए गए language model पर निर्भर है")
+        addCommand("Power button shortcut", "यह तभी काम करेगा जब Indian Assistant Default Digital Assistant हो और आपका फ़ोन उस shortcut को support करे")
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            addView(content)
+        }
         AlertDialog.Builder(this)
-            .setTitle("कमांड लिस्ट — क्या बोलें?")
-            .setMessage(commands)
+            .setTitle("कमांड लिस्ट — TalkBack से पढ़ें")
+            .setView(scroll)
             .setPositiveButton("बंद करें", null)
             .show()
     }
+
     private fun downloadHindiPack() {
         if (Build.VERSION.SDK_INT < 33) {
             showStatus("इस Android version में ऐप के अंदर से voice pack डाउनलोड करने की सुविधा उपलब्ध नहीं है।")

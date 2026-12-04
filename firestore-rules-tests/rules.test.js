@@ -205,7 +205,7 @@ test("Indian Racing: only the two room players can read race state; each player 
     ...aliceState, uid: "carol"
   }));
   await assertFails(updateDoc(doc(db("bob"), "games/race-1/racePlayers/alice"), { distance: 999 }));
-  await assertSucceeds(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { distance: 140 }));
+  await assertSucceeds(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { distance: 140, updatedAtMs: 2000 }));
   await assertFails(updateDoc(doc(db("alice"), "games/race-1/racePlayers/alice"), { speed: 999 }));
 });
 
@@ -228,11 +228,12 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   }));
   await assertFails(getDoc(doc(db("carol"), "chatRequests/" + requestId)));
 
-  const batch = writeBatch(db("bob"));
-  batch.update(doc(db("bob"), "chatRequests/" + requestId), {
+  const bobDb = db("bob");
+  const batch = writeBatch(bobDb);
+  batch.update(doc(bobDb, "chatRequests/" + requestId), {
     status: "accepted", acceptedAt: serverTimestamp(), updatedAt: serverTimestamp()
   });
-  batch.set(doc(db("bob"), "chatConnections/" + requestId), {
+  batch.set(doc(bobDb, "chatConnections/" + requestId), {
     requestId, senderUid: "alice", recipientUid: "bob",
     participants: ["alice", "bob"], status: "accepted",
     source: "request", createdAt: serverTimestamp()

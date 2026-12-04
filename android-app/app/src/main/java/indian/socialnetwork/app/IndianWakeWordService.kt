@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -20,10 +23,28 @@ class IndianWakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var stopping = false
+    private var paused = false
+    private val controlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_PAUSE -> pauseRecognition()
+                ACTION_RESUME -> {
+                    paused = false
+                    startRecognition()
+                }
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
+        val filter = IntentFilter().apply {
+            addAction(ACTION_PAUSE)
+            addAction(ACTION_RESUME)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(controlReceiver, filter)
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -49,7 +70,7 @@ class IndianWakeWordService : Service() {
     }
 
     private fun startRecognition() {
-        if (stopping) return
+        if (stopping || paused) return
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             stopSelf()
             return
@@ -70,15 +91,12 @@ class IndianWakeWordService : Service() {
                         val wake = listOf("hey leesha", "leesha", "hey leeza", "leeza",
                             "हे लीशा", "लीशा", "हे लीजा", "लीजा")
                         if (wake.any { words.contains(it) }) {
-                            stopping = true
-                            recognizer?.destroy()
-                            recognizer = null
+                            pauseRecognition()
                             val launch = Intent(this@IndianWakeWordService, IndianAssistantActivity::class.java).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
                             }
                             try { startActivity(launch) } catch (_: Exception) { }
-                            stopSelf()
                         } else restartSoon()
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
@@ -96,6 +114,13 @@ class IndianWakeWordService : Service() {
         } catch (_: Exception) { restartSoon() }
     }
 
+    private fun pauseRecognition() {
+        paused = true
+        recognizer?.cancel()
+        recognizer?.destroy()
+        recognizer = null
+    }
+
     private fun restartSoon() {
         recognizer?.destroy()
         recognizer = null
@@ -105,6 +130,7 @@ class IndianWakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
     override fun onDestroy() {
         stopping = true
+        try { unregisterReceiver(controlReceiver) } catch (_: Exception) { }
         handler.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
@@ -114,6 +140,8 @@ class IndianWakeWordService : Service() {
 
     companion object {
         const val ACTION_STOP = "indian.assistant.STOP_WAKE_WORD"
+        const val ACTION_PAUSE = "indian.assistant.PAUSE_WAKE_WORD"
+        const val ACTION_RESUME = "indian.assistant.RESUME_WAKE_WORD"
         private const val CHANNEL_ID = "indian_assistant_wake_word"
         private const val NOTIFICATION_ID = 7302
     }

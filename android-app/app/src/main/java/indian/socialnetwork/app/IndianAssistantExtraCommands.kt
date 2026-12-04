@@ -51,7 +51,8 @@ object IndianAssistantExtraCommands {
                 speak(activity, "अभी समय है $now")
                 return true
             }
-            c.contains("battery") || c.contains("बैटरी") -> {
+            (c.contains("battery") || c.contains("बैटरी")) &&
+                !c.contains("setting") && !c.contains("सेटिंग") && !c.startsWith("open ") -> {
                 val manager = activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
                 val level = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
                 val battery = activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -67,13 +68,13 @@ object IndianAssistantExtraCommands {
                 speak(activity, "फोन में कुल लगभग $total जीबी जगह है और $free जीबी खाली है।")
                 return true
             }
-            listOf("screen lock", "स्क्रीन लॉक", "स्क्रीन लॉक करो", "screen lock karo", "phone lock", "फोन लॉक करो").contains(c) -> {
+            c.contains("screen lock") || c.contains("स्क्रीन लॉक") || c.contains("फोन लॉक") -> {
                 if (accessibility?.lockScreen() == true) return true
                 speak(activity, "स्क्रीन लॉक करने के लिए Indian Assistant Accessibility Service चालू करें।")
                 activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 return true
             }
-            listOf("screen read", "read screen", "स्क्रीन पढ़ो", "स्क्रीन पढ़कर सुनाओ", "पढ़कर सुनाओ").contains(c) -> {
+            c.contains("screen read") || c.contains("read screen") || c.contains("स्क्रीन पढ़") || c.contains("पढ़कर सुनाओ") -> {
                 val text = accessibility?.readCurrentScreen().orEmpty()
                 if (text.isBlank()) {
                     speak(activity, "स्क्रीन पढ़ने के लिए Accessibility Service चालू करें और फिर दोबारा बोलें।")
@@ -81,7 +82,7 @@ object IndianAssistantExtraCommands {
                 } else speak(activity, text)
                 return true
             }
-            listOf("screenshot", "स्क्रीनशॉट", "स्क्रीनशॉट लो", "screenshot lo").contains(c) -> {
+            c.contains("screenshot") || c.contains("स्क्रीनशॉट") -> {
                 if (accessibility?.takeScreenshot() == true) speak(activity, "स्क्रीनशॉट लिया जा रहा है।")
                 else {
                     speak(activity, "स्क्रीनशॉट के लिए Accessibility Service चालू करें।")
@@ -120,7 +121,7 @@ object IndianAssistantExtraCommands {
                 else activity.startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, query))
                 return true
             }
-            c.startsWith("alarm ") || c.startsWith("अलार्म ") -> {
+            c.startsWith("alarm ") || c.startsWith("set alarm ") || c.startsWith("अलार्म ") -> {
                 val match = Regex("(\\d{1,2})(?::(\\d{2}))?").find(c)
                 if (match == null) speak(activity, "अलार्म का समय बताइए, जैसे अलार्म 7:30")
                 else {
@@ -144,7 +145,7 @@ object IndianAssistantExtraCommands {
                 return true
             }
             c.startsWith("navigate ") || c.startsWith("रास्ता बताओ ") || c.startsWith("नेविगेशन ") -> {
-                val place = c.removePrefix("navigate ").removePrefix("रास्ता बताओ ").removePrefix("नेविगेशन ").trim()
+                val place = c.removePrefix("navigate to ").removePrefix("navigate ").removePrefix("रास्ता बताओ ").removePrefix("नेविगेशन ").trim()
                 if (place.isBlank()) speak(activity, "कहाँ जाना है?")
                 else activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q:" + Uri.encode(place))))
                 return true

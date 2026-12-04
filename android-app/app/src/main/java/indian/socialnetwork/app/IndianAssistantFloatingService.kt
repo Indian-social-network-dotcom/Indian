@@ -68,6 +68,12 @@ class IndianAssistantFloatingService : Service() {
         }
     }
 
+    // Keep the floating shortcut alive if Android reclaims the app process.
+    // Android can recreate this foreground service with a null restart intent.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        return START_STICKY
+    }
+
     private fun startAssistantForegroundNotification() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(

@@ -126,8 +126,14 @@ class IndianWakeWordService : Service() {
                     override fun onResults(results: android.os.Bundle?) {
                         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
-                        val wake = listOf("hey leesha", "leesha", "hey leeza", "leeza",
-                            "हे लीशा", "लीशा", "हे लीजा", "लीजा", "हे लीसा", "लीसा")
+                            .replace(Regex("[^a-z0-9\\s\\u0900-\\u097f]"), " ")
+                            .replace(Regex("\\s+"), " ").trim()
+                        val wake = listOf(
+                            "hey leesha", "leesha", "hey leeza", "leeza",
+                            "hey lisa", "lisa", "hey liza", "liza",
+                            "हे लीशा", "लीशा", "हे लीजा", "लीजा",
+                            "हे लीसा", "लीसा", "हे लीज़ा", "लीज़ा"
+                        )
                         if (wake.any { words.contains(it) }) {
                             pauseRecognition()
                             val launch = Intent(this@IndianWakeWordService, IndianAssistantActivity::class.java).apply {

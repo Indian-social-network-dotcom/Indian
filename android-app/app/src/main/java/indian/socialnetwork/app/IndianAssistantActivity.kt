@@ -208,11 +208,31 @@ class IndianAssistantActivity : Activity() {
             19. open accessibility — Accessibility Settings खोलें
             20. open notifications — App Notifications Settings खोलें
             21. open [website] — वेबसाइट खोलें, जैसे open youtube.com
+            22. Hey Leesha / Leesha / Hey Leeza / Leeza — Assistant जगाएँ
+            23. time या समय बताओ — समय बोलकर सुनें
+            24. battery या बैटरी बताओ — बैटरी और charging status सुनें
+            25. storage बताओ — खाली storage सुनें
+            26. screen lock करो — स्क्रीन लॉक करें (Accessibility अनुमति चाहिए)
+            27. स्क्रीन पढ़ो — स्क्रीन का टेक्स्ट सुनें (Accessibility अनुमति चाहिए)
+            28. screenshot लो — स्क्रीनशॉट लें (Accessibility अनुमति चाहिए)
+            29. फोटो दिखाओ — Gallery खोलें
+            30. search [शब्द] — Internet पर खोजें
+            31. translate [वाक्य] — Google Translate खोलें
+            32. alarm 7:30 — अलार्म सेट करने की स्क्रीन खोलें
+            33. remind me [बात] — Reminder/Calendar स्क्रीन खोलें
+            34. navigate [जगह] — Maps में रास्ता खोलें
+            35. WhatsApp [संदेश] — संदेश तैयार करें; भेजने से पहले खुद जाँचें
+            36. copy / paste — चुना हुआ टेक्स्ट कॉपी या पेस्ट करें
+            37. emergency — 112 डायलर खोलें; कॉल आप खुद करें
+            38. privacy mode — Wake word सुनना बंद करें
 
             ध्यान दें:
-            • Contact का नाम बोलने पर नंबर केवल Dialer में खुलेगा; कॉल अपने-आप नहीं लगेगी।
-            • ऐप का नाम फ़ोन में installed होना चाहिए।
-            • कमांड साफ़ और धीरे बोलें। Hindi recognition के लिए Hindi offline model उपलब्ध होना ज़रूरी है।
+            • Wake word चालू करने के लिए Assistant में Wake Word बटन दबाएँ।
+            • Wake word बंद होने पर सीधी कमांड के लिए Floating या supported Power button shortcut इस्तेमाल करें।
+            • Voice Keyboard सेटिंग में Indian Voice Keyboard को Enable और Select करना होगा।
+            • Screen lock, screenshot, copy/paste और screen reading के लिए Accessibility अनुमति अलग से देनी होगी।
+            • WhatsApp संदेश अपने-आप नहीं भेजा जाएगा; भेजने से पहले आप जाँचेंगे।
+            • ऐप का नाम फ़ोन में installed होना चाहिए। Hindi/English offline recognition फोन के speech engine पर निर्भर है।
         """.trimIndent()
         AlertDialog.Builder(this)
             .setTitle("कमांड लिस्ट — क्या बोलें?")

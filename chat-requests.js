@@ -25,7 +25,6 @@ import {
   let outgoingRequests = [];
   let connectionUnsubscribe = null;
   let requestUnsubscribes = [];
-  let legacyMessageUnsubscribes = [];
   const acceptedPeers = new Set();
   const migratingPeers = new Set();
   let connectionsReady = false;
@@ -97,9 +96,8 @@ import {
       text.indexOf("INDIAN_FRIEND_RESPONSE_V1:") === 0));
   }
 
-  async function migrateLegacyMessage(messageDoc) {
-    if (!currentUser || !messageDoc || !messageDoc.id) return;
-    const data = messageDoc.data() || {};
+  async function migrateLegacyMessageData(data) {
+    if (!currentUser || !data || !data.id) return;
     if (isFriendRequestMessage(data)) return;
     const senderUid = String(data.senderId || "");
     const recipientUid = String(data.receiverId || "");
@@ -117,7 +115,7 @@ import {
         participants: [currentUser.uid, peerUid],
         status: "accepted",
         source: "legacy",
-        legacyMessageId: messageDoc.id,
+        legacyMessageId: data.id,
         createdAt: serverTimestamp()
       });
       acceptedPeers.add(peerUid);
@@ -133,23 +131,9 @@ import {
     }
   }
 
-  function startLegacyMigrationListeners(uid) {
-    legacyMessageUnsubscribes.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });
-    legacyMessageUnsubscribes = [];
-    const ownMessages = query(collection(db, "messages"), where("senderId", "==", uid));
-    const incomingMessages = query(collection(db, "messages"), where("receiverId", "==", uid));
-
-    function watch(messageQuery) {
-      const unsubscribe = onSnapshot(messageQuery, snapshot => {
-        snapshot.docs.forEach(item => { migrateLegacyMessage(item); });
-      }, error => {
-        console.warn("Legacy chat migration scan is unavailable:", error);
-      });
-      legacyMessageUnsubscribes.push(unsubscribe);
-    }
-    watch(ownMessages);
-    watch(incomingMessages);
-  }
+  // Reuse the website's existing recent-message listener instead of adding
+  // another full messages collection listener and doubling Firestore reads.
+  window.migrateIndianLegacyChatMessage = migrateLegacyMessageData;
 
   function startConnectionListener(uid) {
     if (connectionUnsubscribe) connectionUnsubscribe();
@@ -508,8 +492,6 @@ import {
     outgoingReady = false;
     requestUnsubscribes.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });
     requestUnsubscribes = [];
-    legacyMessageUnsubscribes.forEach(unsubscribe => { try { unsubscribe(); } catch (error) {} });
-    legacyMessageUnsubscribes = [];
     if (connectionUnsubscribe) connectionUnsubscribe();
     connectionUnsubscribe = null;
     window.indianChatAcceptedPeerUids = acceptedPeers;
@@ -521,7 +503,9 @@ import {
     }
     startConnectionListener(currentUser.uid);
     startRequestListeners(currentUser.uid);
-    startLegacyMigrationListeners(currentUser.uid);
+    if (typeof window.refreshIndianRecentMessagePreviews === "function") {
+      window.refreshIndianRecentMessagePreviews();
+    }
     renderRequests();
     refreshRequestButtons();
   });

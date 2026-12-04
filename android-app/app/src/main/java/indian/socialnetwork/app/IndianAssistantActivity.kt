@@ -375,6 +375,9 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun openTarget(target: String) {
+        val cleanTarget = target.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[।,!?.]"), "")
+            .replace(Regex("\\s+"), " ")
         val settings = mapOf(
             "wifi" to Settings.ACTION_WIFI_SETTINGS,
             "wi-fi" to Settings.ACTION_WIFI_SETTINGS,
@@ -393,24 +396,55 @@ class IndianAssistantActivity : Activity() {
             "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
             "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
         )
-        settings[target]?.let { safeStart(Intent(it)); return }
-        if (target.startsWith("http://") || target.startsWith("https://") ||
-            target.matches(Regex("^[a-z0-9.-]+\\.(com|org|net|in|io)(/.*)?$"))) {
-            val url = if (target.startsWith("http")) target else "https://$target"
+        settings[cleanTarget]?.let { safeStart(Intent(it)); return }
+
+        // Resolve common spoken names directly; Hindi recognition may return either script.
+        val appAliases = mapOf(
+            "youtube" to listOf("com.google.android.youtube"),
+            "you tube" to listOf("com.google.android.youtube"),
+            "यूट्यूब" to listOf("com.google.android.youtube"),
+            "यू ट्यूब" to listOf("com.google.android.youtube")
+        )
+        val packageCandidates = appAliases[cleanTarget].orEmpty()
+        for (appPackage in packageCandidates) {
+            val launch = packageManager.getLaunchIntentForPackage(appPackage)
+            if (launch != null) {
+                safeStart(launch)
+                return
+            }
+        }
+
+        // If YouTube is not installed, still honor the spoken command by opening its website.
+        if (cleanTarget in listOf("youtube", "you tube", "यूट्यूब", "यू ट्यूब")) {
+            safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")))
+            return
+        }
+
+        if (cleanTarget.startsWith("http://") || cleanTarget.startsWith("https://") ||
+            cleanTarget.matches(Regex("^[a-z0-9.-]+\\.(com|org|net|in|io)(/.*)?$"))) {
+            val url = if (cleanTarget.startsWith("http")) cleanTarget else "https://$cleanTarget"
             safeStart(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             return
         }
-        if (target == "indian" || target == "indian app") {
+        if (cleanTarget == "indian" || cleanTarget == "indian app") {
             val launch = packageManager.getLaunchIntentForPackage(packageName)
             if (launch != null) { safeStart(launch); return }
         }
+
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = packageManager.queryIntentActivities(launcher, 0)
+        fun comparable(value: String) = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+        val wanted = comparable(cleanTarget)
         val match = apps.firstOrNull {
-            it.loadLabel(packageManager).toString().equals(target, true)
-        } ?: apps.firstOrNull { it.loadLabel(packageManager).toString().contains(target, true) }
+            comparable(it.loadLabel(packageManager).toString()) == wanted
+        } ?: apps.firstOrNull {
+            val label = comparable(it.loadLabel(packageManager).toString())
+            label.isNotBlank() && (label.contains(wanted) || wanted.contains(label))
+        }
         val launch = match?.activityInfo?.packageName?.let(packageManager::getLaunchIntentForPackage)
-        if (launch != null) safeStart(launch) else showStatus("यह ऐप या कमांड नहीं मिली: $target")
+        if (launch != null) safeStart(launch)
+        else showStatus("मैंने सुना: $target। यह ऐप या कमांड नहीं मिली। कमांड लिस्ट देखें।")
     }
 
     private fun safeStart(intent: Intent) {

@@ -17,6 +17,7 @@ import java.util.Locale
 class IndianVoiceKeyboardService : InputMethodService() {
     private var recognizer: SpeechRecognizer? = null
     private var status: TextView? = null
+    private var recognitionLanguage = "hi-IN"
 
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(4, 4, 4, 4) }
@@ -29,7 +30,7 @@ class IndianVoiceKeyboardService : InputMethodService() {
         root.addView(row(listOf("q","w","e","r","t","y","u","i","o","p")))
         root.addView(row(listOf("a","s","d","f","g","h","j","k","l")))
         root.addView(row(listOf("z","x","c","v","b","n","m")))
-        root.addView(row(listOf("बोलें", "स्पेस", "मिटाएँ", "Enter")))
+        root.addView(row(listOf("बोलें", "भाषा", "स्पेस", "मिटाएँ", "Enter")))
         return root
     }
 
@@ -40,6 +41,7 @@ class IndianVoiceKeyboardService : InputMethodService() {
                 text = key
                 contentDescription = when (key) {
                     "बोलें" -> "आवाज़ से टाइप करें"
+                    "भाषा" -> "हिंदी और English voice typing की भाषा बदलें"
                     "स्पेस" -> "स्पेस"
                     "मिटाएँ" -> "पिछला अक्षर मिटाएँ"
                     "Enter" -> "नई लाइन"
@@ -56,6 +58,10 @@ class IndianVoiceKeyboardService : InputMethodService() {
     private fun onKey(key: String) {
         when (key) {
             "बोलें" -> startVoiceTyping()
+            "भाषा" -> {
+                recognitionLanguage = if (recognitionLanguage == "hi-IN") "en-IN" else "hi-IN"
+                status?.text = if (recognitionLanguage == "hi-IN") "हिंदी voice typing चुनी गई।" else "English voice typing selected."
+            }
             "स्पेस" -> currentInputConnection?.commitText(" ", 1)
             "मिटाएँ" -> currentInputConnection?.deleteSurroundingText(1, 0)
             "Enter" -> currentInputConnection?.commitText("\n", 1)
@@ -88,8 +94,8 @@ class IndianVoiceKeyboardService : InputMethodService() {
                 })
                 val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, recognitionLanguage)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, recognitionLanguage)
                     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 }

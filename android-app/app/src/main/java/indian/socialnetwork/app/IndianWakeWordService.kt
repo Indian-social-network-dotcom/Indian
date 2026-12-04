@@ -37,8 +37,10 @@ class IndianWakeWordService : Service() {
                 }
                 ACTION_PAUSE -> pauseRecognition()
                 ACTION_RESUME -> {
-                    paused = false
-                    startRecognition()
+                    if (paused) {
+                        paused = false
+                        startRecognition()
+                    }
                 }
             }
         }

@@ -20,6 +20,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -101,6 +102,9 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("Wake Word चालू / बंद — Hey Leeza") { toggleWakeWordListening() })
         root.addView(actionButton("Indian Voice Keyboard सेट करें") {
             safeStart(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
+        root.addView(actionButton("Indian Voice Keyboard चुनें") {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
             safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
@@ -326,6 +330,10 @@ class IndianAssistantActivity : Activity() {
         }
         if (command in listOf("wake word on", "wake word चालू", "wake word शुरू करो", "हे लीजा चालू करो")) {
             startWakeWordService()
+            return
+        }
+        if (command in listOf("help", "help mode", "मदद", "मदद करो", "सहायता", "कमांड बताओ")) {
+            showCommandList()
             return
         }
         if (IndianAssistantExtraCommands.handle(this, command)) return

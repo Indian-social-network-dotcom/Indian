@@ -27,6 +27,12 @@ class IndianWakeWordService : Service() {
     private val controlReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
+                ACTION_STOP -> {
+                    stopping = true
+                    getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                        .putBoolean("wake_word_enabled", false).apply()
+                    stopSelf()
+                }
                 ACTION_PAUSE -> pauseRecognition()
                 ACTION_RESUME -> {
                     paused = false
@@ -42,6 +48,7 @@ class IndianWakeWordService : Service() {
         val filter = IntentFilter().apply {
             addAction(ACTION_PAUSE)
             addAction(ACTION_RESUME)
+            addAction(ACTION_STOP)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         else @Suppress("DEPRECATION") registerReceiver(controlReceiver, filter)
@@ -63,10 +70,16 @@ class IndianWakeWordService : Service() {
         val open = Intent(this, IndianAssistantActivity::class.java)
         val pending = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        val stopIntent = Intent(ACTION_STOP).setPackage(packageName)
+        val stopPending = PendingIntent.getBroadcast(
+            this, 3, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Indian Assistant सुन रहा है")
-            .setContentText("Wake word ON है। बंद करने के लिए Assistant खोलें।")
-            .setContentIntent(pending).setOngoing(true).build()
+            .setContentText("Wake word ON है। रोकने के लिए Stop listening दबाएँ।")
+            .setContentIntent(pending)
+            .addAction(android.R.drawable.ic_media_pause, "Stop listening", stopPending)
+            .setOngoing(true).build()
     }
 
     private fun startRecognition() {

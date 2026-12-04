@@ -162,6 +162,7 @@ class IndianAssistantActivity : Activity() {
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             showStatus("इस फ़ोन में offline voice recognition engine उपलब्ध नहीं है। कोई online recognition शुरू नहीं किया जाएगा।")
             hindiPackButton.isEnabled = false
+            resumeWakeWordAfterCommand()
             return
         }
         try {
@@ -698,11 +699,3 @@ class IndianAssistantActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
-            REQUEST_AUDIO -> if (granted) startVoiceCommand() else showStatus("Microphone permission नहीं मिली।")
-            REQUEST_WAKE_AUDIO -> if (granted) startWakeWordService() else showStatus("Wake word के लिए Microphone permission नहीं मिली।")
-            REQUEST_CAMERA -> if (granted) showStatus("अब torch command दोबारा बोलें।") else showStatus("Camera permission नहीं मिली।")
-            REQUEST_CONTACTS -> {
-                val name = pendingContact
-                pendingContact = null
-                if (granted && name != null) findContactAndDial(name)
-                else showStatus("Contacts permission नहीं मिली।")

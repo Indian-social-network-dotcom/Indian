@@ -7,7 +7,6 @@ on:
       - review/public-profiles-rollout
     paths:
       - 'firestore.rules'
-      - 'firestore.rules'
       - 'firestore.rules.public-profiles-migration-DRAFT.txt'
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
@@ -25,6 +24,7 @@ on:
     branches:
       - main
     paths:
+      - 'firestore.rules'
       - 'firestore.rules.public-profiles-migration-DRAFT.txt'
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'

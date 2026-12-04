@@ -10,6 +10,7 @@ on:
       - 'firestore.rules.public-profiles-migration-DRAFT.txt'
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
+      - 'chat-requests.js'
       - 'index.html'
       - 'uran-editor.js'
       - 'uran-upload-flow.js'

@@ -4,6 +4,7 @@ import android.inputmethodservice.InputMethodService
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -70,6 +71,20 @@ class IndianVoiceKeyboardService : InputMethodService() {
     }
 
     private fun startVoiceTyping() {
+        val editorType = currentInputEditorInfo?.inputType ?: 0
+        val variation = editorType and InputType.TYPE_MASK_VARIATION
+        val isPasswordField = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        if (isPasswordField) {
+            status?.text = "सुरक्षा के लिए Password वाले box में Voice Typing बंद है।"
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            status?.text = "पहले Indian Assistant खोलकर बोलकर कमांड दें और Microphone permission चालू करें।"
+            return
+        }
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             status?.text = "इस फोन में offline voice typing उपलब्ध नहीं है।"
             return

@@ -91,12 +91,15 @@ object IndianAssistantExtraCommands {
                 return true
             }
             c in listOf("storage", "स्टोरेज", "स्टोरेज बताओ", "storage batao",
-                "phone storage", "phone ki storage", "फोन में जगह कितनी है", "फोन की स्टोरेज बताओ",
-                "कितनी जगह खाली है", "खाली जगह बताओ") -> {
+                "phone storage", "phone ki storage", "storage kitna hai", "storage batao",
+                "फोन में जगह कितनी है", "फोन की स्टोरेज बताओ", "कितनी जगह खाली है",
+                "खाली जगह बताओ", "स्टोरेज कितना है") -> {
                 val stat = StatFs(android.os.Environment.getDataDirectory().absolutePath)
-                val free = stat.availableBytes / (1024L * 1024L * 1024L)
-                val total = stat.totalBytes / (1024L * 1024L * 1024L)
-                speak(activity, "फोन के इंटरनल स्टोरेज में कुल लगभग $total जीबी जगह है और $free जीबी खाली है।")
+                val free = stat.availableBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                val total = stat.totalBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                val freeText = String.format(Locale.getDefault(), "%.1f", free)
+                val totalText = String.format(Locale.getDefault(), "%.1f", total)
+                speak(activity, "फोन के इंटरनल स्टोरेज में कुल लगभग $totalText जीबी जगह है और $freeText जीबी खाली है।")
                 return true
             }
             listOf("screen lock", "lock screen", "phone lock", "screen lock karo",

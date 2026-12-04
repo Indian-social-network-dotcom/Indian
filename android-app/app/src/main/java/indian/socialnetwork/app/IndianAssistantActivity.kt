@@ -3,6 +3,7 @@ package indian.socialnetwork.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +17,7 @@ import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.service.voice.VoiceInteractionService
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -51,6 +53,17 @@ class IndianAssistantActivity : Activity() {
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
             startVoiceCommand()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (isIndianDefaultAssistant() &&
+            prefs.getBoolean(KEY_ASSISTANT_ENABLED, false) &&
+            prefs.getBoolean(KEY_FLOATING, false)) {
+            stopService(Intent(this, IndianAssistantFloatingService::class.java))
+            refreshVoiceAssistantFloatingButton()
         }
     }
 
@@ -611,8 +624,9 @@ class IndianAssistantActivity : Activity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val enabled = prefs.getBoolean(KEY_FLOATING, false)
         if (enabled) {
-            stopService(Intent(this, IndianAssistantFloatingService::class.java))
             prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+            stopService(Intent(this, IndianAssistantFloatingService::class.java))
+            refreshVoiceAssistantFloatingButton()
             showStatus("फ़्लोटिंग बटन बंद कर दिया गया।")
         } else if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             showStatus("फ़्लोटिंग बटन के लिए Display over other apps permission चालू करें।")
@@ -640,6 +654,7 @@ class IndianAssistantActivity : Activity() {
         if (!enabled) {
             stopService(Intent(this, IndianAssistantFloatingService::class.java))
             prefs.edit().putBoolean(KEY_FLOATING, false).apply()
+            refreshVoiceAssistantFloatingButton()
         }
         showStatus(if (enabled) "Indian Assistant चालू हो गया।" else "Indian Assistant बंद कर दिया गया।")
     }
@@ -670,16 +685,34 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun enableFloatingButtonService() {
-        try {
-            val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
-            else startService(serviceIntent)
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putBoolean(KEY_FLOATING, true).apply()
-            showStatus("Indian Assistant और floating button चालू हैं।")
-        } catch (_: Exception) {
-            showStatus("Assistant चालू है, लेकिन floating button शुरू नहीं हो सका।")
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_FLOATING, true).apply()
+        stopService(Intent(this, IndianAssistantFloatingService::class.java))
+
+        if (!isIndianDefaultAssistant()) {
+            showStatus("एक बार Indian को Default Assistant चुनें। Settings में Digital assistant app खोलें।")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            } catch (_: Exception) {
+                showStatus("Default Assistant Settings नहीं खुल सकीं।")
+            }
+            return
         }
+
+        refreshVoiceAssistantFloatingButton()
+        showStatus("Indian Assistant और floating button चालू हैं।")
+    }
+
+    private fun isIndianDefaultAssistant(): Boolean {
+        val component = ComponentName(this, IndianVoiceInteractionService::class.java)
+        return VoiceInteractionService.isActiveService(this, component)
+    }
+
+    private fun refreshVoiceAssistantFloatingButton() {
+        sendBroadcast(
+            Intent(IndianVoiceInteractionService.ACTION_REFRESH_FLOATING_BUTTON)
+                .setPackage(packageName)
+        )
     }
 
     private fun showStatus(message: String) {

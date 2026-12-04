@@ -390,6 +390,10 @@ import {
     button.className = "action searchButton indianChatRequestButton";
     button.dataset.targetUid = String(person && person.firebaseUid || "");
     button.dataset.targetName = clean(person && person.name || "Indian User", 60);
+    const initialState = stateFor(String(person && person.firebaseUid || ""));
+    button.textContent = initialState.label;
+    button.disabled = !!initialState.disabled;
+    button.setAttribute("aria-label", initialState.label + " for " + button.dataset.targetName);
     button.addEventListener("click", async () => {
       button.disabled = true;
       try {

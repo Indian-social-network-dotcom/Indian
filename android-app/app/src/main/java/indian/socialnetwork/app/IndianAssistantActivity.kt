@@ -479,6 +479,8 @@ class IndianAssistantActivity : Activity() {
             "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
             "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
             "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            "settings" to Settings.ACTION_SETTINGS,
+            "setting" to Settings.ACTION_SETTINGS,
             "सेटिंग्स" to Settings.ACTION_SETTINGS,
             "सेटिंग" to Settings.ACTION_SETTINGS,
             "वाईफाई" to Settings.ACTION_WIFI_SETTINGS,

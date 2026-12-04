@@ -80,7 +80,9 @@ class IndianWakeWordService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val open = Intent(this, IndianAssistantActivity::class.java)
+        val open = Intent(this, IndianAssistantActivity::class.java).apply {
+            putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
+        }
         val pending = PendingIntent.getActivity(this, 2, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
         val stopIntent = Intent(ACTION_STOP).setPackage(packageName)

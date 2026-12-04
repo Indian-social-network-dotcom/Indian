@@ -122,7 +122,9 @@ class IndianVoiceKeyboardService : InputMethodService() {
     private fun insertSpokenText(raw: String) {
         val connection: InputConnection = currentInputConnection ?: return
         val text = raw.trim()
-        when (text.lowercase(Locale.ROOT)) {
+        val normalized = text.lowercase(Locale.ROOT).trim().removeSuffix(".")
+        val replaceSentence = normalized in listOf("rewrite sentence", "वाक्य दोबारा लिखो", "वाक्य बदलो")
+        when (normalized) {
             in listOf(
                 "delete previous word", "delete last word", "remove last word", "last word delete",
                 "पिछला शब्द मिटाओ", "पिछला शब्द हटाओ", "पिछला शब्द डिलीट करो", "आखिरी शब्द हटाओ"
@@ -133,16 +135,24 @@ class IndianVoiceKeyboardService : InputMethodService() {
                 connection.deleteSurroundingText(count.coerceAtLeast(1), 0)
             }
             in listOf(
-                "delete previous sentence", "delete last sentence", "rewrite sentence",
-                "वाक्य मिटाओ", "पिछला वाक्य मिटाओ", "वाक्य दोबारा लिखो", "वाक्य बदलो"
-            ) -> {
+                "delete previous sentence", "delete last sentence",
+                "वाक्य मिटाओ", "पिछला वाक्य मिटाओ", "पिछला वाक्य हटाओ"
+            ) || replaceSentence -> {
                 val before = connection.getTextBeforeCursor(500, 0)?.toString().orEmpty()
                 val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('।'), before.lastIndexOf('\n'))
                 connection.deleteSurroundingText(before.length - boundary - 1, 0)
             }
+            normalized in listOf("comma", "कॉमा", "अल्पविराम") -> connection.commitText(", ", 1)
+            normalized in listOf("full stop", "period", "पूर्ण विराम", "फुल स्टॉप") -> connection.commitText("। ", 1)
+            normalized in listOf("new line", "नई लाइन", "अगली लाइन") -> connection.commitText("\\n", 1)
+            normalized in listOf("space", "स्पेस") -> connection.commitText(" ", 1)
             else -> connection.commitText(text, 1)
         }
         status?.text = if (text.isBlank()) "कुछ सुनाई नहीं दिया।" else "टाइप हो गया।"
+        if (replaceSentence) {
+            status?.text = "अब नया वाक्य बोलें।"
+            startVoiceTyping()
+        }
     }
 
     private fun releaseRecognizer() { recognizer?.destroy(); recognizer = null }

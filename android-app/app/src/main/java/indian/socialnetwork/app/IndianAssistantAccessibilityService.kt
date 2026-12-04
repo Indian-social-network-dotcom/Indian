@@ -50,8 +50,9 @@ class IndianAssistantAccessibilityService : AccessibilityService() {
 
     private fun collectText(node: AccessibilityNodeInfo?, out: MutableList<String>) {
         if (node == null || out.size >= 250) return
-        val value = node.text?.toString()?.trim().orEmpty()
-        val description = node.contentDescription?.toString()?.trim().orEmpty()
+        val isPassword = node.isPassword
+        val value = if (isPassword) "" else node.text?.toString()?.trim().orEmpty()
+        val description = if (isPassword) "" else node.contentDescription?.toString()?.trim().orEmpty()
         if (value.isNotBlank()) out.add(value)
         else if (description.isNotBlank()) out.add(description)
         for (index in 0 until node.childCount) collectText(node.getChild(index), out)
@@ -60,12 +61,14 @@ class IndianAssistantAccessibilityService : AccessibilityService() {
     fun copyFocusedText(): Boolean {
         val root = targetWindowRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (focused.isPassword) return false
         return focused.performAction(AccessibilityNodeInfo.ACTION_COPY)
     }
 
     fun pasteClipboardText(): Boolean {
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (focused.isPassword) return false
         return focused.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
 

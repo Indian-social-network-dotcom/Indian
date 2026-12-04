@@ -251,11 +251,16 @@ class IndianAssistantActivity : Activity() {
             36. copy / paste — चुना हुआ टेक्स्ट कॉपी या पेस्ट करें
             37. emergency — 112 डायलर खोलें; कॉल आप खुद करें
             38. privacy mode — Wake word सुनना बंद करें
+            39. help mode — कमांड लिस्ट और सहायता सुनें
+            40. Voice Language — Hindi / English बदलें
+            41. Voice Keyboard — अलग keyboard में Hindi / English बोलकर टाइप करें
 
             ध्यान दें:
             • Wake word चालू करने के लिए Assistant में Wake Word बटन दबाएँ।
             • Wake word बंद होने पर सीधी कमांड के लिए Floating या supported Power button shortcut इस्तेमाल करें।
             • Voice Keyboard सेटिंग में Indian Voice Keyboard को Enable और Select करना होगा।
+            • Keyboard पर भाषा बटन से Hindi और English बदलें; Hinglish का परिणाम फोन के speech model पर निर्भर है।
+            • Power button shortcut तभी चलेगा जब Android में Indian Assistant को Default Digital Assistant चुना जाए और फोन उसे support करे।
             • Screen lock, screenshot, copy/paste और screen reading के लिए Accessibility अनुमति अलग से देनी होगी।
             • WhatsApp संदेश अपने-आप नहीं भेजा जाएगा; भेजने से पहले आप जाँचेंगे।
             • ऐप का नाम फ़ोन में installed होना चाहिए। Hindi/English offline recognition फोन के speech engine पर निर्भर है।
@@ -698,16 +703,3 @@ class IndianAssistantActivity : Activity() {
     }
 
     override fun onDestroy() {
-        destroyRecognizer()
-        super.onDestroy()
-    }
-
-    companion object {
-        const val EXTRA_AUTO_VOICE = "indian.assistant.AUTO_VOICE"
-        const val EXTRA_SET_ENABLED = "indian.assistant.SET_ENABLED"
-        private const val PREFS = "indian_assistant"
-        private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
-        private const val KEY_FLOATING = "floating_enabled"
-        private const val KEY_WAKE_WORD = "wake_word_enabled"
-        private const val KEY_VOICE_LANGUAGE = "voice_language"
-        private const val KEY_HINDI_PACK_READY = "hindi_offline_pack_ready"

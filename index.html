@@ -6275,6 +6275,9 @@ function startRecentFirebaseMessages(){
       });
       const records=Array.from(recentFirebaseMessagesById.values());
       records.forEach(data=>{
+        if(typeof window.migrateIndianLegacyChatMessage==="function"){
+          window.migrateIndianLegacyChatMessage(data);
+        }
         const peerUid=data.senderId===uid?data.receiverId:data.senderId;
         if(!peerUid || peerUid===uid)return;
         const person=window.getIndianPersonByFirebaseUid?window.getIndianPersonByFirebaseUid(peerUid):null;

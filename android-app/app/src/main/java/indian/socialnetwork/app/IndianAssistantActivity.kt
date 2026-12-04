@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.provider.ContactsContract
 import android.provider.MediaStore
@@ -84,7 +86,9 @@ class IndianAssistantActivity : Activity() {
         root.addView(title, matchWrap())
         root.addView(commandInput, matchWrap())
         root.addView(actionButton("कमांड चलाएँ") {
+            pauseWakeWordForCommand()
             runCommand(commandInput.text.toString())
+            resumeWakeWordAfterCommand()
         })
         root.addView(actionButton("Assistant चालू करें") { setAssistantEnabled(true) })
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
@@ -133,6 +137,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
         }
+        pauseWakeWordForCommand()
         hindiPackButton.visibility = android.view.View.GONE
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
@@ -154,6 +159,7 @@ class IndianAssistantActivity : Activity() {
                     override fun onEndOfSpeech() = showStatus("आपकी आवाज़ समझ रहा हूँ...")
                     override fun onError(error: Int) {
                         destroyRecognizer()
+                        resumeWakeWordAfterCommand()
                         if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
                             showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
@@ -171,7 +177,11 @@ class IndianAssistantActivity : Activity() {
                             hindiPackButton.visibility = android.view.View.GONE
                             commandInput.setText(spoken)
                             runCommand(spoken)
-                        } else showStatus("कोई कमांड नहीं मिली।")
+                            resumeWakeWordAfterCommand()
+                        } else {
+                            showStatus("कोई कमांड नहीं मिली।")
+                            resumeWakeWordAfterCommand()
+                        }
                     }
                     override fun onPartialResults(partialResults: Bundle?) = Unit
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -489,6 +499,18 @@ class IndianAssistantActivity : Activity() {
         } catch (_: Exception) {
             showStatus("यह काम इस फ़ोन पर उपलब्ध नहीं है।")
         }
+    }
+
+    private fun pauseWakeWordForCommand() {
+        sendBroadcast(Intent(IndianWakeWordService.ACTION_PAUSE).setPackage(packageName))
+    }
+
+    private fun resumeWakeWordAfterCommand() {
+        val enabled = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_WAKE_WORD, false)
+        if (!enabled || !isAssistantEnabled()) return
+        Handler(Looper.getMainLooper()).postDelayed({
+            sendBroadcast(Intent(IndianWakeWordService.ACTION_RESUME).setPackage(packageName))
+        }, 1200)
     }
 
     private fun toggleWakeWordListening() {

@@ -223,6 +223,9 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   await assertFails(setDoc(doc(db("bob"), "messages/before-accept-reverse"), {
     senderId: "bob", receiverId: "alice", text: "hello"
   }));
+  await assertFails(setDoc(doc(db("alice"), "calls/call-before-accept"), {
+    callerId: "alice", calleeId: "bob", callType: "audio", status: "preparing", createdAtMs: 1
+  }));
   await assertFails(getDoc(doc(db("carol"), "chatRequests/" + requestId)));
 
   const batch = writeBatch(db("bob"));
@@ -241,6 +244,9 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   }));
   await assertSucceeds(setDoc(doc(db("bob"), "messages/after-accept-reply"), {
     senderId: "bob", receiverId: "alice", text: "Reply"
+  }));
+  await assertSucceeds(setDoc(doc(db("alice"), "calls/call-after-accept"), {
+    callerId: "alice", calleeId: "bob", callType: "audio", status: "preparing", createdAtMs: 2
   }));
 });
 
@@ -311,7 +317,10 @@ test("Friend Requests remain supported but do not grant chat access", async () =
 
 test("Help acceptance system messages remain available only for the accepted helper", async () => {
   await seed("helpRequests/help-1", {
-    uid: "alice", acceptedHelperUid: "bob", status: "In Progress"
+    uid: "alice", acceptedHelperUid: "bob", acceptedOfferId: "offer-1", status: "In Progress"
+  });
+  await seed("helpOffers/offer-1", {
+    requestId: "help-1", requesterUid: "alice", helperUid: "bob", status: "accepted"
   });
   await assertSucceeds(setDoc(doc(db("alice"), "messages/help-system-message"), {
     senderId: "alice", receiverId: "bob", text: "Help Request Accepted",

@@ -671,6 +671,7 @@ Search registered users, places, posts or help requests:
   <h3>Chat Requests <span id="indianChatRequestCount" aria-live="polite"></span></h3>
   <div id="indianIncomingChatRequests" aria-live="polite"><p>Loading chat requests…</p></div>
   <div id="indianOutgoingChatRequests" aria-live="polite"></div>
+  <p id="indianChatRequestStatus" role="status" aria-live="polite"></p>
 </section>
 <div id="conversationList" aria-label="Accepted personal and group conversations"></div>
 </div>
@@ -3452,7 +3453,9 @@ function performSearch(){
 
     /* PEOPLE SEARCH */
     peopleData.forEach(function(person) {
-        if (person.name.toLowerCase().includes(query) || person.bio.toLowerCase().includes(query) || "people".includes(query)) {
+        // Firebase accounts are rendered from the live publicProfiles list below,
+        // so they appear once with their Chat Request action.
+        if (!person.firebaseUid && (person.name.toLowerCase().includes(query) || person.bio.toLowerCase().includes(query) || "people".includes(query))) {
             found = true;
             const result = createSearchResult(
                 "Person",

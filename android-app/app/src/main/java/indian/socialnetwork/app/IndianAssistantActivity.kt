@@ -64,13 +64,13 @@ class IndianAssistantActivity : Activity() {
             textSize = 26f
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "Indian Assistant"
-            if (Build.VERSION.SDK_INT >= 28) accessibilityHeading = true
+            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         val commandLabel = TextView(this).apply {
             text = "कमांड इनपुट"
             textSize = 16f
-            if (Build.VERSION.SDK_INT >= 28) accessibilityHeading = true
+            if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         commandInput = EditText(this).apply {

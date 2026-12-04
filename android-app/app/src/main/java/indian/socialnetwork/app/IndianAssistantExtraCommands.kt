@@ -11,6 +11,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.StatFs
 import android.provider.AlarmClock
+import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -43,13 +44,14 @@ object IndianAssistantExtraCommands {
         val c = command.lowercase(Locale.ROOT).trim()
         val accessibility = IndianAssistantAccessibilityService.current()
         when {
-            c in listOf("time", "समय", "टाइम", "time batao", "समय बताओ", "टाइम बताओ", "अभी कितने बजे हैं", "what time is it") ||
-                listOf("time batao", "समय बताओ", "टाइम बताओ", "time").any { c == it } -> {
+            c == "time" || c.contains("time batao") || c.contains("समय बताओ") ||
+                c.contains("टाइम बताओ") || c.contains("अभी कितने बजे") || c == "समय" || c == "टाइम" ||
+                c == "what time is it" -> {
                 val now = DateFormat.getTimeInstance(DateFormat.SHORT, Locale("hi", "IN")).format(Date())
                 speak(activity, "अभी समय है $now")
                 return true
             }
-            listOf("battery", "बैटरी", "बैटरी बताओ", "battery batao", "बैटरी कितनी है", "battery kitni hai", "battery status").contains(c) -> {
+            c.contains("battery") || c.contains("बैटरी") -> {
                 val manager = activity.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
                 val level = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
                 val battery = activity.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -106,8 +108,10 @@ object IndianAssistantExtraCommands {
             }
             c.startsWith("translate ") || c.startsWith("अनुवाद ") || c.startsWith("translate this ") -> {
                 val query = c.removePrefix("translate this ").removePrefix("translate ").removePrefix("अनुवाद ").trim()
-                val intent = Intent(Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, "Translate $query to Hindi")
-                activity.startActivity(intent)
+                if (query.isBlank()) speak(activity, "किस शब्द या वाक्य का अनुवाद करना है?")
+                else activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                    "https://translate.google.com/?sl=auto&tl=hi&text=" + Uri.encode(query) + "&op=translate"
+                )))
                 return true
             }
             c.startsWith("search ") || c.startsWith("सर्च ") || c.startsWith("खोजो ") || c.startsWith("इंटरनेट पर ") -> {
@@ -127,6 +131,16 @@ object IndianAssistantExtraCommands {
                         .putExtra(AlarmClock.EXTRA_MINUTES, minute)
                         .putExtra(AlarmClock.EXTRA_MESSAGE, "Indian Assistant"))
                 }
+                return true
+            }
+            c.startsWith("remind me ") || c.startsWith("reminder ") ||
+                c.startsWith("याद दिलाओ ") || c.startsWith("मुझे याद दिलाना ") -> {
+                val title = c.removePrefix("remind me ").removePrefix("reminder ")
+                    .removePrefix("याद दिलाओ ").removePrefix("मुझे याद दिलाना ").trim()
+                if (title.isBlank()) speak(activity, "किस बात की याद दिलानी है?")
+                else activity.startActivity(Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, title)
+                    .putExtra(CalendarContract.Events.DESCRIPTION, "Indian Assistant reminder"))
                 return true
             }
             c.startsWith("navigate ") || c.startsWith("रास्ता बताओ ") || c.startsWith("नेविगेशन ") -> {

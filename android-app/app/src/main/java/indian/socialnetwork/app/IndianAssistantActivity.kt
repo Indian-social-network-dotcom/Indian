@@ -64,13 +64,13 @@ class IndianAssistantActivity : Activity() {
             textSize = 26f
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "Indian Assistant"
-            accessibilityHeading = true
+            if (Build.VERSION.SDK_INT >= 28) accessibilityHeading = true
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         val commandLabel = TextView(this).apply {
             text = "कमांड इनपुट"
             textSize = 16f
-            accessibilityHeading = true
+            if (Build.VERSION.SDK_INT >= 28) accessibilityHeading = true
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         commandInput = EditText(this).apply {
@@ -217,7 +217,12 @@ class IndianAssistantActivity : Activity() {
             "Accessibility खोलो या open accessibility। Accessibility Settings खोलें।",
             "Notifications खोलो या open notifications। App Notifications Settings खोलें।",
             "Open [website]। वेबसाइट खोलें, जैसे youtube.com।",
-            "YouTube। YouTube ऐप खोलें।"
+            "YouTube। YouTube ऐप खोलें।",
+            "Date and time खोलो। Date and Time Settings खोलें।",
+            "About phone खोलो। फ़ोन की जानकारी खोलें।",
+            "Storage खोलो। Storage Settings खोलें।",
+            "Developer options खोलो। Developer Settings खोलें।",
+            "Assistant सेटिंग्स खोलो। Default Assistant Settings खोलें।"
         )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -473,9 +478,15 @@ class IndianAssistantActivity : Activity() {
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
             "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
             "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
-            "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
+            "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            "सेटिंग्स" to Settings.ACTION_SETTINGS,
+            "सेटिंग" to Settings.ACTION_SETTINGS,
+            "वाईफाई" to Settings.ACTION_WIFI_SETTINGS,
+            "ब्लूटूथ" to Settings.ACTION_BLUETOOTH_SETTINGS
         )
         settings[cleanTarget]?.let { safeStart(Intent(it)); return }
+        settings.entries.firstOrNull { isCloseMatch(cleanTarget, it.key, 0.82) }
+            ?.value?.let { safeStart(Intent(it)); return }
 
         // Resolve common spoken names directly; Hindi recognition may return either script.
         val appAliases = mapOf(

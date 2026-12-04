@@ -685,18 +685,22 @@ service cloud.firestore {
       }
 
       function validHelpAcceptedMessage() {
+        let helpPath = /databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId);
+        let helpData = get(helpPath).data;
+        let offerPath = /databases/$(database)/documents/helpOffers/$(helpData.acceptedOfferId);
+        let offerData = get(offerPath).data;
         return request.resource.data.systemType == 'help_request_accepted'
           && request.resource.data.helpRequestId is string
-          && exists(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId))
-          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.uid == request.auth.uid
-          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedHelperUid == request.resource.data.receiverId
-          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.status in ['In Progress', 'Resolved']
-          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId is string
-          && exists(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId))
-          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.requestId == request.resource.data.helpRequestId
-          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.requesterUid == request.auth.uid
-          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.helperUid == request.resource.data.receiverId
-          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.status in ['accepted', 'in_progress', 'submitted', 'completed'];
+          && exists(helpPath)
+          && helpData.uid == request.auth.uid
+          && helpData.acceptedHelperUid == request.resource.data.receiverId
+          && helpData.status in ['In Progress', 'Resolved']
+          && helpData.acceptedOfferId is string
+          && exists(offerPath)
+          && offerData.requestId == request.resource.data.helpRequestId
+          && offerData.requesterUid == request.auth.uid
+          && offerData.helperUid == request.resource.data.receiverId
+          && offerData.status in ['accepted', 'in_progress', 'submitted', 'completed'];
       }
 
       allow read: if signedIn()

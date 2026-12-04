@@ -183,11 +183,15 @@ class IndianAssistantActivity : Activity() {
                     override fun onError(error: Int) {
                         destroyRecognizer()
                         resumeWakeWordAfterCommand()
-                        if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                        if ((error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) &&
+                            selectedVoiceLanguage() == "hi-IN") {
                             showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
                             hindiPackButton.visibility = android.view.View.VISIBLE
                             hindiPackButton.isEnabled = true
+                        } else if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                            showStatus("English offline voice model इस फ़ोन में उपलब्ध नहीं है। Voice Language बदलकर Hindi चुनें।")
                         } else {
                             showStatus("आवाज़ पहचानने में समस्या हुई। कोड $error। दोबारा कोशिश करें।")
                         }
@@ -561,6 +565,11 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun startWakeWordService() {
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_WAKE_WORD, false)) {
+            sendBroadcast(Intent(IndianWakeWordService.ACTION_RESUME).setPackage(packageName))
+            showStatus("Wake word पहले से चालू है।")
+            return
+        }
         if (!isAssistantEnabled()) {
             showStatus("पहले Indian Assistant चालू करें।")
             return

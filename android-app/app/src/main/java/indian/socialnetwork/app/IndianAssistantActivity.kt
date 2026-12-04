@@ -110,6 +110,9 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("Default Assistant सेटिंग्स") {
             safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         })
+        root.addView(actionButton("Background Battery Settings") {
+            safeStart(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        })
         root.addView(status, matchWrap())
         val scroll = ScrollView(this).apply { addView(root) }
         setContentView(scroll)
@@ -698,4 +701,3 @@ class IndianAssistantActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-        when (requestCode) {

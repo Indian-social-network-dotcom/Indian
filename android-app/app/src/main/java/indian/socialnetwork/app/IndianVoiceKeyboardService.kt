@@ -144,7 +144,7 @@ class IndianVoiceKeyboardService : InputMethodService() {
             }
             normalized in listOf("comma", "कॉमा", "अल्पविराम") -> connection.commitText(", ", 1)
             normalized in listOf("full stop", "period", "पूर्ण विराम", "फुल स्टॉप") -> connection.commitText("। ", 1)
-            normalized in listOf("new line", "नई लाइन", "अगली लाइन") -> connection.commitText("\\n", 1)
+            normalized in listOf("new line", "नई लाइन", "अगली लाइन") -> connection.commitText("\n", 1)
             normalized in listOf("space", "स्पेस") -> connection.commitText(" ", 1)
             else -> connection.commitText(text, 1)
         }

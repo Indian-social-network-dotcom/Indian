@@ -218,6 +218,17 @@
 .messagePollMeta{font-size:.82rem;opacity:.8}
 </style>
 
+<style id="indianChatRequestStyles">
+#indianChatRequestsPanel{padding:10px;border:1px solid #d8e2dc;border-radius:12px;background:#f8fbf9}
+#indianChatRequestsPanel h3{margin:0 0 8px;font-size:1rem}
+.indian-chat-request-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #e0e8e3}
+.indian-chat-request-row:first-child{border-top:0}
+.indian-chat-request-name{font-weight:600;min-width:120px}
+.indian-chat-request-note{font-size:.88rem;color:#52635a}
+.indian-chat-request-row button{min-height:40px}
+#indianIncomingChatRequests:empty,#indianOutgoingChatRequests:empty{display:none}
+</style>
+
 <style id="indianUranDedicatedPageStyles">
 body.indian-uran-upload-open{padding:0!important;overflow:hidden!important;background:#f4f7f5}
 body.indian-uran-upload-open #indianTopHeader,body.indian-uran-upload-open #indianActionBar,body.indian-uran-upload-open #indianBottomNav,body.indian-uran-upload-open footer{display:none!important}
@@ -656,7 +667,12 @@ Search registered users, places, posts or help requests:
     <button type="button" class="action" id="indianCreateGroupButton">Create Group</button>
   </div>
 </details>
-<div id="conversationList" aria-label="Personal and group conversations"></div>
+<section id="indianChatRequestsPanel" aria-label="Chat requests" style="margin:10px 0 14px;">
+  <h3>Chat Requests <span id="indianChatRequestCount" aria-live="polite"></span></h3>
+  <div id="indianIncomingChatRequests" aria-live="polite"><p>Loading chat requests…</p></div>
+  <div id="indianOutgoingChatRequests" aria-live="polite"></div>
+</section>
+<div id="conversationList" aria-label="Accepted personal and group conversations"></div>
 </div>
 <div class="chatPanel">
 <div class="chatHeader">
@@ -1832,6 +1848,14 @@ function renderConversationList(){
     // after a Firebase user signs in.
     if(window.firebaseCurrentUid){
         visiblePeople = visiblePeople.filter(function(person){ return person.isDemoPlaceholder !== true; });
+        // Registered accounts appear in Chats only after an accepted chat request
+        // or after a verified legacy conversation has been migrated.
+        if(window.indianChatAcceptedPeerUids instanceof Set){
+            visiblePeople = visiblePeople.filter(function(person){
+                const uid = String(person.firebaseUid || "");
+                return !uid || window.indianChatAcceptedPeerUids.has(uid);
+            });
+        }
     }
     // If old local data already contains the same Firebase UID more than once,
     // show one conversation row for that account without deleting any records.
@@ -2098,6 +2122,14 @@ function openConversation(personId){
     if(!person){
         const status=document.getElementById("firebaseMessageStatus");
         if(status)status.textContent="This chat could not be matched to a registered user. Refresh Messages and try again.";
+        return false;
+    }
+    const targetFirebaseUid = String(person.firebaseUid || "");
+    if(window.firebaseCurrentUid && targetFirebaseUid
+       && typeof window.indianCanOpenChat === "function"
+       && !window.indianCanOpenChat(targetFirebaseUid)){
+        const status=document.getElementById("firebaseMessageStatus");
+        if(status)status.textContent="Pehle Chat Request bhejein aur accept hone ka intezar karein.";
         return false;
     }
     personId = person.id;
@@ -2833,6 +2865,15 @@ async function sendMessage(){
 
 async function sendMessageCore(){
     if(selectedConversationPersonId === null) return;
+
+    const activePerson = peopleData.find(function(person){ return String(person.id) === String(selectedConversationPersonId); });
+    const activePeerUid = String(activePerson && activePerson.firebaseUid || "");
+    if(window.firebaseCurrentUid && activePeerUid
+       && typeof window.indianCanOpenChat === "function"
+       && !window.indianCanOpenChat(activePeerUid)){
+        setFirebaseMessageStatus("Pehle Chat Request accept honi zaroori hai.");
+        return;
+    }
 
     const textBox = document.getElementById("messageText");
     if(!textBox) return;
@@ -3656,10 +3697,15 @@ function createSearchResult(type,title,sectionId,personId){
 
     result.appendChild(button);
 
-    if(type === "Firebase Person" && personId !== undefined && personId !== null && typeof window.createIndianFriendRequestButton === "function"){
+    if(type === "Firebase Person" && personId !== undefined && personId !== null){
         const matchedPerson = (window.peopleData || []).find(function(person){ return person.id === personId; });
         if(matchedPerson && matchedPerson.firebaseUid){
-            result.appendChild(window.createIndianFriendRequestButton(matchedPerson));
+            if(typeof window.createIndianFriendRequestButton === "function"){
+                result.appendChild(window.createIndianFriendRequestButton(matchedPerson));
+            }
+            if(typeof window.createIndianChatRequestButton === "function"){
+                result.appendChild(window.createIndianChatRequestButton(matchedPerson));
+            }
         }
     }
 
@@ -7481,6 +7527,8 @@ else{
      senderId:currentUser.uid,
      receiverId:String(helperUid),
      text:messageText.slice(0,2000),
+     systemType:"help_request_accepted",
+     helpRequestId:String(requestId),
      edited:false,
      read:false,
      createdAt:serverTimestamp(),
@@ -10178,6 +10226,7 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 </script>
 <script type="module" src="friend-requests.js"></script>
 <script type="module" src="group-chat.js"></script>
+<script type="module" src="chat-requests.js"></script>
 <!-- Uran editor and upload flow are loaded only when the upload wizard is opened. -->
 </body>
 </html>

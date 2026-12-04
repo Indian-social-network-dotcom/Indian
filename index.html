@@ -2871,7 +2871,8 @@ async function sendMessageCore(){
     if(window.firebaseCurrentUid && activePeerUid
        && typeof window.indianCanOpenChat === "function"
        && !window.indianCanOpenChat(activePeerUid)){
-        setFirebaseMessageStatus("Pehle Chat Request accept honi zaroori hai.");
+        const gateStatus = document.getElementById("firebaseMessageStatus");
+        if(gateStatus) gateStatus.textContent = "Pehle Chat Request accept honi zaroori hai.";
         return;
     }
 

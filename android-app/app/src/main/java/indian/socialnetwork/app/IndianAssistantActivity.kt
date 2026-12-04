@@ -168,7 +168,10 @@ class IndianAssistantActivity : Activity() {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी में कमांड बोलें।")
+                    override fun onReadyForSpeech(params: Bundle?) = showStatus(
+                        if (selectedVoiceLanguage() == "hi-IN") "सुन रहा हूँ... हिंदी या Hinglish में कमांड बोलें।"
+                        else "Listening... speak your command in English."
+                    )
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -176,11 +179,15 @@ class IndianAssistantActivity : Activity() {
                     override fun onError(error: Int) {
                         destroyRecognizer()
                         resumeWakeWordAfterCommand()
-                        if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                        if ((error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) &&
+                            selectedVoiceLanguage() == "hi-IN") {
                             showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
                             hindiPackButton.visibility = android.view.View.VISIBLE
                             hindiPackButton.isEnabled = true
+                        } else if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                            showStatus("English offline voice model इस फ़ोन में उपलब्ध नहीं है। Voice Language बदलकर Hindi चुनें।")
                         } else {
                             showStatus("आवाज़ पहचानने में समस्या हुई। कोड $error। दोबारा कोशिश करें।")
                         }
@@ -206,6 +213,7 @@ class IndianAssistantActivity : Activity() {
             }
         } catch (_: Exception) {
             destroyRecognizer()
+            resumeWakeWordAfterCommand()
             showStatus("Offline voice recognition शुरू नहीं हो सका। कृपया दोबारा कोशिश करें।")
             hindiPackButton.visibility = android.view.View.GONE
         }
@@ -698,8 +706,3 @@ class IndianAssistantActivity : Activity() {
                 pendingContact = null
                 if (granted && name != null) findContactAndDial(name)
                 else showStatus("Contacts permission नहीं मिली।")
-            }
-        }
-    }
-
-    override fun onDestroy() {

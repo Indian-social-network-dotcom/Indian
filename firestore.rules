@@ -13,6 +13,24 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // One-to-one access is granted only by an accepted request or a verified legacy chat.
+    function hasAcceptedChatConnection(senderUid, receiverUid) {
+      let directRequest = /databases/$(database)/documents/chatConnections/request_$(senderUid)_$(receiverUid);
+      let reverseRequest = /databases/$(database)/documents/chatConnections/request_$(receiverUid)_$(senderUid);
+      let directLegacy = /databases/$(database)/documents/chatConnections/legacy_$(senderUid)_$(receiverUid);
+      let reverseLegacy = /databases/$(database)/documents/chatConnections/legacy_$(receiverUid)_$(senderUid);
+      return (
+        (exists(directRequest) && get(directRequest).data.status == 'accepted'
+           && get(directRequest).data.participants.hasAll([senderUid, receiverUid]))
+        || (exists(reverseRequest) && get(reverseRequest).data.status == 'accepted'
+           && get(reverseRequest).data.participants.hasAll([senderUid, receiverUid]))
+        || (exists(directLegacy) && get(directLegacy).data.status == 'accepted'
+           && get(directLegacy).data.participants.hasAll([senderUid, receiverUid]))
+        || (exists(reverseLegacy) && get(reverseLegacy).data.status == 'accepted'
+           && get(reverseLegacy).data.participants.hasAll([senderUid, receiverUid]))
+      );
+    }
+
     // Check the first three active stories in either the separated or legacy record.
     // The legacy fallback keeps Story interactions working during staged migration.
     function storyListContains(stories, storyId) {
@@ -644,23 +662,6 @@ service cloud.firestore {
 
     // Personal Messages — normal messages require an accepted chat connection.
     match /messages/{messageId} {
-      function hasAcceptedChatConnection(senderUid, receiverUid) {
-        let directRequest = /databases/$(database)/documents/chatConnections/request_$(senderUid)_$(receiverUid);
-        let reverseRequest = /databases/$(database)/documents/chatConnections/request_$(receiverUid)_$(senderUid);
-        let directLegacy = /databases/$(database)/documents/chatConnections/legacy_$(senderUid)_$(receiverUid);
-        let reverseLegacy = /databases/$(database)/documents/chatConnections/legacy_$(receiverUid)_$(senderUid);
-        return (
-          (exists(directRequest) && get(directRequest).data.status == 'accepted'
-             && get(directRequest).data.participants.hasAll([senderUid, receiverUid]))
-          || (exists(reverseRequest) && get(reverseRequest).data.status == 'accepted'
-             && get(reverseRequest).data.participants.hasAll([senderUid, receiverUid]))
-          || (exists(directLegacy) && get(directLegacy).data.status == 'accepted'
-             && get(directLegacy).data.participants.hasAll([senderUid, receiverUid]))
-          || (exists(reverseLegacy) && get(reverseLegacy).data.status == 'accepted'
-             && get(reverseLegacy).data.participants.hasAll([senderUid, receiverUid]))
-        );
-      }
-
       function validFriendRequestMessage() {
         return (
           request.resource.data.friendRequestType == 'request'
@@ -689,7 +690,13 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId))
           && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.uid == request.auth.uid
           && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedHelperUid == request.resource.data.receiverId
-          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.status in ['In Progress', 'Resolved'];
+          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.status in ['In Progress', 'Resolved']
+          && get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId is string
+          && exists(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId))
+          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.requestId == request.resource.data.helpRequestId
+          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.requesterUid == request.auth.uid
+          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.helperUid == request.resource.data.receiverId
+          && get(/databases/$(database)/documents/helpOffers/$(get(/databases/$(database)/documents/helpRequests/$(request.resource.data.helpRequestId)).data.acceptedOfferId)).data.status in ['accepted', 'in_progress', 'submitted', 'completed'];
       }
 
       allow read: if signedIn()
@@ -1036,7 +1043,8 @@ service cloud.firestore {
         && request.resource.data.calleeId != request.auth.uid
         && request.resource.data.callType in ["audio", "video"]
         && request.resource.data.status == "preparing"
-        && request.resource.data.createdAtMs is number;
+        && request.resource.data.createdAtMs is number
+        && hasAcceptedChatConnection(request.auth.uid, request.resource.data.calleeId);
 
       allow get, list: if isCallParticipant();
 

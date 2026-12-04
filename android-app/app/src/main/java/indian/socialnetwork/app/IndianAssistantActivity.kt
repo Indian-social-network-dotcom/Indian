@@ -94,6 +94,10 @@ class IndianAssistantActivity : Activity() {
         hindiPackButton.visibility = android.view.View.GONE
         root.addView(hindiPackButton)
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
+        root.addView(actionButton("Wake Word चालू / बंद — Hey Leeza") { toggleWakeWordListening() })
+        root.addView(actionButton("Indian Voice Keyboard सेट करें") {
+            safeStart(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
             safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         })
@@ -285,6 +289,16 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
+        if (command in listOf("wake word off", "wake word बंद", "लीजा बंद", "privacy mode", "प्राइवेसी मोड", "माइक्रोफोन बंद करो")) {
+            stopWakeWordListening()
+            showStatus("Privacy Mode चालू है। Wake word सुनना बंद कर दिया गया है।")
+            return
+        }
+        if (command in listOf("wake word on", "wake word चालू", "wake word शुरू करो", "हे लीजा चालू करो")) {
+            startWakeWordService()
+            return
+        }
+        if (IndianAssistantExtraCommands.handle(this, command)) return
 
         val torchWords = listOf("टॉर्च", "फ्लैशलाइट", "फ्लैश लाइट", "torch", "flashlight")
         val saysTorch = torchWords.any { command.contains(it) }
@@ -457,6 +471,42 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
+    private fun toggleWakeWordListening() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_WAKE_WORD, false)) {
+            stopWakeWordListening()
+            showStatus("Wake word listening बंद कर दिया गया।")
+        } else startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        if (!isAssistantEnabled()) {
+            showStatus("पहले Indian Assistant चालू करें।")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_WAKE_AUDIO)
+            return
+        }
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            showStatus("इस फोन में offline wake word engine उपलब्ध नहीं है। Wake word शुरू नहीं किया गया।")
+            return
+        }
+        try {
+            val service = Intent(this, IndianWakeWordService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_WAKE_WORD, true).apply()
+            showStatus("Wake word चालू है। Hey Leesha या Hey Leeza बोलें।")
+        } catch (_: Exception) {
+            showStatus("Wake word service शुरू नहीं हो सकी। Microphone permission और battery restrictions जाँचें।")
+        }
+    }
+
+    private fun stopWakeWordListening() {
+        stopService(Intent(this, IndianWakeWordService::class.java))
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_WAKE_WORD, false).apply()
+    }
+
     private fun toggleFloatingButton() {
         if (!isAssistantEnabled()) {
             showStatus("फ़्लोटिंग बटन के लिए पहले Assistant चालू करें।")
@@ -493,6 +543,7 @@ class IndianAssistantActivity : Activity() {
         prefs.edit().putBoolean(KEY_ASSISTANT_ENABLED, enabled).apply()
         if (!enabled) {
             stopService(Intent(this, IndianAssistantFloatingService::class.java))
+            stopWakeWordListening()
             prefs.edit().putBoolean(KEY_FLOATING, false).apply()
         }
         showStatus(if (enabled) "Indian Assistant चालू हो गया।" else "Indian Assistant बंद कर दिया गया।")
@@ -562,6 +613,7 @@ class IndianAssistantActivity : Activity() {
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
             REQUEST_AUDIO -> if (granted) startVoiceCommand() else showStatus("Microphone permission नहीं मिली।")
+            REQUEST_WAKE_AUDIO -> if (granted) startWakeWordService() else showStatus("Wake word के लिए Microphone permission नहीं मिली।")
             REQUEST_CAMERA -> if (granted) showStatus("अब torch command दोबारा बोलें।") else showStatus("Camera permission नहीं मिली।")
             REQUEST_CONTACTS -> {
                 val name = pendingContact
@@ -583,10 +635,12 @@ class IndianAssistantActivity : Activity() {
         private const val PREFS = "indian_assistant"
         private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
         private const val KEY_FLOATING = "floating_enabled"
+        private const val KEY_WAKE_WORD = "wake_word_enabled"
         private const val KEY_HINDI_PACK_READY = "hindi_offline_pack_ready"
         private const val REQUEST_AUDIO = 7101
         private const val REQUEST_CAMERA = 7102
         private const val REQUEST_CONTACTS = 7103
         private const val REQUEST_OVERLAY = 7104
+        private const val REQUEST_WAKE_AUDIO = 7105
     }
 }

@@ -144,16 +144,17 @@ class IndianVoiceKeyboardService : InputMethodService() {
             }
             in listOf(
                 "delete previous sentence", "delete last sentence",
-                "वाक्य मिटाओ", "पिछला वाक्य मिटाओ", "पिछला वाक्य हटाओ"
-            ) || replaceSentence -> {
+                "वाक्य मिटाओ", "पिछला वाक्य मिटाओ", "पिछला वाक्य हटाओ",
+                "rewrite sentence", "वाक्य दोबारा लिखो", "वाक्य बदलो"
+            ) -> {
                 val before = connection.getTextBeforeCursor(500, 0)?.toString().orEmpty()
                 val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('।'), before.lastIndexOf('\n'))
                 connection.deleteSurroundingText(before.length - boundary - 1, 0)
             }
-            normalized in listOf("comma", "कॉमा", "अल्पविराम") -> connection.commitText(", ", 1)
-            normalized in listOf("full stop", "period", "पूर्ण विराम", "फुल स्टॉप") -> connection.commitText("। ", 1)
-            normalized in listOf("new line", "नई लाइन", "अगली लाइन") -> connection.commitText("\n", 1)
-            normalized in listOf("space", "स्पेस") -> connection.commitText(" ", 1)
+            in listOf("comma", "कॉमा", "अल्पविराम") -> connection.commitText(", ", 1)
+            in listOf("full stop", "period", "पूर्ण विराम", "फुल स्टॉप") -> connection.commitText("। ", 1)
+            in listOf("new line", "नई लाइन", "अगली लाइन") -> connection.commitText("\n", 1)
+            in listOf("space", "स्पेस") -> connection.commitText(" ", 1)
             else -> connection.commitText(text, 1)
         }
         status?.text = if (text.isBlank()) "कुछ सुनाई नहीं दिया।" else "टाइप हो गया।"

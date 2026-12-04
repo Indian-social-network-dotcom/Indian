@@ -279,41 +279,66 @@ class IndianAssistantActivity : Activity() {
             return
         }
         val command = raw.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[।,!?.]"), "")
+            .replace(Regex("\\s+"), " ")
         if (command.isBlank()) {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
+
+        val torchWords = listOf("टॉर्च", "फ्लैशलाइट", "फ्लैश लाइट", "torch", "flashlight")
+        val saysTorch = torchWords.any { command.contains(it) }
+        val saysOff = listOf("बंद", "ऑफ", "off", "band", "stop").any { command.contains(it) }
+        val saysOn = listOf("चालू", "ऑन", "on", "chalu", "जला", "जलाओ").any { command.contains(it) }
+
         when {
-            command in listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "बैक करो") -> {
+            listOf("वापस", "पीछे जाओ", "बैक", "go back", "back").any { command.contains(it) } -> {
                 showStatus("Assistant बंद कर रहा हूँ।")
                 finish()
             }
-            command in listOf("go home", "go to home", "home screen", "होम पर जाओ", "होम स्क्रीन") -> {
+            listOf("होम", "home", "घर").any { command.contains(it) } &&
+                listOf("जाओ", "खोलो", "स्क्रीन", "जा", "home").any { command.contains(it) } -> {
                 safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            command in listOf("torch on", "flashlight on", "टॉर्च ऑन", "टॉर्च चालू करो") -> setTorch(true)
-            command in listOf("torch off", "flashlight off", "टॉर्च ऑफ", "टॉर्च बंद करो") -> setTorch(false)
-            command in listOf("torch", "flashlight", "टॉर्च") -> setTorch(!torchOn)
-            command.contains("take picture") || command.contains("take photo") ||
-                command.contains("फोटो लो") || command.contains("फोटो खींचो") ->
+            saysTorch && saysOff -> setTorch(false)
+            saysTorch && saysOn -> setTorch(true)
+            saysTorch -> setTorch(!torchOn)
+            (command.contains("फोटो") || command.contains("photo") || command.contains("picture")) &&
+                listOf("लो", "खींच", "ले", "लें", "खोल", "take", "click").any { command.contains(it) } ->
                 safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
-            command.contains("record video") || command.contains("वीडियो रिकॉर्ड") ||
-                command.contains("वीडियो बनाओ") -> safeStart(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
+            (command.contains("वीडियो") || command.contains("video")) &&
+                listOf("रिकॉर्ड", "बनाओ", "शुरू", "record", "start", "खोल").any { command.contains(it) } ->
+                safeStart(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
             command.startsWith("call ") || command.startsWith("कॉल ") ||
-                command.endsWith(" को कॉल लगाओ") || command.endsWith(" को कॉल करो") -> {
+                command.endsWith(" को कॉल लगाओ") || command.endsWith(" को कॉल करो") ||
+                command.endsWith(" को फोन करो") || command.endsWith(" को फोन लगाओ") -> {
                 val target = command.removePrefix("call ").removePrefix("कॉल ")
-                    .removeSuffix(" को कॉल लगाओ").removeSuffix(" को कॉल करो").trim()
+                    .removeSuffix(" को कॉल लगाओ").removeSuffix(" को कॉल करो")
+                    .removeSuffix(" को फोन करो").removeSuffix(" को फोन लगाओ").trim()
                 dialTarget(target)
             }
-            command.startsWith("open ") || command.startsWith("launch ") ||
-                command.startsWith("ओपन ") || command.startsWith("खोलो ") -> {
-                val target = command.removePrefix("open ").removePrefix("launch ")
-                    .removePrefix("ओपन ").removePrefix("खोलो ").trim()
-                openTarget(target)
-            }
-            command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स") ->
+            command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स", "फोन की सेटिंग खोलो", "सेटिंग खोलो") ->
                 safeStart(Intent(Settings.ACTION_SETTINGS))
-            else -> openTarget(command)
+            else -> {
+                val target = command
+                    .removePrefix("मुझे ")
+                    .removePrefix("मेरे लिए ")
+                    .removePrefix("ऐप ")
+                    .removePrefix("app ")
+                    .removePrefix("खोलो ")
+                    .removePrefix("खोल दो ")
+                    .removePrefix("ओपन ")
+                    .removePrefix("open ")
+                    .removePrefix("launch ")
+                    .removeSuffix(" खोलो")
+                    .removeSuffix(" खोल दो")
+                    .removeSuffix(" ओपन करो")
+                    .removeSuffix(" open karo")
+                    .removeSuffix(" खोलकर दिखाओ")
+                    .trim()
+                if (target.isBlank()) showStatus("कौन-सा ऐप या पेज खोलना है?")
+                else openTarget(target)
+            }
         }
     }
 
@@ -378,14 +403,23 @@ class IndianAssistantActivity : Activity() {
         val settings = mapOf(
             "wifi" to Settings.ACTION_WIFI_SETTINGS,
             "wi-fi" to Settings.ACTION_WIFI_SETTINGS,
+            "वाईफाई" to Settings.ACTION_WIFI_SETTINGS,
+            "वाई फाई" to Settings.ACTION_WIFI_SETTINGS,
             "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "ब्लूटूथ" to Settings.ACTION_BLUETOOTH_SETTINGS,
             "display" to Settings.ACTION_DISPLAY_SETTINGS,
+            "डिस्प्ले" to Settings.ACTION_DISPLAY_SETTINGS,
             "brightness" to Settings.ACTION_DISPLAY_SETTINGS,
             "sound" to Settings.ACTION_SOUND_SETTINGS,
+            "आवाज" to Settings.ACTION_SOUND_SETTINGS,
+            "साउंड" to Settings.ACTION_SOUND_SETTINGS,
             "volume" to Settings.ACTION_SOUND_SETTINGS,
             "battery" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "बैटरी" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
             "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+            "लोकेशन" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
             "accessibility" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            "एक्सेसिबिलिटी" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
             "notifications" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
             "date and time" to Settings.ACTION_DATE_SETTINGS,
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
@@ -410,7 +444,7 @@ class IndianAssistantActivity : Activity() {
             it.loadLabel(packageManager).toString().equals(target, true)
         } ?: apps.firstOrNull { it.loadLabel(packageManager).toString().contains(target, true) }
         val launch = match?.activityInfo?.packageName?.let(packageManager::getLaunchIntentForPackage)
-        if (launch != null) safeStart(launch) else showStatus("यह ऐप या कमांड नहीं मिली: $target")
+        if (launch != null) safeStart(launch) else showStatus("मैंने सुना: $target। यह ऐप या कमांड नहीं मिली। कमांड लिस्ट देखें।")
     }
 
     private fun safeStart(intent: Intent) {

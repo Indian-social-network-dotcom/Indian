@@ -3660,19 +3660,11 @@ function createSearchResult(type,title,sectionId,personId){
         "button";
 
     if((type === "Person" || type === "Firebase Person") && personId !== undefined && personId !== null){
-        if(type === "Firebase Person"){
-            button.textContent = "Message";
-            button.setAttribute("aria-label", "Message " + title.split(" — ")[0]);
-            button.onclick = function(){
-                openConversation(personId);
-            };
-        } else {
-            button.textContent = "Open Profile";
-            button.setAttribute("aria-label", "Open profile of " + title.split(" — ")[0]);
-            button.onclick = function(){
-                showPersonProfileModal(personId);
-            };
-        }
+        button.textContent = "Open Profile";
+        button.setAttribute("aria-label", "Open profile of " + title.split(" — ")[0]);
+        button.onclick = function(){
+            showPersonProfileModal(personId);
+        };
     }
     else{
         button.textContent = "Open";

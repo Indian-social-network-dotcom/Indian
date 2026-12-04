@@ -621,29 +621,21 @@ service cloud.firestore {
                get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.receiverId
              ])
           && !get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.keys().hasAny(['friendRequestType'])
-          && connectionId == 'legacy_' + request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
-          || (
-               request.resource.data.source == 'legacy'
-               && request.resource.data.status == 'accepted'
-               && request.resource.data.participants is list
-               && request.resource.data.participants.size() == 2
-               && request.auth.uid in request.resource.data.participants
-               && request.resource.data.legacyMessageId is string
-               && exists(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId))
-               && get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.senderId is string
-               && get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.receiverId is string
-               && request.resource.data.participants.hasAll([
-                    get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.senderId,
-                    get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.receiverId
-                  ])
-               && !get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.keys().hasAny(['friendRequestType'])
-               && connectionId == 'legacy_' + request.resource.data.participants[1] + '_' + request.resource.data.participants[0]
+          && (
+               !(get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.text is string)
+               || (
+                 !get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.text.matches('^INDIAN_FRIEND_REQUEST_V1:.*')
+                 && !get(/databases/$(database)/documents/messages/$(request.resource.data.legacyMessageId)).data.text.matches('^INDIAN_FRIEND_RESPONSE_V1:.*')
+               )
+             )
+          && (
+               connectionId == 'legacy_' + request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
+               || connectionId == 'legacy_' + request.resource.data.participants[1] + '_' + request.resource.data.participants[0]
              )
           && request.resource.data.createdAt == request.time;
       }
 
       allow get, list: if signedIn()
-                       && request.resource == null
                        && request.auth.uid in resource.data.participants;
       allow create: if signedIn()
                     && (validRequestConnection() || validLegacyConnection());

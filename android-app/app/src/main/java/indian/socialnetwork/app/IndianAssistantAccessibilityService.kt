@@ -2,6 +2,8 @@ package indian.socialnetwork.app
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
 import android.speech.tts.TextToSpeech
@@ -16,14 +18,34 @@ class IndianAssistantAccessibilityService : AccessibilityService() {
     fun lockScreen(): Boolean =
         Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
 
-    fun takeScreenshot(): Boolean =
-        Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+    fun takeScreenshot(): Boolean {
+        if (Build.VERSION.SDK_INT < 28) return false
+        Handler(Looper.getMainLooper()).postDelayed({
+            performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        }, 650)
+        return true
+    }
+
+    private fun targetWindowRoot(): AccessibilityNodeInfo? {
+        val candidates = windows.mapNotNull { it.root }
+            .filter { it.packageName?.toString() != packageName }
+        return candidates.firstOrNull() ?: rootInActiveWindow
+    }
 
     fun readCurrentScreen(): String {
-        val root = rootInActiveWindow ?: return ""
-        val parts = mutableListOf<String>()
-        collectText(root, parts)
-        return parts.distinct().joinToString(". ").take(6000)
+        val candidates = windows.mapNotNull { it.root }
+            .filter { it.packageName?.toString() != packageName }
+        val best = candidates.map { root ->
+            val parts = mutableListOf<String>()
+            collectText(root, parts)
+            parts.distinct()
+        }.maxByOrNull { it.size }
+        val text = best ?: targetWindowRoot()?.let { root ->
+            val parts = mutableListOf<String>()
+            collectText(root, parts)
+            parts.distinct()
+        }.orEmpty()
+        return text.joinToString(". ").take(3500)
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: MutableList<String>) {
@@ -36,7 +58,7 @@ class IndianAssistantAccessibilityService : AccessibilityService() {
     }
 
     fun copyFocusedText(): Boolean {
-        val root = rootInActiveWindow ?: return false
+        val root = targetWindowRoot() ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         return focused.performAction(AccessibilityNodeInfo.ACTION_COPY)
     }

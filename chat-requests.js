@@ -33,7 +33,7 @@ import {
   window.indianCanOpenChat = uid => !!currentUser && acceptedPeers.has(String(uid || ""));
 
   function setStatus(message) {
-    const node = byId("firebaseMessageStatus") || byId("indianChatRequestStatus");
+    const node = byId("indianChatRequestStatus") || byId("firebaseMessageStatus");
     if (node) node.textContent = String(message || "");
   }
 

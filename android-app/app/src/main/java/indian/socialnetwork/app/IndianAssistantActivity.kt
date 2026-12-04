@@ -434,7 +434,7 @@ class IndianAssistantActivity : Activity() {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = packageManager.queryIntentActivities(launcher, 0)
         fun comparable(value: String) = value.lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9\\u0900-\\\\u097f]"), "")
+            .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
         val wanted = comparable(cleanTarget)
         val match = apps.firstOrNull {
             comparable(it.loadLabel(packageManager).toString()) == wanted

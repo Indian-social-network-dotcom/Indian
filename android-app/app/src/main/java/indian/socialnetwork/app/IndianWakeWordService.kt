@@ -127,7 +127,7 @@ class IndianWakeWordService : Service() {
                         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
                         val wake = listOf("hey leesha", "leesha", "hey leeza", "leeza",
-                            "हे लीशा", "लीशा", "हे लीजा", "लीजा")
+                            "हे लीशा", "लीशा", "हे लीजा", "लीजा", "हे लीसा", "लीसा")
                         if (wake.any { words.contains(it) }) {
                             pauseRecognition()
                             val launch = Intent(this@IndianWakeWordService, IndianAssistantActivity::class.java).apply {
@@ -142,8 +142,8 @@ class IndianWakeWordService : Service() {
                 })
                 val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
                     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 }

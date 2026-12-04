@@ -58,19 +58,29 @@ class IndianAssistantActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 32, 28, 28)
-            contentDescription = "Indian Assistant"
         }
         val title = TextView(this).apply {
             text = "Indian Assistant"
             textSize = 26f
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "Indian Assistant"
+            accessibilityHeading = true
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        val commandLabel = TextView(this).apply {
+            text = "कमांड इनपुट"
+            textSize = 16f
+            accessibilityHeading = true
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         commandInput = EditText(this).apply {
             hint = "कमांड लिखें या बोलें"
             textSize = 18f
-            contentDescription = "कमांड लिखें"
+            contentDescription = "कमांड इनपुट। यहाँ कमांड लिखें या बोलें।"
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
+        commandLabel.id = android.view.View.generateViewId()
+        commandInput.setLabelFor(commandLabel.id)
         status = TextView(this).apply {
             text = if (isAssistantEnabled()) {
                 "Assistant चालू है। माइक्रोफ़ोन दबाकर बोलें।"
@@ -80,8 +90,11 @@ class IndianAssistantActivity : Activity() {
             textSize = 16f
             setPadding(0, 20, 0, 20)
             contentDescription = text
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         root.addView(title, matchWrap())
+        root.addView(commandLabel, matchWrap())
         root.addView(commandInput, matchWrap())
         root.addView(actionButton("कमांड चलाएँ") {
             runCommand(commandInput.text.toString())
@@ -182,37 +195,60 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun showCommandList() {
-        val commands = """
-            1. वापस जाओ — पिछली स्क्रीन पर जाएँ
-            2. होम पर जाओ — फ़ोन की Home स्क्रीन खोलें
-            3. टॉर्च चालू करो — फ़्लैशलाइट चालू करें
-            4. टॉर्च बंद करो — फ़्लैशलाइट बंद करें
-            5. टॉर्च — टॉर्च की स्थिति बदलें
-            6. फोटो लो या फोटो खींचो — कैमरा खोलें
-            7. वीडियो रिकॉर्ड करो — वीडियो कैमरा खोलें
-            8. कॉल [नाम] — Contact का नंबर Dialer में खोलें
-            9. [नाम] को कॉल करो — Contact का नंबर Dialer में खोलें
-            10. खोलो [ऐप का नाम] — installed ऐप खोलें
-            11. ओपन [ऐप का नाम] — installed ऐप खोलें
-            12. सेटिंग्स — फ़ोन की Settings खोलें
-            13. open Wi-Fi — Wi-Fi Settings खोलें
-            14. open Bluetooth — Bluetooth Settings खोलें
-            15. open display — Display Settings खोलें
-            16. open sound — Sound Settings खोलें
-            17. open battery — Battery Settings खोलें
-            18. open location — Location Settings खोलें
-            19. open accessibility — Accessibility Settings खोलें
-            20. open notifications — App Notifications Settings खोलें
-            21. open [website] — वेबसाइट खोलें, जैसे open youtube.com
-
-            ध्यान दें:
-            • Contact का नाम बोलने पर नंबर केवल Dialer में खुलेगा; कॉल अपने-आप नहीं लगेगी।
-            • ऐप का नाम फ़ोन में installed होना चाहिए।
-            • कमांड साफ़ और धीरे बोलें। Hindi recognition के लिए Hindi offline model उपलब्ध होना ज़रूरी है।
-        """.trimIndent()
+        val items = listOf(
+            "वापस जाओ। पिछली स्क्रीन बंद करें।",
+            "होम पर जाओ। फ़ोन की Home स्क्रीन खोलें।",
+            "टॉर्च चालू करो। फ़्लैशलाइट चालू करें।",
+            "टॉर्च बंद करो। फ़्लैशलाइट बंद करें।",
+            "टॉर्च। टॉर्च की स्थिति बदलें।",
+            "फोटो लो या फोटो खींचो। कैमरा खोलें।",
+            "वीडियो रिकॉर्ड करो या वीडियो बनाओ। वीडियो कैमरा खोलें।",
+            "कॉल [नाम]। Contact का नंबर Dialer में खोलें।",
+            "[नाम] को कॉल करो। Contact का नंबर Dialer में खोलें।",
+            "खोलो [ऐप का नाम] या ओपन [ऐप का नाम]। Installed ऐप खोलें।",
+            "[ऐप का नाम] खोलो, खोल दो या चलाओ। ऐप खोलें।",
+            "सेटिंग्स। फ़ोन की Settings खोलें।",
+            "Wi-Fi खोलो या open Wi-Fi। Wi-Fi Settings खोलें।",
+            "Bluetooth खोलो या open Bluetooth। Bluetooth Settings खोलें।",
+            "Display खोलो या open display। Display Settings खोलें।",
+            "Sound खोलो या open sound। Sound Settings खोलें।",
+            "Battery खोलो या open battery। Battery Settings खोलें।",
+            "Location खोलो या open location। Location Settings खोलें।",
+            "Accessibility खोलो या open accessibility। Accessibility Settings खोलें।",
+            "Notifications खोलो या open notifications। App Notifications Settings खोलें।",
+            "Open [website]। वेबसाइट खोलें, जैसे youtube.com।",
+            "YouTube। YouTube ऐप खोलें।"
+        )
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 12, 36, 12)
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        val intro = TextView(this).apply {
+            text = "हर कमांड अलग-अलग पढ़ी जा सकती है। किसी कमांड पर जाने के लिए TalkBack से swipe करें।"
+            textSize = 16f
+            setPadding(0, 8, 0, 20)
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        content.addView(intro, matchWrap())
+        items.forEachIndexed { index, item ->
+            val row = TextView(this).apply {
+                text = (index + 1).toString() + ". " + item
+                textSize = 17f
+                setPadding(0, 14, 0, 14)
+                isFocusable = true
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = "कमांड " + (index + 1) + ": " + item
+            }
+            content.addView(row, matchWrap())
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
         AlertDialog.Builder(this)
             .setTitle("कमांड लिस्ट — क्या बोलें?")
-            .setMessage(commands)
+            .setView(scroll)
             .setPositiveButton("बंद करें", null)
             .show()
     }
@@ -278,7 +314,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
         }
-        val command = raw.trim().lowercase(Locale.ROOT)
+        val command = normalizeCommand(raw)
         if (command.isBlank()) {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
@@ -306,9 +342,19 @@ class IndianAssistantActivity : Activity() {
                 dialTarget(target)
             }
             command.startsWith("open ") || command.startsWith("launch ") ||
-                command.startsWith("ओपन ") || command.startsWith("खोलो ") -> {
+                command.startsWith("ओपन ") || command.startsWith("खोलो ") ||
+                command.endsWith(" खोलो") || command.endsWith(" खोल दो") ||
+                command.endsWith(" खोले") || command.endsWith(" खोलें") ||
+                command.endsWith(" kholo") || command.endsWith(" khol do") ||
+                command.endsWith(" khole") || command.endsWith(" chalao") ||
+                command.endsWith(" चलाओ") || command.endsWith(" चला दो") -> {
                 val target = command.removePrefix("open ").removePrefix("launch ")
-                    .removePrefix("ओपन ").removePrefix("खोलो ").trim()
+                    .removePrefix("ओपन ").removePrefix("खोलो ")
+                    .removeSuffix(" खोलो").removeSuffix(" खोल दो")
+                    .removeSuffix(" खोले").removeSuffix(" खोलें")
+                    .removeSuffix(" kholo").removeSuffix(" khol do")
+                    .removeSuffix(" khole").removeSuffix(" chalao")
+                    .removeSuffix(" चलाओ").removeSuffix(" चला दो").trim()
                 openTarget(target)
             }
             command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स") ->
@@ -374,8 +420,41 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
+    private fun normalizeCommand(raw: String): String =
+        raw.trim().lowercase(Locale.ROOT)
+            .replace(Regex("[।,!?.]"), "")
+            .replace(Regex("\\s+"), " ")
+
+    private fun editDistance(a: String, b: String): Int {
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val current = IntArray(b.length + 1)
+            current[0] = i + 1
+            for (j in b.indices) {
+                val cost = if (a[i] == b[j]) 0 else 1
+                current[j + 1] = minOf(current[j] + 1, previous[j + 1] + 1, previous[j] + cost)
+            }
+            previous = current
+        }
+        return previous[b.length]
+    }
+
+    private fun isCloseMatch(first: String, second: String, threshold: Double = 0.72): Boolean {
+        val a = first.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+        val b = second.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+        if (a.isBlank() || b.isBlank()) return false
+        if (a == b || a.contains(b) || b.contains(a)) return true
+        val longest = maxOf(a.length, b.length)
+        if (longest < 4) return false
+        return 1.0 - editDistance(a, b).toDouble() / longest >= threshold
+    }
+
     private fun openTarget(target: String) {
-        val cleanTarget = target.trim().lowercase(Locale.ROOT)
+        val cleanTarget = normalizeCommand(target)
+            .removePrefix("please ").removePrefix("zara ")
+            .removeSuffix(" please").removeSuffix(" zara")
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
         val settings = mapOf(
@@ -406,6 +485,16 @@ class IndianAssistantActivity : Activity() {
             "यू ट्यूब" to listOf("com.google.android.youtube")
         )
         val packageCandidates = appAliases[cleanTarget].orEmpty()
+        val isYoutubeRequest = cleanTarget in listOf("youtube", "you tube", "यूट्यूब", "यू ट्यूब") ||
+            isCloseMatch(cleanTarget, "youtube", 0.70) ||
+            isCloseMatch(cleanTarget, "youtub", 0.70)
+        if (isYoutubeRequest) {
+            val launch = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+            if (launch != null) {
+                safeStart(launch)
+                return
+            }
+        }
         for (appPackage in packageCandidates) {
             val launch = packageManager.getLaunchIntentForPackage(appPackage)
             if (launch != null) {
@@ -415,7 +504,7 @@ class IndianAssistantActivity : Activity() {
         }
 
         // If YouTube is not installed, still honor the spoken command by opening its website.
-        if (cleanTarget in listOf("youtube", "you tube", "यूट्यूब", "यू ट्यूब")) {
+        if (isYoutubeRequest) {
             safeStart(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")))
             return
         }
@@ -441,6 +530,8 @@ class IndianAssistantActivity : Activity() {
         } ?: apps.firstOrNull {
             val label = comparable(it.loadLabel(packageManager).toString())
             label.isNotBlank() && (label.contains(wanted) || wanted.contains(label))
+        } ?: apps.firstOrNull {
+            isCloseMatch(comparable(it.loadLabel(packageManager).toString()), wanted, 0.76)
         }
         val launch = match?.activityInfo?.packageName?.let(packageManager::getLaunchIntentForPackage)
         if (launch != null) safeStart(launch)

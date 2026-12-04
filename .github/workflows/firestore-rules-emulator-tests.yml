@@ -6,9 +6,11 @@ on:
     branches:
       - review/public-profiles-rollout
     paths:
+      - 'firestore.rules'
       - 'firestore.rules.public-profiles-migration-DRAFT.txt'
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
+      - 'chat-requests.js'
       - 'index.html'
       - 'uran-editor.js'
       - 'uran-upload-flow.js'
@@ -23,6 +25,8 @@ on:
     branches:
       - main
     paths:
+      - 'firestore.rules'
+      - 'chat-requests.js'
       - 'firestore.rules.public-profiles-migration-DRAFT.txt'
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
@@ -64,7 +68,7 @@ jobs:
           node --check ../uran-upload-flow.js
           node --check ../indian-message-push-worker.js
       - name: Prepare Rules file inside emulator project
-        run: cp firestore.rules.public-profiles-migration-FINAL-REVIEW.txt firestore-rules-tests/firestore.rules
+        run: cp firestore.rules firestore-rules-tests/firestore.rules
       - name: Compile Rules and run emulator tests
         working-directory: firestore-rules-tests
         run: npx --yes firebase-tools emulators:exec --only firestore --project demo-indian-public-profile-migration "npm test"

@@ -6,8 +6,8 @@ import { spawnSync } from "node:child_process";
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const racingHtml = await readFile(new URL("../indian-racing.html", import.meta.url), "utf8");
 const emulatorConfig = JSON.parse(await readFile(new URL("../firebase.emulator.json", import.meta.url), "utf8"));
-if (emulatorConfig.firestore?.rules !== "firestore.rules.public-profiles-migration-DRAFT.txt") {
-  throw new Error("Local Emulator must compile the migration Rules draft, not a production Rules file.");
+if (emulatorConfig.firestore?.rules !== "firestore.rules") {
+  throw new Error("Local Emulator must compile the current project Rules baseline.");
 }
 if (emulatorConfig.emulators?.auth?.port !== 9099 || emulatorConfig.emulators?.firestore?.port !== 8080) {
   throw new Error("Local Auth/Firestore Emulator ports do not match the app connection settings.");

@@ -98,7 +98,15 @@ class IndianVoiceKeyboardService : InputMethodService() {
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
                     override fun onEndOfSpeech() = Unit
-                    override fun onError(error: Int) { status?.text = "आवाज़ नहीं समझ आई। दोबारा बोलें।"; releaseRecognizer() }
+                    override fun onError(error: Int) {
+                        status?.text = if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                            if (recognitionLanguage == "hi-IN")
+                                "Hindi offline voice pack उपलब्ध नहीं है। Indian Assistant खोलकर Hindi Voice Pack डाउनलोड करें।"
+                            else "English offline voice model उपलब्ध नहीं है। भाषा बदलकर Hindi चुनें।"
+                        } else "आवाज़ नहीं समझ आई। दोबारा बोलें।"
+                        releaseRecognizer()
+                    }
                     override fun onResults(results: Bundle?) {
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                         releaseRecognizer()

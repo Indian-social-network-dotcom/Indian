@@ -121,7 +121,7 @@ class IndianAssistantActivity : Activity() {
         root.addView(hindiPackButton)
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
-            safeStart(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            openDefaultAssistantSettings()
         })
         root.addView(status, matchWrap())
         val scroll = ScrollView(this).apply { addView(root) }
@@ -692,7 +692,7 @@ class IndianAssistantActivity : Activity() {
         if (!isIndianDefaultAssistant()) {
             showStatus("एक बार Indian को Default Assistant चुनें। Settings में Digital assistant app खोलें।")
             try {
-                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                openDefaultAssistantSettings()
             } catch (_: Exception) {
                 showStatus("Default Assistant Settings नहीं खुल सकीं।")
             }
@@ -701,6 +701,18 @@ class IndianAssistantActivity : Activity() {
 
         refreshVoiceAssistantFloatingButton()
         showStatus("Indian Assistant और floating button चालू हैं।")
+    }
+
+    private fun openDefaultAssistantSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            } catch (_: Exception) {
+                showStatus("Default Assistant Settings नहीं खुल सकीं।")
+            }
+        }
     }
 
     private fun isIndianDefaultAssistant(): Boolean {

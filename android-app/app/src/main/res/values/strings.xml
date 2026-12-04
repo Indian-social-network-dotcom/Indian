@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="indian_assistant_accessibility_description">Indian Assistant screen reading, screen lock and screenshot controls. Enabled only by the user in Android Accessibility settings.</string>
+    <string name="indian_voice_keyboard_hindi">Indian Voice Keyboard Hindi</string>
+    <string name="indian_voice_keyboard_english">Indian Voice Keyboard English</string>
+</resources>

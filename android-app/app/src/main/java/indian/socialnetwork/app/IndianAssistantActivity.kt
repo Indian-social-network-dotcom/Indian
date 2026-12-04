@@ -325,6 +325,9 @@ class IndianAssistantActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            if (Build.VERSION.SDK_INT >= 28) {
+                accessibilityPaneTitle = "Indian Assistant की पूरी कमांड सूची"
+            }
             addView(content)
         }
         AlertDialog.Builder(this)

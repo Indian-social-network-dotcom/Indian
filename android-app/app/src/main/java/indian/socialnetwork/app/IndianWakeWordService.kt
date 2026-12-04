@@ -50,8 +50,12 @@ class IndianWakeWordService : Service() {
             addAction(ACTION_RESUME)
             addAction(ACTION_STOP)
         }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(controlReceiver, filter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(controlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(controlReceiver, filter)
+        }
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -85,6 +89,8 @@ class IndianWakeWordService : Service() {
     private fun startRecognition() {
         if (stopping || paused) return
         if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                .putBoolean("wake_word_enabled", false).apply()
             stopSelf()
             return
         }
@@ -97,7 +103,15 @@ class IndianWakeWordService : Service() {
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
                     override fun onEndOfSpeech() = Unit
-                    override fun onError(error: Int) { restartSoon() }
+                    override fun onError(error: Int) {
+                        if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
+                            stopping = true
+                            getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                                .putBoolean("wake_word_enabled", false).apply()
+                            stopSelf()
+                        } else restartSoon()
+                    }
                     override fun onResults(results: android.os.Bundle?) {
                         val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             ?.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()

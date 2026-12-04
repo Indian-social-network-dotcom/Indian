@@ -211,6 +211,7 @@ test("Indian Racing: only the two room players can read race state; each player 
 
 
 test("Chat Requests: direct messages are blocked until the recipient accepts", async () => {
+  await seed("publicProfiles/bob", { uid: "bob", displayName: "Bob" });
   const requestId = "request_alice_bob";
   await assertSucceeds(setDoc(doc(db("alice"), "chatRequests/" + requestId), {
     senderUid: "alice", recipientUid: "bob", senderName: "Alice", recipientName: "Bob",
@@ -252,6 +253,7 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
 });
 
 test("Chat Requests: sender may retry twice, but the third decline blocks future requests", async () => {
+  await seed("publicProfiles/bob", { uid: "bob", displayName: "Bob" });
   const requestId = "request_alice_bob";
   const requestRef = doc(db("alice"), "chatRequests/" + requestId);
   await assertSucceeds(setDoc(requestRef, {

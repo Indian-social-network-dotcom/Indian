@@ -64,7 +64,8 @@ object IndianAssistantExtraCommands {
             }
             c in listOf("time", "समय", "टाइम", "वक्त", "waqt", "samay") ||
                 listOf("time batao", "batao time", "abhi time", "abhi time batao",
-                    "current time", "what time is it", "समय बताओ", "टाइम बताओ",
+                    "current time", "what time is it", "samay batao", "waqt batao",
+                    "abhi kitne baje", "kitne baje", "समय बताओ", "टाइम बताओ",
                     "अभी कितने बजे", "कितने बजे हैं", "वक्त बताओ", "अभी का समय बताओ")
                     .any { c.contains(it) } -> {
                 val now = DateFormat.getTimeInstance(DateFormat.SHORT, Locale("hi", "IN")).format(Date())
@@ -174,12 +175,20 @@ object IndianAssistantExtraCommands {
                 val match = Regex("(\\d{1,2})(?::(\\d{2}))?").find(c)
                 if (match == null) speak(activity, "अलार्म का समय बताइए, जैसे अलार्म 7:30")
                 else {
-                    val hour = match.groupValues[1].toIntOrNull() ?: 7
+                    var hour = match.groupValues[1].toIntOrNull() ?: -1
                     val minute = match.groupValues[2].toIntOrNull() ?: 0
-                    activity.startActivity(Intent(AlarmClock.ACTION_SET_ALARM)
-                        .putExtra(AlarmClock.EXTRA_HOUR, hour)
-                        .putExtra(AlarmClock.EXTRA_MINUTES, minute)
-                        .putExtra(AlarmClock.EXTRA_MESSAGE, "Indian Assistant"))
+                    val isPm = Regex("\\bpm\\b").containsMatchIn(c) || c.contains("शाम") || c.contains("रात")
+                    val isAm = Regex("\\bam\\b").containsMatchIn(c) || c.contains("सुबह")
+                    if (isPm && hour in 1..11) hour += 12
+                    if (isAm && hour == 12) hour = 0
+                    if (hour !in 0..23 || minute !in 0..59) {
+                        speak(activity, "समय सही नहीं है। कृपया 24 घंटे के अनुसार समय बोलें।")
+                    } else {
+                        activity.startActivity(Intent(AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                            .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, "Indian Assistant"))
+                    }
                 }
                 return true
             }

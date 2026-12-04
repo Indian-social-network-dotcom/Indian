@@ -94,6 +94,7 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("Assistant चालू करें") { setAssistantEnabled(true) })
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
         root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
+        root.addView(actionButton("Voice Language हिंदी / English बदलें") { toggleVoiceLanguage() })
         root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
         hindiPackButton = actionButton("हिंदी Offline Voice Pack डाउनलोड करें") { downloadHindiPack() }
         hindiPackButton.visibility = android.view.View.GONE
@@ -128,13 +129,24 @@ class IndianAssistantActivity : Activity() {
             layoutParams = matchWrap()
         }
 
-    private fun hindiRecognizerIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    private fun selectedVoiceLanguage(): String =
+        getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_VOICE_LANGUAGE, "hi-IN") ?: "hi-IN"
+
+    private fun toggleVoiceLanguage() {
+        val next = if (selectedVoiceLanguage() == "hi-IN") "en-IN" else "hi-IN"
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_VOICE_LANGUAGE, next).apply()
+        showStatus(if (next == "hi-IN") "Hindi voice commands चुनी गईं। Hinglish भी बोलकर देखें।" else "English voice commands selected.")
+    }
+
+    private fun recognizerIntent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
     }
+
+    private fun hindiRecognizerIntent() = recognizerIntent("hi-IN")
 
     private fun startVoiceCommand() {
         if (!isAssistantEnabled()) {
@@ -190,7 +202,7 @@ class IndianAssistantActivity : Activity() {
                     override fun onPartialResults(partialResults: Bundle?) = Unit
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 })
-                speech.startListening(hindiRecognizerIntent())
+                speech.startListening(recognizerIntent(selectedVoiceLanguage()))
             }
         } catch (_: Exception) {
             destroyRecognizer()
@@ -697,7 +709,5 @@ class IndianAssistantActivity : Activity() {
         private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
         private const val KEY_FLOATING = "floating_enabled"
         private const val KEY_WAKE_WORD = "wake_word_enabled"
+        private const val KEY_VOICE_LANGUAGE = "voice_language"
         private const val KEY_HINDI_PACK_READY = "hindi_offline_pack_ready"
-        private const val REQUEST_AUDIO = 7101
-        private const val REQUEST_CAMERA = 7102
-        private const val REQUEST_CONTACTS = 7103

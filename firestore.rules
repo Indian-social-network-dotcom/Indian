@@ -522,6 +522,7 @@ service cloud.firestore {
                     && request.resource.data.senderUid == request.auth.uid
                     && request.resource.data.recipientUid is string
                     && request.resource.data.recipientUid != request.auth.uid
+                    && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.recipientUid))
                     && request.resource.data.senderName is string
                     && request.resource.data.senderName.size() >= 1
                     && request.resource.data.senderName.size() <= 60

@@ -490,12 +490,54 @@ class IndianAssistantActivity : Activity() {
         settings.entries.firstOrNull { isCloseMatch(cleanTarget, it.key, 0.82) }
             ?.value?.let { safeStart(Intent(it)); return }
 
-        // Resolve common spoken names directly; Hindi recognition may return either script.
+        // Resolve common spoken names directly. Speech recognition may return Hindi,
+        // Roman Hindi, or English, so map equivalent names to the same Android action.
+        when (cleanTarget) {
+            "camera", "कैमरा", "केमरा", "कैमरा ऐप", "camera app" -> {
+                safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+                return
+            }
+            "video camera", "वीडियो कैमरा", "वीडियो", "video" -> {
+                safeStart(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
+                return
+            }
+        }
+
         val appAliases = mapOf(
             "youtube" to listOf("com.google.android.youtube"),
             "you tube" to listOf("com.google.android.youtube"),
             "यूट्यूब" to listOf("com.google.android.youtube"),
-            "यू ट्यूब" to listOf("com.google.android.youtube")
+            "यू ट्यूब" to listOf("com.google.android.youtube"),
+            "chrome" to listOf("com.android.chrome"),
+            "क्रोम" to listOf("com.android.chrome"),
+            "whatsapp" to listOf("com.whatsapp"),
+            "व्हाट्सएप" to listOf("com.whatsapp"),
+            "व्हाट्स ऐप" to listOf("com.whatsapp"),
+            "instagram" to listOf("com.instagram.android"),
+            "इंस्टाग्राम" to listOf("com.instagram.android"),
+            "facebook" to listOf("com.facebook.katana"),
+            "फेसबुक" to listOf("com.facebook.katana"),
+            "gmail" to listOf("com.google.android.gm"),
+            "जीमेल" to listOf("com.google.android.gm"),
+            "google maps" to listOf("com.google.android.apps.maps"),
+            "maps" to listOf("com.google.android.apps.maps"),
+            "मैप्स" to listOf("com.google.android.apps.maps"),
+            "play store" to listOf("com.android.vending"),
+            "प्ले स्टोर" to listOf("com.android.vending"),
+            "photos" to listOf("com.google.android.apps.photos"),
+            "google photos" to listOf("com.google.android.apps.photos"),
+            "फोटो" to listOf("com.google.android.apps.photos"),
+            "phone" to listOf("com.google.android.dialer", "com.android.dialer"),
+            "फ़ोन" to listOf("com.google.android.dialer", "com.android.dialer"),
+            "फोन" to listOf("com.google.android.dialer", "com.android.dialer"),
+            "contacts" to listOf("com.google.android.contacts", "com.android.contacts"),
+            "कॉन्टैक्ट्स" to listOf("com.google.android.contacts", "com.android.contacts"),
+            "messages" to listOf("com.google.android.apps.messaging", "com.android.messaging"),
+            "मैसेज" to listOf("com.google.android.apps.messaging", "com.android.messaging"),
+            "मैसेजेस" to listOf("com.google.android.apps.messaging", "com.android.messaging"),
+            "settings" to listOf("com.android.settings"),
+            "सेटिंग" to listOf("com.android.settings"),
+            "सेटिंग्स" to listOf("com.android.settings")
         )
         val packageCandidates = appAliases[cleanTarget].orEmpty()
         val isYoutubeRequest = cleanTarget in listOf("youtube", "you tube", "यूट्यूब", "यू ट्यूब") ||

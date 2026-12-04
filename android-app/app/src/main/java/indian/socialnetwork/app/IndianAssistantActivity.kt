@@ -242,7 +242,7 @@ class IndianAssistantActivity : Activity() {
         }
         fun addCommand(command: String, action: String) {
             val item = TextView(this).apply {
-                text = "कमांड: $command\\nकाम: $action"
+                text = "कमांड: $command\nकाम: $action"
                 textSize = 17f
                 setLineSpacing(5f, 1.08f)
                 setPadding(12, 12, 12, 16)

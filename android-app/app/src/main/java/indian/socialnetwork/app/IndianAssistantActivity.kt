@@ -247,12 +247,13 @@ class IndianAssistantActivity : Activity() {
             20. open notifications — App Notifications Settings खोलें
             21. open [website] — वेबसाइट खोलें, जैसे open youtube.com
             22. Hey Leesha / Leesha / Hey Leeza / Leeza — Assistant जगाएँ
-            23. time या समय बताओ — समय बोलकर सुनें
-            24. battery या बैटरी बताओ — बैटरी और charging status सुनें
-            25. storage बताओ — खाली storage सुनें
-            26. screen lock करो — स्क्रीन लॉक करें (Accessibility अनुमति चाहिए)
-            27. स्क्रीन पढ़ो — स्क्रीन का टेक्स्ट सुनें (Accessibility अनुमति चाहिए)
-            28. screenshot लो — स्क्रीनशॉट लें (Accessibility अनुमति चाहिए)
+            23. time / time batao / samay batao / समय — समय बोलकर सुनें
+            24. battery / battery batao / बैटरी — बैटरी और charging status सुनें
+            25. storage / storage batao / स्टोरेज — खाली storage सुनें
+            26. screen lock / screen lock karo / स्क्रीन लॉक करो — स्क्रीन लॉक करें
+            27. screen read / स्क्रीन पढ़ो / स्क्रीन पर क्या है — टेक्स्ट सुनें
+            28. screenshot / screenshot lo / स्क्रीनशॉट लो — स्क्रीनशॉट लें
+                (इन तीनों के लिए Accessibility अनुमति चाहिए)
             29. फोटो दिखाओ — Gallery खोलें
             30. search [शब्द] — Internet पर खोजें
             31. translate [वाक्य] — Google Translate खोलें
@@ -262,13 +263,15 @@ class IndianAssistantActivity : Activity() {
             35. WhatsApp [संदेश] — संदेश तैयार करें; भेजने से पहले खुद जाँचें
             36. copy / paste — चुना हुआ टेक्स्ट कॉपी या पेस्ट करें
             37. emergency — 112 डायलर खोलें; कॉल आप खुद करें
-            38. privacy mode — Wake word सुनना बंद करें
+            38. privacy mode / wake word off / सुनना बंद करो — Wake word सुनना बंद करें
             39. help mode — कमांड लिस्ट और सहायता सुनें
             40. Voice Language — Hindi / English बदलें
             41. Voice Keyboard — अलग keyboard में Hindi / English बोलकर टाइप करें
 
             ध्यान दें:
             • Wake word चालू करने के लिए Assistant में Wake Word बटन दबाएँ।
+            • Wake word चालू रहने पर केवल Hey Leesha, Leesha, Hey Leeza या Leeza बोलने से Assistant खुलेगा।
+            • केवल time या battery बोलने से Wake word नहीं जागेगा; पहले Floating button या supported Power shortcut दबाएँ।
             • Wake word बंद होने पर सीधी कमांड के लिए Floating या supported Power button shortcut इस्तेमाल करें।
             • Voice Keyboard सेटिंग में Indian Voice Keyboard को Enable और Select करना होगा।
             • Keyboard पर भाषा बटन से Hindi और English बदलें; Hinglish का परिणाम फोन के speech model पर निर्भर है।
@@ -352,15 +355,18 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
-        if (command.contains("wake word off") || command.contains("privacy mode") ||
-            command.contains("प्राइवेसी मोड") || command.contains("माइक्रोफोन बंद") ||
-            command == "wake word बंद" || command == "लीजा बंद") {
+        if (listOf("wake word off", "wake word बंद", "wake word band", "privacy mode",
+            "प्राइवेसी मोड", "माइक्रोफोन बंद", "माइक बंद", "listening बंद", "listening band",
+            "सुनना बंद करो", "सुनना बंद", "leesha बंद", "leeza बंद", "लीजा बंद", "लीशा बंद")
+            .any { command.contains(it) }) {
             stopWakeWordListening()
             showStatus("Privacy Mode चालू है। Wake word सुनना बंद कर दिया गया है।")
             return
         }
-        if (command.contains("wake word on") || command.contains("wake word चालू") ||
-            command.contains("wake word शुरू") || command.contains("हे लीजा चालू")) {
+        if (listOf("wake word on", "wake word चालू", "wake word chalu", "wake word start",
+            "wake word शुरू", "हे लीजा चालू", "लीजा चालू", "लीशा चालू",
+            "always listen", "hamesha suno", "हमेशा सुनो")
+            .any { command.contains(it) }) {
             startWakeWordService()
             return
         }

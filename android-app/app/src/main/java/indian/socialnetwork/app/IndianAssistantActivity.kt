@@ -387,6 +387,9 @@ class IndianAssistantActivity : Activity() {
             saysTorch && saysOff -> setTorch(false)
             saysTorch && saysOn -> setTorch(true)
             saysTorch -> setTorch(!torchOn)
+            (command.contains("कैमरा") || command.contains("camera")) &&
+                listOf("खोल", "ओपन", "open", "चालू", "खोलो").any { command.contains(it) } ->
+                safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
             (command.contains("फोटो") || command.contains("photo") || command.contains("picture")) &&
                 listOf("लो", "खींच", "ले", "लें", "खोल", "take", "click").any { command.contains(it) } -> {
                 safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
@@ -510,7 +513,22 @@ class IndianAssistantActivity : Activity() {
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
             "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
             "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
-            "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS
+            "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            "mobile data" to Settings.ACTION_DATA_ROAMING_SETTINGS,
+            "मोबाइल डेटा" to Settings.ACTION_DATA_ROAMING_SETTINGS,
+            "internet" to Settings.ACTION_WIRELESS_SETTINGS,
+            "इंटरनेट" to Settings.ACTION_WIRELESS_SETTINGS,
+            "airplane mode" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            "flight mode" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            "एयरप्लेन मोड" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            "hotspot" to Settings.ACTION_TETHER_SETTINGS,
+            "हॉटस्पॉट" to Settings.ACTION_TETHER_SETTINGS,
+            "apps" to Settings.ACTION_APPLICATION_SETTINGS,
+            "ऐप्स" to Settings.ACTION_APPLICATION_SETTINGS,
+            "security" to Settings.ACTION_SECURITY_SETTINGS,
+            "सिक्योरिटी" to Settings.ACTION_SECURITY_SETTINGS,
+            "language" to Settings.ACTION_LOCALE_SETTINGS,
+            "भाषा" to Settings.ACTION_LOCALE_SETTINGS
         )
         settings[target]?.let { safeStart(Intent(it)); return }
         if (target.startsWith("http://") || target.startsWith("https://") ||

@@ -183,15 +183,11 @@ class IndianAssistantActivity : Activity() {
                     override fun onError(error: Int) {
                         destroyRecognizer()
                         resumeWakeWordAfterCommand()
-                        if ((error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) &&
-                            selectedVoiceLanguage() == "hi-IN") {
+                        if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
                             showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
                             hindiPackButton.visibility = android.view.View.VISIBLE
                             hindiPackButton.isEnabled = true
-                        } else if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-                            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
-                            showStatus("English offline voice model इस फ़ोन में उपलब्ध नहीं है। Voice Language बदलकर Hindi चुनें।")
                         } else {
                             showStatus("आवाज़ पहचानने में समस्या हुई। कोड $error। दोबारा कोशिश करें।")
                         }
@@ -565,11 +561,6 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun startWakeWordService() {
-        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_WAKE_WORD, false)) {
-            sendBroadcast(Intent(IndianWakeWordService.ACTION_RESUME).setPackage(packageName))
-            showStatus("Wake word पहले से चालू है।")
-            return
-        }
         if (!isAssistantEnabled()) {
             showStatus("पहले Indian Assistant चालू करें।")
             return
@@ -701,3 +692,38 @@ class IndianAssistantActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQUEST_AUDIO -> if (granted) startVoiceCommand() else showStatus("Microphone permission नहीं मिली।")
+            REQUEST_WAKE_AUDIO -> if (granted) startWakeWordService() else showStatus("Wake word के लिए Microphone permission नहीं मिली।")
+            REQUEST_CAMERA -> if (granted) showStatus("अब torch command दोबारा बोलें।") else showStatus("Camera permission नहीं मिली।")
+            REQUEST_CONTACTS -> {
+                val name = pendingContact
+                pendingContact = null
+                if (granted && name != null) findContactAndDial(name)
+                else showStatus("Contacts permission नहीं मिली।")
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        destroyRecognizer()
+        resumeWakeWordAfterCommand()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_AUTO_VOICE = "indian.assistant.AUTO_VOICE"
+        const val EXTRA_SET_ENABLED = "indian.assistant.SET_ENABLED"
+        private const val PREFS = "indian_assistant"
+        private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
+        private const val KEY_FLOATING = "floating_enabled"
+        private const val KEY_WAKE_WORD = "wake_word_enabled"
+        private const val KEY_VOICE_LANGUAGE = "voice_language"
+        private const val KEY_HINDI_PACK_READY = "hindi_offline_pack_ready"
+        private const val REQUEST_AUDIO = 7101
+        private const val REQUEST_CAMERA = 7102
+        private const val REQUEST_CONTACTS = 7103
+        private const val REQUEST_OVERLAY = 7104
+        private const val REQUEST_WAKE_AUDIO = 7105
+    }
+}

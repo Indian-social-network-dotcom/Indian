@@ -15,10 +15,10 @@ service cloud.firestore {
 
     // One-to-one access is granted only by an accepted request or a verified legacy chat.
     function hasAcceptedChatConnection(senderUid, receiverUid) {
-      let directRequest = /databases/$(database)/documents/chatConnections/request_$(senderUid)_$(receiverUid);
-      let reverseRequest = /databases/$(database)/documents/chatConnections/request_$(receiverUid)_$(senderUid);
-      let directLegacy = /databases/$(database)/documents/chatConnections/legacy_$(senderUid)_$(receiverUid);
-      let reverseLegacy = /databases/$(database)/documents/chatConnections/legacy_$(receiverUid)_$(senderUid);
+      let directRequest = /databases/$(database)/documents/chatConnections/$('request_' + senderUid + '_' + receiverUid);
+      let reverseRequest = /databases/$(database)/documents/chatConnections/$('request_' + receiverUid + '_' + senderUid);
+      let directLegacy = /databases/$(database)/documents/chatConnections/$('legacy_' + senderUid + '_' + receiverUid);
+      let reverseLegacy = /databases/$(database)/documents/chatConnections/$('legacy_' + receiverUid + '_' + senderUid);
       return (
         (exists(directRequest) && get(directRequest).data.status == 'accepted'
            && get(directRequest).data.participants.hasAll([senderUid, receiverUid]))

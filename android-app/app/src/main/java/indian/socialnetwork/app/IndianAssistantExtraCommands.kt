@@ -101,7 +101,10 @@ object IndianAssistantExtraCommands {
                 return true
             }
             c.contains("screenshot") || c.contains("स्क्रीनशॉट") -> {
-                if (accessibility?.takeScreenshot() == true) speak(activity, "स्क्रीनशॉट लिया जा रहा है।")
+                if (accessibility?.takeScreenshot() == true) {
+                    speak(activity, "स्क्रीनशॉट लिया जा रहा है।")
+                    activity.finish()
+                }
                 else {
                     speak(activity, "स्क्रीनशॉट के लिए Accessibility Service चालू करें।")
                     activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

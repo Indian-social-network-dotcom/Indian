@@ -555,6 +555,12 @@ class IndianAssistantActivity : Activity() {
             setTorch(true)
             return
         }
+        val homeCommands = listOf(
+            "go home", "go to home", "home", "home page", "homepage",
+            "home screen", "open home", "open home page", "home page open",
+            "होम", "होम पर जाओ", "होम स्क्रीन", "होम पेज", "होम पेज खोलो",
+            "ghar jao", "home par jao"
+        )
         if (fuzzyPhraseMatch(command, listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "wapas jao"), 0.78)) {
             showStatus("Assistant बंद कर रहा हूँ।")
             finish()
@@ -588,12 +594,6 @@ class IndianAssistantActivity : Activity() {
             return
         }
 
-        val homeCommands = listOf(
-            "go home", "go to home", "home", "home page", "homepage",
-            "home screen", "open home", "open home page", "home page open",
-            "होम", "होम पर जाओ", "होम स्क्रीन", "होम पेज", "होम पेज खोलो",
-            "ghar jao", "home par jao"
-        )
         val torchOnCommands = listOf(
             "torch on", "turn on torch", "turn torch on", "flashlight on",
             "flash light on", "turn on flashlight", "light on", "light on karo",

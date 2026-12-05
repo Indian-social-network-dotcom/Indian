@@ -732,7 +732,7 @@ class IndianAssistantActivity : Activity() {
             return true
         }
         if (yesterdayWords.any { lower.contains(it) }) {
-            today.add(Calendar.DAY_OF_YEAR, -1)
+            today.add(Calendar.DAY_OF_YEAR, if (lower.contains("day before yesterday")) -2 else -1)
             val day = SimpleDateFormat("EEEE", locale).format(today.time)
             val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
             showStatus(if (lastCommandWasHindi) "बीता हुआ कल $day था, $date।" else "Yesterday was $day, $date.")

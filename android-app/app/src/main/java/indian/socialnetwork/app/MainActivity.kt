@@ -254,7 +254,8 @@ class MainActivity : Activity() {
                         typeof window.addFirebasePeopleToIndian === 'function') {
                       window.addFirebasePeopleToIndian(window.indianFirebasePublicProfiles);
                     }
-                    var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData)) ? peopleData : [];
+                    var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData))
+                      ? peopleData.filter(function(p) { return !!p.firebaseUid; }) : [];
                     var key = norm(wanted);
                     var exact = people.filter(function(p) { return norm(p.name) === key; });
                     var matches = exact.length ? exact : people.filter(function(p) {

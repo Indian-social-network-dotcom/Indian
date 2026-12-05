@@ -290,15 +290,15 @@ class IndianAssistantActivity : Activity() {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी, Hinglish या English में कमांड बोलें।")
+                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी, Hinglish या English में कमांड बोलें।", speak = false)
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = showStatus("आपकी आवाज़ समझ रहा हूँ...")
+                    override fun onEndOfSpeech() = showStatus("आपकी आवाज़ समझ रहा हूँ...", speak = false)
                     override fun onError(error: Int) {
                         destroyRecognizer()
                         if (retryEnglish && languageCode == "hi-IN") {
-                            showStatus("हिंदी में आवाज़ साफ़ नहीं मिली। अब English में कमांड बोलें।")
+                            showStatus("हिंदी में आवाज़ साफ़ नहीं मिली। अब English में कमांड बोलें।", speak = false)
                             startVoiceCommand("en-IN", false)
                             return
                         }
@@ -625,6 +625,7 @@ class IndianAssistantActivity : Activity() {
             text.contains("profile section") || text == "profile" || text == "open profile" ||
                 text.contains("प्रोफाइल सेक्शन") || text.contains("प्रोफाइल खोलो") -> "profile"
             text.contains("home section") || text.contains("home page") || text == "home" ||
+                text == "open home" ||
                 text.contains("homepage") || text.contains("होम पेज") ||
                 text.contains("होम सेक्शन") || text.contains("होम पर जाओ") -> "home"
             text.contains("live section") || text.contains("live zone") ||
@@ -1380,17 +1381,19 @@ class IndianAssistantActivity : Activity() {
         )
     }
 
-    private fun showStatus(message: String) {
+    private fun showStatus(message: String, speak: Boolean = true) {
         status.text = message
         status.contentDescription = message
         status.announceForAccessibility(message)
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-        val locale = if (lastCommandWasHindi) Locale.forLanguageTag("hi-IN") else Locale.forLanguageTag("en-IN")
-        textToSpeech?.let { speaker ->
-            val languageResult = speaker.setLanguage(locale)
-            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) speaker.setLanguage(Locale.US)
-            speaker.speak(message, TextToSpeech.QUEUE_FLUSH, null, "indian-assistant-response")
+        if (speak) {
+            val locale = if (lastCommandWasHindi) Locale.forLanguageTag("hi-IN") else Locale.forLanguageTag("en-IN")
+            textToSpeech?.let { speaker ->
+                val languageResult = speaker.setLanguage(locale)
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED) speaker.setLanguage(Locale.US)
+                speaker.speak(message, TextToSpeech.QUEUE_FLUSH, null, "indian-assistant-response")
+            }
         }
     }
 

@@ -792,9 +792,10 @@ class IndianAssistantActivity : Activity() {
             if (timeMatch != null) {
                 var hour = timeMatch.groupValues[1].toIntOrNull() ?: 7
                 val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
-                val evening = lower.contains("pm") || lower.contains("shaam") ||
-                    lower.contains("शाम") || lower.contains("raat") || lower.contains("रात")
-                val morning = lower.contains("am") || lower.contains("subah") || lower.contains("सुबह")
+                val evening = Regex("(^|[^a-z])pm([^a-z]|$)").containsMatchIn(lower) ||
+                    lower.contains("shaam") || lower.contains("शाम") || lower.contains("raat") || lower.contains("रात")
+                val morning = Regex("(^|[^a-z])am([^a-z]|$)").containsMatchIn(lower) ||
+                    lower.contains("subah") || lower.contains("सुबह")
                 if (evening && hour in 1..11) hour += 12
                 if (morning && hour == 12) hour = 0
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {

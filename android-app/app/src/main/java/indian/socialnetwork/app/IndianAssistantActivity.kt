@@ -482,7 +482,8 @@ class IndianAssistantActivity : Activity() {
             return
         }
         lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' } ||
-            command.contains("khol") || command.contains("batao") || command.contains("karo")
+            listOf("khol", "batao", "karo", "aaj", "kal", "din", "tarikh", "baje",
+                "chalu", "band", "awaaz", "awaz", "kitne").any { command.contains(it) }
         if (handleWhatsAppCommand(raw.trim())) return
         if (handleIndianChatCommand(raw.trim())) return
         if (handleIndianSectionCommand(command)) return
@@ -761,18 +762,19 @@ class IndianAssistantActivity : Activity() {
     private fun handleWhatsAppCommand(command: String): Boolean {
         val spoken = command.trim().replace(Regex("\\s+"), " ")
         val patterns = listOf(
-            Regex("^whatsapp par (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^whatsapp par (.+?) ko (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
-            Regex("^whatsapp (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp par (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^whatsapp (.+?) ko (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
-            Regex("^(.+?) ko whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^व्हाट्सएप पर (.+?) को मैसेज भेजो (.+)$"),
+            Regex("^व्हाट्सऐप पर (.+?) को मैसेज भेजो (.+)$"),
+            Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
             Regex("^व्हाट्सएप पर (.+?) को (?:मैसेज|संदेश) (.+)$"),
             Regex("^व्हाट्सऐप पर (.+?) को (?:मैसेज|संदेश) (.+)$"),
             Regex("^(.+?) को व्हाट्सएप पर (?:मैसेज|संदेश) (.+)$"),
-            Regex("^व्हाट्सऐप पर (.+?) को मैसेज भेजो (.+)$"),
-            Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सऐप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को whatsapp पर message भेजो (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp पर मैसेज भेजो (.+)$", RegexOption.IGNORE_CASE),

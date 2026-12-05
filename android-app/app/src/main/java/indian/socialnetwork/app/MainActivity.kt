@@ -224,6 +224,11 @@ class MainActivity : Activity() {
     private fun applyPendingAssistantNavigation() {
         val section = pendingAssistantSection ?: return
         if (!::webView.isInitialized || webView.url.isNullOrBlank()) return
+        val currentUri = Uri.parse(webView.url)
+        if (currentUri.host != INDIAN_HOST || currentUri.path.orEmpty().endsWith("/games.html")) {
+            webView.loadUrl("https://indian-social-network-dotcom.github.io/Indian/")
+            return
+        }
         val chatName = pendingAssistantChatName
         val chatMessage = pendingAssistantChatMessage
         pendingAssistantSection = null

@@ -129,7 +129,9 @@ class IndianAssistantActivity : Activity() {
             text = "Indian Assistant"
             textSize = 22f
             gravity = Gravity.CENTER
-            contentDescription = "Indian Assistant छोटा Popup"
+            contentDescription = "Indian Assistant छोटा Popup। पूरा Assistant खोलने के लिए क्लिक करें।"
+            isClickable = true
+            setOnClickListener { expandToFullScreen() }
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         status = TextView(this).apply {

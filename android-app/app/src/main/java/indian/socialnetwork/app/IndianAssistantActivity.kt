@@ -113,12 +113,13 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun buildPopupUi() {
-        // These controls are also used internally by the shared voice-command pipeline.
+        // Keep the previous app visible behind this small translucent popup.
         commandInput = EditText(this).apply { visibility = android.view.View.GONE }
         hindiPackButton = Button(this).apply { visibility = android.view.View.GONE }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 22, 24, 22)
+            setPadding(24, 20, 24, 16)
             background = GradientDrawable().apply {
                 setColor(Color.WHITE)
                 cornerRadius = 28f
@@ -127,26 +128,22 @@ class IndianAssistantActivity : Activity() {
         }
         val title = TextView(this).apply {
             text = "Indian Assistant"
-            textSize = 22f
+            textSize = 21f
             gravity = Gravity.CENTER
-            contentDescription = "Indian Assistant छोटा Popup। पूरा Assistant खोलने के लिए क्लिक करें।"
-            isClickable = true
-            setOnClickListener { expandToFullScreen() }
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         status = TextView(this).apply {
-            text = "कमांड सुनने के लिए बोलें दबाएँ।"
+            text = "कमांड सुनने के लिए तैयार हूँ।"
             textSize = 16f
-            setPadding(0, 16, 0, 16)
+            gravity = Gravity.CENTER
+            setPadding(0, 18, 0, 18)
             accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         root.addView(title, matchWrap())
         root.addView(status, matchWrap())
-        root.addView(actionButton("बोलें") { startVoiceCommand() })
-        root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
-        root.addView(actionButton("पूरा Assistant खोलें") { expandToFullScreen() })
-        root.addView(actionButton("बंद करें") { finish() })
+        // The popup has only one control, at the bottom: OK.
+        root.addView(actionButton("OK") { finish() })
         setContentView(root)
     }
 
@@ -154,7 +151,7 @@ class IndianAssistantActivity : Activity() {
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         val attributes = window.attributes
-        attributes.dimAmount = 0.28f
+        attributes.dimAmount = 0.16f
         window.attributes = attributes
         val width = (resources.displayMetrics.widthPixels * 0.92f).toInt()
         window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)

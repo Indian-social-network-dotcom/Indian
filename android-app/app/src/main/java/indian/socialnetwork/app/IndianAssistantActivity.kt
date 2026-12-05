@@ -674,7 +674,26 @@ class IndianAssistantActivity : Activity() {
             "date batao", "आज की तारीख", "आज का तारीख", "तारीख बताओ", "आज की डेट")
         val tomorrowWords = listOf("tomorrow", "kal ka din", "kal ki date", "kal ki tarikh",
             "कल कौन", "कल की तारीख", "कल का दिन", "कल कौन सा दिन")
-        val yesterdayWords = listOf("yesterday", "parso", "परसों", "बीते कल")
+        val afterTomorrowWords = listOf("day after tomorrow", "parso", "परसों", "परसों का दिन")
+        val yesterdayWords = listOf("yesterday", "day before yesterday", "बीता हुआ कल")
+        val dateMatch = Regex("[0-9]{1,2}[/.-][0-9]{1,2}[/.-][0-9]{4}").find(lower)
+        if (dateMatch != null && (lower.contains("day") || lower.contains("din") ||
+            lower.contains("दिन") || lower.contains("date") || lower.contains("तारीख"))) {
+            val parts = dateMatch.value.split(Regex("[/.-]"))
+            val requested = try {
+                Calendar.getInstance().apply {
+                    isLenient = false
+                    set(parts[2].toInt(), parts[1].toInt() - 1, parts[0].toInt(), 12, 0, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.time
+            } catch (_: Exception) { null }
+            if (requested != null) {
+                val day = SimpleDateFormat("EEEE", locale).format(requested)
+                val date = SimpleDateFormat("d MMMM yyyy", locale).format(requested)
+                showStatus(if (lastCommandWasHindi) "$date को $day है।" else "$date is a $day.")
+            } else showStatus("तारीख सही नहीं है। उदाहरण: 25/12/2026 का दिन बताओ।")
+            return true
+        }
         if (dayWords.any { lower.contains(it) }) {
             val day = SimpleDateFormat("EEEE", locale).format(today.time)
             showStatus(if (lastCommandWasHindi) "आज $day है।" else "Today is $day.")
@@ -685,6 +704,13 @@ class IndianAssistantActivity : Activity() {
             val day = SimpleDateFormat("EEEE", locale).format(today.time)
             val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
             showStatus(if (lastCommandWasHindi) "कल $day है, $date।" else "Tomorrow is $day, $date.")
+            return true
+        }
+        if (afterTomorrowWords.any { lower.contains(it) }) {
+            today.add(Calendar.DAY_OF_YEAR, 2)
+            val day = SimpleDateFormat("EEEE", locale).format(today.time)
+            val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "परसों $day है, $date।" else "The day after tomorrow is $day, $date.")
             return true
         }
         if (yesterdayWords.any { lower.contains(it) }) {

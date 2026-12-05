@@ -59,6 +59,7 @@ class IndianAssistantActivity : Activity() {
     private val micTimeoutHandler = Handler(Looper.getMainLooper())
     private var speechStarted = false
     private var stopMicIfSilent = false
+    private var pendingAutoVoiceTimeout = false
     private val micStartTimeout = Runnable {
         if (stopMicIfSilent && !speechStarted && !isFinishing) {
             destroyRecognizer()
@@ -301,6 +302,7 @@ class IndianAssistantActivity : Activity() {
         }
         hindiPackButton.visibility = android.view.View.GONE
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingAutoVoiceTimeout = requireSpeechStartWithinTwoSeconds
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
             return
         }
@@ -539,15 +541,25 @@ class IndianAssistantActivity : Activity() {
             openTarget(customTarget)
             return
         }
+        if (handleWhatsAppCommand(raw.trim())) return
+        if (handleIndianChatCommand(raw.trim())) return
+        if (handleIndianSectionCommand(command)) return
+        if (handleInformationCommand(command)) return
+        val wordsForTorch = command.split(Regex("\\s+"))
+        val mentionsTorch = wordsForTorch.any { it.contains("torch") || it.contains("flashlight") || it.contains("light") || it.contains("टॉर्च") || it.contains("लाइट") }
+        if (mentionsTorch && wordsForTorch.any { isSmallWordMatch(it, "off") || isSmallWordMatch(it, "band") || isSmallWordMatch(it, "बंद") }) {
+            setTorch(false)
+            return
+        }
+        if (mentionsTorch && wordsForTorch.any { isSmallWordMatch(it, "on") || isSmallWordMatch(it, "chalu") || isSmallWordMatch(it, "चालू") || isSmallWordMatch(it, "jalao") }) {
+            setTorch(true)
+            return
+        }
         val fuzzyTarget = extractFuzzyOpenTarget(command)
         if (!fuzzyTarget.isNullOrBlank()) {
             openTarget(fuzzyTarget)
             return
         }
-        if (handleWhatsAppCommand(raw.trim())) return
-        if (handleIndianChatCommand(raw.trim())) return
-        if (handleIndianSectionCommand(command)) return
-        if (handleInformationCommand(command)) return
 
         val homeCommands = listOf(
             "go home", "go to home", "home", "home page", "homepage",
@@ -660,6 +672,14 @@ class IndianAssistantActivity : Activity() {
                 safeStart(Intent(Settings.ACTION_SETTINGS))
             else -> openTarget(command)
         }
+    }
+
+    private fun isSmallWordMatch(first: String, second: String): Boolean {
+        val a = first.filter { it.isLetterOrDigit() }
+        val b = second.filter { it.isLetterOrDigit() }
+        if (a == b) return true
+        if (minOf(a.length, b.length) < 2 || maxOf(a.length, b.length) > 8) return false
+        return editDistance(a, b) <= 1
     }
 
     private fun extractFuzzyOpenTarget(command: String): String? {
@@ -1592,7 +1612,14 @@ class IndianAssistantActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
-            REQUEST_AUDIO -> if (granted) startVoiceCommand() else showStatus("Microphone permission नहीं मिली।")
+            REQUEST_AUDIO -> if (granted) {
+                val useShortStartWindow = pendingAutoVoiceTimeout
+                pendingAutoVoiceTimeout = false
+                startVoiceCommand(requireSpeechStartWithinTwoSeconds = useShortStartWindow)
+            } else {
+                pendingAutoVoiceTimeout = false
+                showStatus("Microphone permission नहीं मिली।")
+            }
             REQUEST_CAMERA -> {
                 val requestedTorch = pendingTorchState
                 pendingTorchState = null

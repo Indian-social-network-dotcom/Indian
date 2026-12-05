@@ -44,7 +44,8 @@
         <activity
             android:name=".IndianAssistantActivity"
             android:exported="false"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".IndianCameraCaptureActivity"
@@ -54,6 +55,7 @@
         <service
             android:name=".IndianAssistantFloatingService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

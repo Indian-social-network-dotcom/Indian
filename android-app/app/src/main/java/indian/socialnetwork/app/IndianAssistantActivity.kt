@@ -462,7 +462,7 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun findContactAndDial(name: String) {
-        val matches = mutableListOf<String>()
+        val contacts = linkedMapOf<String, String>()
         contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
             arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
@@ -470,19 +470,40 @@ class IndianAssistantActivity : Activity() {
         )?.use { cursor ->
             val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            while (cursor.moveToNext()) {
-                val contactName = cursor.getString(nameIndex)
-                val number = cursor.getString(numberIndex)
-                if (contactName != null && number != null &&
-                    contactName.contains(name, ignoreCase = true) && number !in matches) matches.add(number)
+            if (nameIndex >= 0 && numberIndex >= 0) {
+                while (cursor.moveToNext()) {
+                    val contactName = cursor.getString(nameIndex)?.trim().orEmpty()
+                    val number = cursor.getString(numberIndex)?.trim().orEmpty()
+                    if (contactName.isNotBlank() && number.isNotBlank()) contacts.putIfAbsent(contactName, number)
+                }
             }
         }
+        val wanted = comparableContactName(name)
+        val matches = contacts.filter { (contactName, _) ->
+            val candidate = comparableContactName(contactName)
+            candidate == wanted || candidate.contains(wanted) || wanted.contains(candidate) ||
+                isCloseMatch(candidate, wanted, 0.78)
+        }.toList()
+
         when (matches.size) {
-            0 -> showStatus("इस नाम का कोई contact नहीं मिला।")
-            1 -> safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(matches[0])}")))
-            else -> showStatus("इस नाम के कई contacts मिले। कृपया पूरा नाम बोलें।")
+            0 -> showStatus("इस नाम का contact नहीं मिला। नाम थोड़ा अलग बोलकर कोशिश करें।")
+            1 -> safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(matches[0].second)}")))
+            else -> {
+                val labels = matches.map { "${it.first}, ${it.second}" }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("कौन-सा contact?")
+                    .setItems(labels) { _, which ->
+                        val number = matches[which].second
+                        safeStart(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}")))
+                    }
+                    .setNegativeButton("रद्द करें", null)
+                    .show()
+            }
         }
     }
+
+    private fun comparableContactName(value: String): String =
+        normalizeCommand(value).replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
 
     private fun normalizeCommand(raw: String): String =
         raw.trim().lowercase(Locale.ROOT)
@@ -524,16 +545,39 @@ class IndianAssistantActivity : Activity() {
         val settings = mapOf(
             "wifi" to Settings.ACTION_WIFI_SETTINGS,
             "wi-fi" to Settings.ACTION_WIFI_SETTINGS,
+            "wifi setting" to Settings.ACTION_WIFI_SETTINGS,
+            "wifi settings" to Settings.ACTION_WIFI_SETTINGS,
+            "wi-fi settings" to Settings.ACTION_WIFI_SETTINGS,
+            "वाईफाई" to Settings.ACTION_WIFI_SETTINGS,
+            "वाईफाई सेटिंग" to Settings.ACTION_WIFI_SETTINGS,
             "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "bluetooth setting" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "bluetooth settings" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "ब्लूटूथ" to Settings.ACTION_BLUETOOTH_SETTINGS,
             "display" to Settings.ACTION_DISPLAY_SETTINGS,
+            "display setting" to Settings.ACTION_DISPLAY_SETTINGS,
+            "display settings" to Settings.ACTION_DISPLAY_SETTINGS,
             "brightness" to Settings.ACTION_DISPLAY_SETTINGS,
             "sound" to Settings.ACTION_SOUND_SETTINGS,
+            "sound setting" to Settings.ACTION_SOUND_SETTINGS,
+            "sound settings" to Settings.ACTION_SOUND_SETTINGS,
+            "audio settings" to Settings.ACTION_SOUND_SETTINGS,
             "volume" to Settings.ACTION_SOUND_SETTINGS,
+            "volume settings" to Settings.ACTION_SOUND_SETTINGS,
+            "आवाज सेटिंग" to Settings.ACTION_SOUND_SETTINGS,
+            "आवाज़ सेटिंग" to Settings.ACTION_SOUND_SETTINGS,
+            "ध्वनि सेटिंग" to Settings.ACTION_SOUND_SETTINGS,
             "battery" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "battery setting" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "battery settings" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
             "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
+            "location settings" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
             "accessibility" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
+            "accessibility settings" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
             "notifications" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            "notification settings" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
             "date and time" to Settings.ACTION_DATE_SETTINGS,
+            "date and time settings" to Settings.ACTION_DATE_SETTINGS,
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
             "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
             "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
@@ -543,10 +587,30 @@ class IndianAssistantActivity : Activity() {
             "सेटिंग्स" to Settings.ACTION_SETTINGS,
             "सेटिंग" to Settings.ACTION_SETTINGS,
             "वाईफाई" to Settings.ACTION_WIFI_SETTINGS,
-            "ब्लूटूथ" to Settings.ACTION_BLUETOOTH_SETTINGS
+            "वाईफाई सेटिंग्स" to Settings.ACTION_WIFI_SETTINGS,
+            "ब्लूटूथ" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "ब्लूटूथ सेटिंग्स" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "साउंड सेटिंग" to Settings.ACTION_SOUND_SETTINGS,
+            "साउंड सेटिंग्स" to Settings.ACTION_SOUND_SETTINGS,
+            "आवाज की सेटिंग" to Settings.ACTION_SOUND_SETTINGS,
+            "आवाज़ की सेटिंग" to Settings.ACTION_SOUND_SETTINGS,
+            "डिस्प्ले सेटिंग" to Settings.ACTION_DISPLAY_SETTINGS,
+            "डिस्प्ले सेटिंग्स" to Settings.ACTION_DISPLAY_SETTINGS,
+            "बैटरी सेटिंग" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "लोकेशन सेटिंग" to Settings.ACTION_LOCATION_SOURCE_SETTINGS
         )
-        settings[cleanTarget]?.let { safeStart(Intent(it)); return }
-        settings.entries.firstOrNull { isCloseMatch(cleanTarget, it.key, 0.82) }
+        val normalizedTarget = cleanTarget
+            .removePrefix("open ").removePrefix("launch ").removePrefix("ओपन ")
+            .removePrefix("kholo ").removePrefix("खोलो ")
+            .removeSuffix(" open").removeSuffix(" kholo").removeSuffix(" खोलो")
+            .removeSuffix(" खोलें").removeSuffix(" खोल दो").trim()
+        if (normalizedTarget in listOf("home", "home page", "homepage", "home screen", "होम", "होम पेज", "होम स्क्रीन")) {
+            safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        settings[normalizedTarget]?.let { safeStart(Intent(it)); return }
+        settings.entries.firstOrNull { isCloseMatch(normalizedTarget, it.key, 0.82) }
             ?.value?.let { safeStart(Intent(it)); return }
 
         // Resolve common spoken names directly. Speech recognition may return Hindi,

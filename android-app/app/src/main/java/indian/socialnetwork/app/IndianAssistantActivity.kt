@@ -485,7 +485,8 @@ class IndianAssistantActivity : Activity() {
         }
         lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' } ||
             listOf("khol", "batao", "karo", "aaj", "kal", "din", "tarikh", "baje",
-                "chalu", "band", "awaaz", "awaz", "kitne").any { command.contains(it) }
+                "chalu", "band", "awaaz", "awaz", "kitne", "kitni", "hai",
+                "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
         if (handleWhatsAppCommand(raw.trim())) return
         if (handleIndianChatCommand(raw.trim())) return
         if (handleIndianSectionCommand(command)) return

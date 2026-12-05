@@ -130,9 +130,8 @@ class IndianAssistantFloatingService : Service() {
     // Android can recreate this foreground service with a null restart intent.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureFloatingButton()
-        if (!healthHandler.hasCallbacks(floatingHealthCheck)) {
-            healthHandler.postDelayed(floatingHealthCheck, 10000L)
-        }
+        healthHandler.removeCallbacks(floatingHealthCheck)
+        healthHandler.postDelayed(floatingHealthCheck, 10000L)
         return START_STICKY
     }
 

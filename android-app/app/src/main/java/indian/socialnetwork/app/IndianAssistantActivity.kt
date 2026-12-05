@@ -306,9 +306,13 @@ class IndianAssistantActivity : Activity() {
                         }
                         if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
-                            showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
-                            hindiPackButton.visibility = android.view.View.VISIBLE
-                            hindiPackButton.isEnabled = true
+                            if (languageCode == "hi-IN") {
+                                showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। Full Assistant में डाउनलोड का विकल्प मिलेगा।")
+                                hindiPackButton.visibility = android.view.View.VISIBLE
+                                hindiPackButton.isEnabled = true
+                            } else {
+                                showStatus("English Offline Voice Recognition इस फ़ोन में उपलब्ध नहीं है।")
+                            }
                         } else {
                             showStatus("आवाज़ पहचानने में समस्या हुई। कोड $error। दोबारा कोशिश करें।")
                         }
@@ -322,7 +326,7 @@ class IndianAssistantActivity : Activity() {
                             commandInput.setText(spoken)
                             runCommand(spoken)
                         } else if (retryEnglish && languageCode == "hi-IN") {
-                            showStatus("अब English में कमांड बोलें।")
+                            showStatus("अब English में कमांड बोलें।", speak = false)
                             startVoiceCommand("en-IN", false)
                         } else showStatus("कोई कमांड नहीं मिली।")
                     }

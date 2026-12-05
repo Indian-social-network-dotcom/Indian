@@ -2,5 +2,5 @@
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="indian.socialnetwork.app.IndianVoiceInteractionSessionService"
     android:recognitionService="indian.socialnetwork.app.IndianOfflineRecognitionService"
-    android:supportsAssist="false"
+    android:supportsAssist="true"
     android:supportsLocalInteraction="true" />

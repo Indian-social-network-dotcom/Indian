@@ -48,6 +48,7 @@ class IndianCameraCaptureActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var statusView: TextView
     private lateinit var stopButton: Button
+    private lateinit var doneButton: Button
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
@@ -94,6 +95,12 @@ class IndianCameraCaptureActivity : ComponentActivity() {
             setOnClickListener { stopVideoRecording() }
             visibility = if (isVideoMode) android.view.View.VISIBLE else android.view.View.GONE
         }
+        doneButton = Button(this).apply {
+            text = "कैमरा बंद करें"
+            contentDescription = "कैमरा बंद करें"
+            visibility = android.view.View.GONE
+            setOnClickListener { finish() }
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF101827.toInt())
@@ -102,6 +109,9 @@ class IndianCameraCaptureActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
             addView(stopButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(doneButton, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
@@ -186,16 +196,16 @@ class IndianCameraCaptureActivity : ComponentActivity() {
                 val saved = saveToGallery(file, isImage = true)
                 mainHandler.post {
                     finishedCapture = true
-                    if (saved != null) updateStatus("फोटो Gallery के Indian फ़ोल्डर में सेव हो गई है।")
-                    else updateStatus("फोटो ली गई, लेकिन Gallery में सेव नहीं हो सकी।")
-                    mainHandler.postDelayed({ finish() }, 900)
+                    if (saved != null) updateStatus("फोटो खींचकर Gallery के Pictures/Indian फ़ोल्डर में सेव कर दी गई है। कैमरा बंद करने के लिए बटन दबाएँ।")
+                    else updateStatus("फोटो खींची गई, लेकिन Gallery में सेव नहीं हो सकी। कैमरा बंद करने के लिए बटन दबाएँ।")
+                    doneButton.visibility = android.view.View.VISIBLE
                 }
             }
 
             override fun onError(exception: ImageCaptureException) {
                 mainHandler.post {
-                    updateStatus("फोटो नहीं ली जा सकी। दोबारा कोशिश करें।")
-                    mainHandler.postDelayed({ finish() }, 1200)
+                    updateStatus("फोटो नहीं ली जा सकी। दोबारा कोशिश करें या कैमरा बंद करें।")
+                    doneButton.visibility = android.view.View.VISIBLE
                 }
             }
         })
@@ -224,11 +234,12 @@ class IndianCameraCaptureActivity : ComponentActivity() {
                     activeRecording = null
                     if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) {
                         val saved = saveToGallery(file, isImage = false)
-                        updateStatus(if (saved != null) "वीडियो Movies के Indian फ़ोल्डर में सेव हो गया है।" else "वीडियो रिकॉर्ड हुआ, लेकिन Gallery में सेव नहीं हो सका।")
+                        updateStatus(if (saved != null) "वीडियो Movies/Indian फ़ोल्डर में सेव हो गया है। कैमरा बंद करने के लिए बटन दबाएँ।" else "वीडियो रिकॉर्ड हुआ, लेकिन Gallery में सेव नहीं हो सका। कैमरा बंद करने के लिए बटन दबाएँ।")
                     } else {
-                        updateStatus("वीडियो रिकॉर्डिंग पूरी नहीं हो सकी।")
+                        updateStatus("वीडियो रिकॉर्डिंग पूरी नहीं हो सकी। कैमरा बंद करने के लिए बटन दबाएँ।")
                     }
-                    mainHandler.postDelayed({ finish() }, 900)
+                    stopButton.visibility = android.view.View.GONE
+                    doneButton.visibility = android.view.View.VISIBLE
                 }
             }
         }

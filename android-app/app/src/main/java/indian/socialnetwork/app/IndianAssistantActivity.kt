@@ -555,6 +555,33 @@ class IndianAssistantActivity : Activity() {
             setTorch(true)
             return
         }
+        if (fuzzyPhraseMatch(command, listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "wapas jao"), 0.78)) {
+            showStatus("Assistant बंद कर रहा हूँ।")
+            finish()
+            return
+        }
+        if (fuzzyPhraseMatch(command, homeCommands, 0.78)) {
+            if (command.contains("home screen") || command.contains("घर जाओ") || command == "होम स्क्रीन") {
+                safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } else {
+                openIndianSection("home")
+            }
+            return
+        }
+        if (fuzzyPhraseMatch(command, listOf("stop video", "stop recording", "video band karo", "recording band karo", "वीडियो बंद करो", "रिकॉर्डिंग बंद करो"), 0.80)) {
+            sendBroadcast(Intent(IndianCameraCaptureActivity.ACTION_STOP_VIDEO).setPackage(packageName))
+            showStatus("वीडियो रिकॉर्डिंग बंद करने का आदेश भेज दिया है।")
+            return
+        }
+        if (fuzzyPhraseMatch(command, listOf("take photo", "take a photo", "take picture", "photo lo", "photo kheecho", "फोटो लो", "फोटो खींचो", "तस्वीर लो"), 0.78)) {
+            openCameraCapture(video = false)
+            return
+        }
+        if (fuzzyPhraseMatch(command, listOf("record video", "start video", "video banao", "video record karo", "वीडियो रिकॉर्ड करो", "वीडियो बनाओ"), 0.78)) {
+            openCameraCapture(video = true)
+            return
+        }
         val fuzzyTarget = extractFuzzyOpenTarget(command)
         if (!fuzzyTarget.isNullOrBlank()) {
             openTarget(fuzzyTarget)
@@ -672,6 +699,24 @@ class IndianAssistantActivity : Activity() {
                 safeStart(Intent(Settings.ACTION_SETTINGS))
             else -> openTarget(command)
         }
+    }
+
+    private fun fuzzyPhraseMatch(command: String, variants: List<String>, threshold: Double): Boolean {
+        if (variants.any { isCloseMatch(command, it, threshold) }) return true
+        val words = command.split(Regex("\\s+")).filter { it.isNotBlank() }
+        for (variant in variants) {
+            val wanted = variant.split(Regex("\\s+")).filter { it.isNotBlank() }
+            if (wanted.size == 1 && words.any { isSmallWordMatch(it, wanted[0]) }) return true
+            val minWindow = maxOf(1, wanted.size - 1)
+            val maxWindow = minOf(words.size, wanted.size + 1)
+            for (windowSize in minWindow..maxWindow) {
+                for (start in 0..(words.size - windowSize)) {
+                    val sample = words.subList(start, start + windowSize).joinToString(" ")
+                    if (isCloseMatch(sample, variant, threshold)) return true
+                }
+            }
+        }
+        return false
     }
 
     private fun isSmallWordMatch(first: String, second: String): Boolean {

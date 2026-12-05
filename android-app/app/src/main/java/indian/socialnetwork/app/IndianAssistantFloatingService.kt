@@ -38,6 +38,7 @@ class IndianAssistantFloatingService : Service() {
             setOnClickListener {
                 val launch = Intent(this@IndianAssistantFloatingService, IndianAssistantActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(IndianAssistantActivity.EXTRA_POPUP, true)
                     putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
                 }
                 startActivity(launch)

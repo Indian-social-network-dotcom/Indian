@@ -144,10 +144,19 @@ class IndianAssistantActivity : Activity() {
 
     private fun hindiRecognizerIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        // Android 14+ can detect whether the user is speaking Hindi or Indian English.
+        // Older versions retain Hindi recognition as the compatible fallback.
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        if (Build.VERSION.SDK_INT >= 34) {
+            putExtra("android.speech.extra.ENABLE_LANGUAGE_DETECTION", true)
+            putStringArrayListExtra(
+                "android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES",
+                arrayListOf("hi-IN", "en-IN")
+            )
+        }
     }
 
     private fun startVoiceCommand() {
@@ -333,30 +342,64 @@ class IndianAssistantActivity : Activity() {
             return
         }
         val command = normalizeCommand(raw)
+            .removePrefix("please ").removePrefix("zara ")
+            .removeSuffix(" please").removeSuffix(" zara")
         if (command.isBlank()) {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
+
+        val homeCommands = listOf(
+            "go home", "go to home", "home", "home page", "homepage",
+            "home screen", "open home", "open home page", "home page open",
+            "होम", "होम पर जाओ", "होम स्क्रीन", "होम पेज", "होम पेज खोलो",
+            "ghar jao", "home par jao"
+        )
+        val torchOnCommands = listOf(
+            "torch on", "turn on torch", "turn torch on", "flashlight on",
+            "light on", "torch chalu karo", "torch chalu", "torch jalao",
+            "light jalao", "टॉर्च ऑन", "टॉर्च चालू", "टॉर्च चालू करो",
+            "टॉर्च जलाओ", "लाइट चालू करो", "लाइट जलाओ"
+        )
+        val torchOffCommands = listOf(
+            "torch off", "turn off torch", "turn torch off", "flashlight off",
+            "light off", "torch band karo", "torch band", "light band karo",
+            "टॉर्च ऑफ", "टॉर्च बंद", "टॉर्च बंद करो", "लाइट बंद करो"
+        )
         when {
-            command in listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "बैक करो") -> {
+            command in listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao") -> {
                 showStatus("Assistant बंद कर रहा हूँ।")
                 finish()
             }
-            command in listOf("go home", "go to home", "home screen", "होम पर जाओ", "होम स्क्रीन") -> {
-                safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            command in homeCommands -> {
+                safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            command in listOf("torch on", "flashlight on", "टॉर्च ऑन", "टॉर्च चालू करो") -> setTorch(true)
-            command in listOf("torch off", "flashlight off", "टॉर्च ऑफ", "टॉर्च बंद करो") -> setTorch(false)
-            command in listOf("torch", "flashlight", "टॉर्च") -> setTorch(!torchOn)
+            command in torchOnCommands || command.contains("torch on") ||
+                command.contains("flashlight on") || command.contains("टॉर्च चालू") ||
+                command.contains("टॉर्च जलाओ") -> setTorch(true)
+            command in torchOffCommands || command.contains("torch off") ||
+                command.contains("flashlight off") || command.contains("टॉर्च बंद") -> setTorch(false)
+            command in listOf("torch", "flashlight", "टॉर्च", "torch toggle", "लाइट") ->
+                setTorch(!torchOn)
             command.contains("take picture") || command.contains("take photo") ||
-                command.contains("फोटो लो") || command.contains("फोटो खींचो") ->
+                command.contains("take a photo") || command.contains("photo lo") ||
+                command.contains("photo kheecho") || command.contains("photo khicho") ||
+                command.contains("tasveer lo") || command.contains("फोटो लो") ||
+                command.contains("फोटो खींचो") || command.contains("तस्वीर लो") ->
                 safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
-            command.contains("record video") || command.contains("वीडियो रिकॉर्ड") ||
-                command.contains("वीडियो बनाओ") -> safeStart(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
+            command.contains("record video") || command.contains("start video") ||
+                command.contains("video banao") || command.contains("video record karo") ||
+                command.contains("वीडियो रिकॉर्ड") || command.contains("वीडियो बनाओ") ->
+                safeStart(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
             command.startsWith("call ") || command.startsWith("कॉल ") ||
-                command.endsWith(" को कॉल लगाओ") || command.endsWith(" को कॉल करो") -> {
+                command.startsWith("phone ") || command.startsWith("फोन ") ||
+                command.endsWith(" को कॉल लगाओ") || command.endsWith(" को कॉल करो") ||
+                command.endsWith(" ko call karo") || command.endsWith(" ko phone karo") -> {
                 val target = command.removePrefix("call ").removePrefix("कॉल ")
-                    .removeSuffix(" को कॉल लगाओ").removeSuffix(" को कॉल करो").trim()
+                    .removePrefix("phone ").removePrefix("फोन ")
+                    .removeSuffix(" को कॉल लगाओ").removeSuffix(" को कॉल करो")
+                    .removeSuffix(" ko call karo").removeSuffix(" ko phone karo").trim()
                 dialTarget(target)
             }
             command.startsWith("open ") || command.startsWith("launch ") ||
@@ -365,17 +408,20 @@ class IndianAssistantActivity : Activity() {
                 command.endsWith(" खोले") || command.endsWith(" खोलें") ||
                 command.endsWith(" kholo") || command.endsWith(" khol do") ||
                 command.endsWith(" khole") || command.endsWith(" chalao") ||
-                command.endsWith(" चलाओ") || command.endsWith(" चला दो") -> {
+                command.endsWith(" चलाओ") || command.endsWith(" चला दो") ||
+                command.endsWith(" open") || command.endsWith(" खोलना") ||
+                command.endsWith(" kholna") -> {
                 val target = command.removePrefix("open ").removePrefix("launch ")
                     .removePrefix("ओपन ").removePrefix("खोलो ")
                     .removeSuffix(" खोलो").removeSuffix(" खोल दो")
                     .removeSuffix(" खोले").removeSuffix(" खोलें")
                     .removeSuffix(" kholo").removeSuffix(" khol do")
                     .removeSuffix(" khole").removeSuffix(" chalao")
-                    .removeSuffix(" चलाओ").removeSuffix(" चला दो").trim()
+                    .removeSuffix(" चलाओ").removeSuffix(" चला दो")
+                    .removeSuffix(" open").removeSuffix(" खोलना").removeSuffix(" kholna").trim()
                 openTarget(target)
             }
-            command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स") ->
+            command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स", "settings kholo", "open settings") ->
                 safeStart(Intent(Settings.ACTION_SETTINGS))
             else -> openTarget(command)
         }

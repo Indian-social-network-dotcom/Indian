@@ -11,6 +11,8 @@ import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -40,6 +42,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 class IndianAssistantActivity : Activity() {
     private lateinit var status: TextView
@@ -53,6 +56,15 @@ class IndianAssistantActivity : Activity() {
     private var textToSpeech: TextToSpeech? = null
     private var popupMode = false
     private var lastCommandWasHindi = true
+    private val micTimeoutHandler = Handler(Looper.getMainLooper())
+    private var speechStarted = false
+    private var stopMicIfSilent = false
+    private val micStartTimeout = Runnable {
+        if (stopMicIfSilent && !speechStarted && !isFinishing) {
+            destroyRecognizer()
+            showStatus("2 सेकंड में बोलना शुरू नहीं हुआ, इसलिए माइक्रोफ़ोन बंद कर दिया गया।", speak = false)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,7 +75,7 @@ class IndianAssistantActivity : Activity() {
         if (applyPageToggle(intent)) return
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
-            startVoiceCommand()
+            startVoiceCommand(requireSpeechStartWithinTwoSeconds = true)
         }
     }
 
@@ -86,7 +98,7 @@ class IndianAssistantActivity : Activity() {
         if (applyPageToggle(intent)) return
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
-            startVoiceCommand()
+            startVoiceCommand(requireSpeechStartWithinTwoSeconds = true)
         }
     }
 
@@ -142,6 +154,9 @@ class IndianAssistantActivity : Activity() {
         }
         root.addView(title, matchWrap())
         root.addView(status, matchWrap())
+        // Tapping the popup body expands the assistant; OK remains a separate close action.
+        root.isClickable = true
+        root.setOnClickListener { expandToFullScreen() }
         // The popup has only one control, at the bottom: OK.
         root.addView(actionButton("OK") { finish() })
         setContentView(root)
@@ -225,6 +240,7 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
         root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
         root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
+        root.addView(actionButton("अपनी Voice Commands बनाएं / बदलें") { showCustomCommandEditor() })
         hindiPackButton = actionButton("हिंदी Offline Voice Pack डाउनलोड करें") { downloadHindiPack() }
         hindiPackButton.visibility = android.view.View.GONE
         root.addView(hindiPackButton)
@@ -271,7 +287,14 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
-    private fun startVoiceCommand(languageCode: String = "hi-IN", retryEnglish: Boolean = true) {
+    private fun startVoiceCommand(
+        languageCode: String = "hi-IN",
+        retryEnglish: Boolean = true,
+        requireSpeechStartWithinTwoSeconds: Boolean = false
+    ) {
+        stopMicIfSilent = requireSpeechStartWithinTwoSeconds
+        speechStarted = false
+        micTimeoutHandler.removeCallbacks(micStartTimeout)
         if (!isAssistantEnabled()) {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
@@ -290,8 +313,14 @@ class IndianAssistantActivity : Activity() {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी, Hinglish या English में कमांड बोलें।", speak = false)
-                    override fun onBeginningOfSpeech() = Unit
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        showStatus("सुन रहा हूँ... हिंदी, Hinglish या English में कमांड बोलें।", speak = false)
+                        if (stopMicIfSilent) micTimeoutHandler.postDelayed(micStartTimeout, 2000L)
+                    }
+                    override fun onBeginningOfSpeech() {
+                        speechStarted = true
+                        micTimeoutHandler.removeCallbacks(micStartTimeout)
+                    }
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
                     override fun onEndOfSpeech() = showStatus("आपकी आवाज़ समझ रहा हूँ...", speak = false)
@@ -299,7 +328,7 @@ class IndianAssistantActivity : Activity() {
                         destroyRecognizer()
                         if (retryEnglish && languageCode == "hi-IN") {
                             showStatus("हिंदी में आवाज़ साफ़ नहीं मिली। अब English में कमांड बोलें।", speak = false)
-                            startVoiceCommand("en-IN", false)
+                            startVoiceCommand("en-IN", false, requireSpeechStartWithinTwoSeconds)
                             return
                         }
                         if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
@@ -325,7 +354,7 @@ class IndianAssistantActivity : Activity() {
                             runCommand(spoken)
                         } else if (retryEnglish && languageCode == "hi-IN") {
                             showStatus("अब English में कमांड बोलें।", speak = false)
-                            startVoiceCommand("en-IN", false)
+                            startVoiceCommand("en-IN", false, requireSpeechStartWithinTwoSeconds)
                         } else showStatus("कोई कमांड नहीं मिली।")
                     }
                     override fun onPartialResults(partialResults: Bundle?) = Unit
@@ -480,6 +509,8 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun destroyRecognizer() {
+        micTimeoutHandler.removeCallbacks(micStartTimeout)
+        stopMicIfSilent = false
         recognizer?.destroy()
         recognizer = null
     }
@@ -500,6 +531,19 @@ class IndianAssistantActivity : Activity() {
             listOf("khol", "batao", "karo", "aaj", "kal", "din", "tarikh", "baje",
                 "chalu", "band", "awaaz", "awaz", "kitne", "kitni", "hai",
                 "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
+        val customCommands = readCustomCommands()
+        val customTarget = customCommands.keys.firstOrNull { alias ->
+            command == alias || (alias.length >= 4 && isCloseMatch(command, alias, 0.82))
+        }?.let { customCommands.optString(it) }
+        if (!customTarget.isNullOrBlank()) {
+            openTarget(customTarget)
+            return
+        }
+        val fuzzyTarget = extractFuzzyOpenTarget(command)
+        if (!fuzzyTarget.isNullOrBlank()) {
+            openTarget(fuzzyTarget)
+            return
+        }
         if (handleWhatsAppCommand(raw.trim())) return
         if (handleIndianChatCommand(raw.trim())) return
         if (handleIndianSectionCommand(command)) return
@@ -616,6 +660,106 @@ class IndianAssistantActivity : Activity() {
                 safeStart(Intent(Settings.ACTION_SETTINGS))
             else -> openTarget(command)
         }
+    }
+
+    private fun extractFuzzyOpenTarget(command: String): String? {
+        val words = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.size < 2) return null
+        val first = words.first()
+        if (listOf("open", "launch", "start", "khol", "kholo", "kholna", "chalao", "ओपन", "खोलो", "चलाओ")
+                .any { first == it || isCloseMatch(first, it, 0.62) }) {
+            return words.drop(1).joinToString(" ").takeIf { it.isNotBlank() }
+        }
+        val last = words.last()
+        if (listOf("open", "kholo", "khol", "kholna", "chalao", "खोलो", "खोलें", "चलाओ")
+                .any { last == it || isCloseMatch(last, it, 0.68) }) {
+            return words.dropLast(1).joinToString(" ").takeIf { it.isNotBlank() }
+        }
+        if (words.size >= 3) {
+            val lastTwo = words.takeLast(2).joinToString(" ")
+            if (listOf("khol do", "खोल दो", "open it").any { isCloseMatch(lastTwo, it, 0.72) }) {
+                return words.dropLast(2).joinToString(" ").takeIf { it.isNotBlank() }
+            }
+        }
+        return null
+    }
+
+    private fun readCustomCommands(): JSONObject {
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_CUSTOM_COMMANDS, "{}") ?: "{}"
+        return try { JSONObject(saved) } catch (_: Exception) { JSONObject() }
+    }
+
+    private fun showCustomCommandEditor() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 12, 32, 4)
+        }
+        val aliasInput = EditText(this).apply {
+            hint = "अपनी पसंद का शब्द या वाक्य लिखें"
+            contentDescription = "वह शब्द या वाक्य जिसे बोलकर ऐप खुलेगा"
+        }
+        val targetInput = EditText(this).apply {
+            hint = "किस ऐप को खोलना है? जैसे YouTube"
+            contentDescription = "ऐप का नाम जिसे खोलना है"
+        }
+        layout.addView(aliasInput, matchWrap())
+        layout.addView(targetInput, matchWrap())
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("अपनी Voice Command बनाएं")
+            .setMessage("उदाहरण: कमांड में Y लिखें और ऐप में YouTube लिखें। फिर Y बोलने पर YouTube खुलेगा।")
+            .setView(layout)
+            .setPositiveButton("सेव करें", null)
+            .setNeutralButton("मेरी Custom Commands देखें", null)
+            .setNegativeButton("बंद करें", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val alias = normalizeCommand(aliasInput.text.toString())
+                val target = targetInput.text.toString().trim()
+                if (alias.isBlank() || target.isBlank()) {
+                    showStatus("कमांड और ऐप का नाम दोनों भरें।", speak = false)
+                    return@setOnClickListener
+                }
+                val commands = readCustomCommands()
+                commands.put(alias, target)
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putString(KEY_CUSTOM_COMMANDS, commands.toString()).apply()
+                showStatus("आपकी Custom Command सेव हो गई है।")
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val commands = readCustomCommands()
+                if (commands.length() == 0) {
+                    showStatus("अभी कोई Custom Command सेव नहीं है।", speak = false)
+                } else {
+                    val aliases = mutableListOf<String>()
+                    val targets = mutableListOf<String>()
+                    val iterator = commands.keys()
+                    while (iterator.hasNext()) {
+                        val key = iterator.next()
+                        aliases.add(key)
+                        targets.add(commands.optString(key))
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("सेव की गई Custom Commands")
+                        .setItems(aliases.mapIndexed { i, key -> "$key — ${targets[i]} (हटाने के लिए चुनें)" }.toTypedArray()) { _, which ->
+                            AlertDialog.Builder(this)
+                                .setMessage("क्या आप '${aliases[which]}' कमांड हटाना चाहते हैं?")
+                                .setPositiveButton("हटाएँ") { _, _ ->
+                                    commands.remove(aliases[which])
+                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                        .putString(KEY_CUSTOM_COMMANDS, commands.toString()).apply()
+                                    showStatus("Custom Command हटा दी गई है।")
+                                }
+                                .setNegativeButton("रहने दें", null)
+                                .show()
+                        }
+                        .setNegativeButton("बंद करें", null)
+                        .show()
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun handleIndianSectionCommand(command: String): Boolean {
@@ -1485,6 +1629,7 @@ class IndianAssistantActivity : Activity() {
         private const val PREFS = "indian_assistant"
         private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"
         private const val KEY_FLOATING = "floating_enabled"
+        private const val KEY_CUSTOM_COMMANDS = "custom_voice_commands"
         private const val KEY_HINDI_PACK_READY = "hindi_offline_pack_ready"
         private const val REQUEST_AUDIO = 7101
         private const val REQUEST_CAMERA = 7102

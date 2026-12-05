@@ -71,12 +71,14 @@ class IndianAssistantActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(28, 32, 28, 28)
+            setBackgroundColor(0xFFF3F6FC.toInt())
         }
         val title = TextView(this).apply {
             text = "Indian Assistant"
-            textSize = 26f
+            textSize = 28f
+            setTextColor(0xFF173B70.toInt())
             gravity = Gravity.CENTER_VERTICAL
-            contentDescription = "Indian Assistant"
+            contentDescription = "Indian Assistant. आपका स्मार्ट वॉइस सहायक।"
             if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
@@ -107,6 +109,14 @@ class IndianAssistantActivity : Activity() {
             accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         root.addView(title, matchWrap())
+        val welcome = TextView(this).apply {
+            text = "हिंदी • Hinglish • English\nबोलकर या लिखकर फोन चलाएँ।"
+            textSize = 17f
+            setTextColor(0xFF334155.toInt())
+            setPadding(0, 0, 0, 22)
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        root.addView(welcome, matchWrap())
         root.addView(commandLabel, matchWrap())
         root.addView(commandInput, matchWrap())
         root.addView(actionButton("कमांड चलाएँ") {
@@ -122,6 +132,9 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("फ़्लोटिंग बटन चालू / बंद") { toggleFloatingButton() })
         root.addView(actionButton("Default Assistant सेटिंग्स") {
             openDefaultAssistantSettings()
+        })
+        root.addView(actionButton("Default Assistant में Indian कैसे चुनें?") {
+            showDefaultAssistantGuide()
         })
         root.addView(status, matchWrap())
         val scroll = ScrollView(this).apply { addView(root) }
@@ -218,33 +231,31 @@ class IndianAssistantActivity : Activity() {
 
     private fun showCommandList() {
         val items = listOf(
-            "वापस जाओ। पिछली स्क्रीन बंद करें।",
-            "होम पर जाओ। फ़ोन की Home स्क्रीन खोलें।",
-            "टॉर्च चालू करो। फ़्लैशलाइट चालू करें।",
-            "टॉर्च बंद करो। फ़्लैशलाइट बंद करें।",
-            "टॉर्च। टॉर्च की स्थिति बदलें।",
-            "फोटो लो या फोटो खींचो। कैमरा खोलें।",
-            "वीडियो रिकॉर्ड करो या वीडियो बनाओ। वीडियो कैमरा खोलें।",
-            "कॉल [नाम]। Contact का नंबर Dialer में खोलें।",
-            "[नाम] को कॉल करो। Contact का नंबर Dialer में खोलें।",
-            "खोलो [ऐप का नाम] या ओपन [ऐप का नाम]। Installed ऐप खोलें।",
-            "[ऐप का नाम] खोलो, खोल दो या चलाओ। ऐप खोलें।",
-            "सेटिंग्स। फ़ोन की Settings खोलें।",
-            "Wi-Fi खोलो या open Wi-Fi। Wi-Fi Settings खोलें।",
-            "Bluetooth खोलो या open Bluetooth। Bluetooth Settings खोलें।",
-            "Display खोलो या open display। Display Settings खोलें।",
-            "Sound खोलो या open sound। Sound Settings खोलें।",
-            "Battery खोलो या open battery। Battery Settings खोलें।",
-            "Location खोलो या open location। Location Settings खोलें।",
-            "Accessibility खोलो या open accessibility। Accessibility Settings खोलें।",
-            "Notifications खोलो या open notifications। App Notifications Settings खोलें।",
-            "Open [website]। वेबसाइट खोलें, जैसे youtube.com।",
-            "YouTube। YouTube ऐप खोलें।",
-            "Date and time खोलो। Date and Time Settings खोलें।",
-            "About phone खोलो। फ़ोन की जानकारी खोलें।",
-            "Storage खोलो। Storage Settings खोलें।",
-            "Developer options खोलो। Developer Settings खोलें।",
-            "Assistant सेटिंग्स खोलो। Default Assistant Settings खोलें।"
+            "Back, वापस जाओ, पीछे जाओ। पिछली स्क्रीन पर जाएँ।",
+            "Home, Home page open, होम पर जाओ। फोन की Home Screen खोलें।",
+            "Torch on, Light jalao, टॉर्च चालू करो।",
+            "Torch off, Light band karo, टॉर्च बंद करो।",
+            "Take photo, Photo lo, फोटो खींचो। कैमरा फोटो मोड में खोलें।",
+            "Record video, Video banao, वीडियो रिकॉर्ड करो। वीडियो कैमरा खोलें।",
+            "Call [नाम], [नाम] को कॉल करो, Call [नाम] ko। Contact खोजें।",
+            "Open [ऐप], [ऐप] kholo, [ऐप] open। इंस्टॉल ऐप खोलें।",
+            "किसी भी इंस्टॉल ऐप का नाम बोलें। जैसे Paytm, PhonePe या Instagram।",
+            "Open Settings, सेटिंग्स खोलो। फोन की Settings खोलें।",
+            "Open Sound Settings, Sound setting open, आवाज की सेटिंग खोलो।",
+            "Open Display Settings, Display setting open।",
+            "Open Wi-Fi Settings, Wi-Fi kholo, वाईफाई सेटिंग खोलो।",
+            "Open Bluetooth Settings, Bluetooth kholo।",
+            "Open Battery Settings, Battery kholo।",
+            "Open Location Settings, Location kholo।",
+            "Open Accessibility Settings, Accessibility kholo।",
+            "Open Notification Settings, Notifications kholo।",
+            "Open Date and Time Settings, तारीख और समय की सेटिंग खोलो।",
+            "About phone kholo, Storage kholo, Developer options kholo।",
+            "Open [website], वेबसाइट खोलो। जैसे youtube.com।",
+            "YouTube kholo, यूट्यूब खोलो, Open YouTube।",
+            "WhatsApp message share [मैसेज]। WhatsApp में मैसेज चुनकर भेजने की स्क्रीन खोलें।",
+            "Hindi, Hinglish या English में एक ही कमांड अलग तरीके से बोल सकते हैं।",
+            "Default Assistant Settings खोलो। Android में Indian को Default Assistant चुनें।"
         )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -540,6 +551,7 @@ class IndianAssistantActivity : Activity() {
         val cleanTarget = normalizeCommand(target)
             .removePrefix("please ").removePrefix("zara ")
             .removeSuffix(" please").removeSuffix(" zara")
+            .removeSuffix(" application").removeSuffix(" app")
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
         val settings = mapOf(
@@ -811,6 +823,22 @@ class IndianAssistantActivity : Activity() {
 
         refreshVoiceAssistantFloatingButton()
         showStatus("Indian Assistant और floating button चालू हैं।")
+    }
+
+    private fun showDefaultAssistantGuide() {
+        AlertDialog.Builder(this)
+            .setTitle("Indian को Default Assistant बनाएँ")
+            .setMessage(
+                "1. नीचे Settings खोलें।\\n" +
+                "2. Apps या Default apps चुनें।\\n" +
+                "3. Digital assistant app / Assist app खोलें।\\n" +
+                "4. सूची में Indian Assistant चुनें।\\n" +
+                "5. वापस आकर Floating Button चालू करें।\\n\\n" +
+                "फोन के Android version के अनुसार विकल्पों के नाम थोड़े अलग हो सकते हैं।"
+            )
+            .setPositiveButton("Settings खोलें") { _, _ -> openDefaultAssistantSettings() }
+            .setNegativeButton("बंद करें", null)
+            .show()
     }
 
     private fun openDefaultAssistantSettings() {

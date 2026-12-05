@@ -83,6 +83,12 @@ class IndianAssistantFloatingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false)) {
+            stopSelf()
+            return
+        }
         startAssistantForegroundNotification()
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -129,6 +135,12 @@ class IndianAssistantFloatingService : Service() {
     // Keep the floating shortcut alive if Android reclaims the app process.
     // Android can recreate this foreground service with a null restart intent.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         ensureFloatingButton()
         healthHandler.removeCallbacks(floatingHealthCheck)
         healthHandler.postDelayed(floatingHealthCheck, 10000L)

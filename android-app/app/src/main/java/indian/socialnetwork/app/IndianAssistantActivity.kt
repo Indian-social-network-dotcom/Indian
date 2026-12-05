@@ -33,6 +33,7 @@ class IndianAssistantActivity : Activity() {
     private lateinit var commandInput: EditText
     private var recognizer: SpeechRecognizer? = null
     private var torchOn = false
+    private var pendingTorchState: Boolean? = null
     private var pendingContact: String? = null
     private var pendingWhatsApp: Pair<String, String>? = null
     private lateinit var hindiPackButton: Button
@@ -363,7 +364,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
-        if (handleWhatsAppCommand(command)) return
+        if (handleWhatsAppCommand(raw.trim())) return
 
         val homeCommands = listOf(
             "go home", "go to home", "home", "home page", "homepage",
@@ -444,16 +445,17 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun handleWhatsAppCommand(command: String): Boolean {
+        val spoken = command.trim().replace(Regex("\\s+"), " ")
         val patterns = listOf(
-            Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$"),
-            Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$"),
+            Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सऐप पर मैसेज भेजो (.+)$"),
-            Regex("^send whatsapp message to (.+?) saying (.+)$"),
-            Regex("^whatsapp message to (.+?) saying (.+)$")
+            Regex("^send whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE)
         )
         for (pattern in patterns) {
-            val match = pattern.matchEntire(command)
+            val match = pattern.matchEntire(spoken)
             if (match != null) {
                 sendWhatsAppToContact(match.groupValues[1].trim(), match.groupValues[2].trim())
                 return true
@@ -531,10 +533,10 @@ class IndianAssistantActivity : Activity() {
         }
         val url = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
         val whatsappIntent = Intent(Intent.ACTION_VIEW, url).setPackage("com.whatsapp")
-        try {
+        if (whatsappIntent.resolveActivity(packageManager) != null) {
             safeStart(whatsappIntent)
             showStatus("WhatsApp में message तैयार है। भेजने से पहले message जाँचकर Send दबाएँ।")
-        } catch (_: Exception) {
+        } else {
             safeStart(Intent(Intent.ACTION_VIEW, url))
         }
     }
@@ -558,8 +560,9 @@ class IndianAssistantActivity : Activity() {
 
     private fun setTorch(enabled: Boolean) {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            pendingTorchState = enabled
             requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
-            showStatus("टॉर्च के लिए Camera permission दें, फिर कमांड दोबारा बोलें।")
+            showStatus("टॉर्च के लिए Camera permission दें। अनुमति मिलते ही टॉर्च चालू या बंद होगी।")
             return
         }
         try {
@@ -1009,7 +1012,12 @@ class IndianAssistantActivity : Activity() {
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
         when (requestCode) {
             REQUEST_AUDIO -> if (granted) startVoiceCommand() else showStatus("Microphone permission नहीं मिली।")
-            REQUEST_CAMERA -> if (granted) showStatus("अब torch command दोबारा बोलें।") else showStatus("Camera permission नहीं मिली।")
+            REQUEST_CAMERA -> {
+                val requestedTorch = pendingTorchState
+                pendingTorchState = null
+                if (granted && requestedTorch != null) setTorch(requestedTorch)
+                else if (!granted) showStatus("Camera permission नहीं मिली।")
+            }
             REQUEST_CONTACTS -> {
                 val whatsapp = pendingWhatsApp
                 pendingWhatsApp = null

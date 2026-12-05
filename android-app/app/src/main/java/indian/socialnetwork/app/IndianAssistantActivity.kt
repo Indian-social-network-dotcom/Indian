@@ -749,8 +749,14 @@ class IndianAssistantActivity : Activity() {
         return null
     }
 
+    private fun customCommandsPreferenceKey(): String {
+        val userId = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString("assistant_user_uid", "guest").orEmpty().ifBlank { "guest" }
+        return "${KEY_CUSTOM_COMMANDS}_$userId"
+    }
+
     private fun readCustomCommands(): JSONObject {
-        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_CUSTOM_COMMANDS, "{}") ?: "{}"
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(customCommandsPreferenceKey(), "{}") ?: "{}"
         return try { JSONObject(saved) } catch (_: Exception) { JSONObject() }
     }
 
@@ -788,7 +794,7 @@ class IndianAssistantActivity : Activity() {
                 val commands = readCustomCommands()
                 commands.put(alias, target)
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString(KEY_CUSTOM_COMMANDS, commands.toString()).apply()
+                    .putString(customCommandsPreferenceKey(), commands.toString()).apply()
                 showStatus("आपकी Custom Command सेव हो गई है।")
                 dialog.dismiss()
             }
@@ -813,7 +819,7 @@ class IndianAssistantActivity : Activity() {
                                 .setPositiveButton("हटाएँ") { _, _ ->
                                     commands.remove(aliases[which])
                                     getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                        .putString(KEY_CUSTOM_COMMANDS, commands.toString()).apply()
+                                        .putString(customCommandsPreferenceKey(), commands.toString()).apply()
                                     showStatus("Custom Command हटा दी गई है।")
                                 }
                                 .setNegativeButton("रहने दें", null)

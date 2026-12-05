@@ -605,20 +605,24 @@ class IndianAssistantActivity : Activity() {
     private fun handleIndianSectionCommand(command: String): Boolean {
         val text = command.trim()
         val section = when {
-            text.contains("help section") || text == "help" || text.contains("help kholo") ||
+            text.contains("help section") || text == "help" || text == "open help" ||
+                text.contains("open help") || text.contains("help kholo") ||
                 text.contains("help open") || text.contains("हेल्प सेक्शन") ||
                 text.contains("मदद सेक्शन") || text.contains("मदद खोलो") -> "help"
-            text.contains("messages section") || text == "messages" || text.contains("message section") ||
+            text.contains("messages section") || text == "messages" || text == "open messages" ||
+                text == "open message" || text.contains("message section") ||
                 text.contains("messages kholo") || text.contains("मैसेज सेक्शन") ||
                 text.contains("मैसेज खोलो") || text.contains("संदेश सेक्शन") -> "messages"
             text.contains("games section") || text.contains("game section") || text == "games" ||
+                text == "open games" || text == "open game" ||
                 text.contains("games zone") || text.contains("game zone") ||
                 text.contains("गेम सेक्शन") || text.contains("गेम्स सेक्शन") ||
                 text.contains("गेम जोन") -> "games"
             text.contains("notification section") || text.contains("notifications section") ||
-                text == "notifications" || text.contains("notification kholo") ||
+                text == "notifications" || text == "open notifications" ||
+                text == "open notification" || text.contains("notification kholo") ||
                 text.contains("नोटिफिकेशन सेक्शन") || text.contains("सूचना सेक्शन") -> "notifications"
-            text.contains("profile section") || text == "profile" ||
+            text.contains("profile section") || text == "profile" || text == "open profile" ||
                 text.contains("प्रोफाइल सेक्शन") || text.contains("प्रोफाइल खोलो") -> "profile"
             text.contains("home section") || text.contains("home page") || text == "home" ||
                 text.contains("homepage") || text.contains("होम पेज") ||
@@ -663,9 +667,13 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun handleInformationCommand(command: String): Boolean {
+        val lower = command.lowercase(Locale.ROOT)
+        if (lower.startsWith("open ") || lower.startsWith("launch ") ||
+            lower.startsWith("खोलो ") || lower.startsWith("ओपन ") ||
+            lower.contains("settings") || lower.contains("setting") ||
+            lower.contains("सेटिंग")) return false
         val locale = if (lastCommandWasHindi) Locale("hi", "IN") else Locale("en", "IN")
         val today = Calendar.getInstance()
-        val lower = command.lowercase(Locale.ROOT)
         val dayWords = listOf("what day", "which day", "day today", "aaj kaun sa din",
             "aaj konsa din", "aaj ka din", "aaj kaun sa day", "kaunsa din",
             "din batao", "din kya hai", "दिन बताओ", "कौन सा दिन", "कौन-सा दिन", "आज कौन")

@@ -426,8 +426,12 @@ class IndianAssistantActivity : Activity() {
                     .removeSuffix(" ko call karo").removeSuffix(" ko phone karo").trim()
                 dialTarget(target)
             }
-            command.startsWith("open ") || command.startsWith("launch ") ||
-                command.startsWith("ओपन ") || command.startsWith("खोलो ") ||
+            command.startsWith("open ") || command.startsWith("open the ") ||
+                command.startsWith("launch ") || command.startsWith("start ") ||
+                command.startsWith("khol do ") || command.startsWith("kholna ") ||
+                command.startsWith("chalao ") || command.startsWith("ओपन ") ||
+                command.startsWith("खोलो ") || command.startsWith("खोल दो ") ||
+                command.startsWith("चलाओ ") ||
                 command.endsWith(" खोलो") || command.endsWith(" खोल दो") ||
                 command.endsWith(" खोले") || command.endsWith(" खोलें") ||
                 command.endsWith(" kholo") || command.endsWith(" khol do") ||
@@ -435,8 +439,12 @@ class IndianAssistantActivity : Activity() {
                 command.endsWith(" चलाओ") || command.endsWith(" चला दो") ||
                 command.endsWith(" open") || command.endsWith(" खोलना") ||
                 command.endsWith(" kholna") -> {
-                val target = command.removePrefix("open ").removePrefix("launch ")
-                    .removePrefix("ओपन ").removePrefix("खोलो ")
+                val target = command.removePrefix("open the ").removePrefix("open ")
+                    .removePrefix("launch ").removePrefix("start ")
+                    .removePrefix("khol do ").removePrefix("kholna ")
+                    .removePrefix("chalao ").removePrefix("ओपन ")
+                    .removePrefix("खोलो ").removePrefix("खोल दो ")
+                    .removePrefix("चलाओ ")
                     .removeSuffix(" खोलो").removeSuffix(" खोल दो")
                     .removeSuffix(" खोले").removeSuffix(" खोलें")
                     .removeSuffix(" kholo").removeSuffix(" khol do")
@@ -458,7 +466,10 @@ class IndianAssistantActivity : Activity() {
             Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सऐप पर मैसेज भेजो (.+)$"),
+            Regex("^(.+?) को whatsapp पर message भेजो (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp पर मैसेज भेजो (.+)$", RegexOption.IGNORE_CASE),
             Regex("^send whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^send whatsapp message to (.+?) text (.+)$", RegexOption.IGNORE_CASE),
             Regex("^whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE)
         )
         for (pattern in patterns) {
@@ -473,9 +484,10 @@ class IndianAssistantActivity : Activity() {
             "whatsapp message share ", "share whatsapp message ",
             "व्हाट्सएप मैसेज शेयर ", "व्हाट्सऐप मैसेज शेयर "
         )
-        val prefix = sharePrefixes.firstOrNull { command.startsWith(it) }
+        val lowerSpoken = spoken.lowercase(Locale.ROOT)
+        val prefix = sharePrefixes.firstOrNull { lowerSpoken.startsWith(it) }
         if (prefix != null) {
-            shareWhatsAppText(command.removePrefix(prefix).trim())
+            shareWhatsAppText(spoken.substring(prefix.length).trim())
             return true
         }
         return false
@@ -747,8 +759,10 @@ class IndianAssistantActivity : Activity() {
             "लोकेशन सेटिंग" to Settings.ACTION_LOCATION_SOURCE_SETTINGS
         )
         val normalizedTarget = cleanTarget
-            .removePrefix("open ").removePrefix("launch ").removePrefix("ओपन ")
-            .removePrefix("kholo ").removePrefix("खोलो ")
+            .removePrefix("open the ").removePrefix("open ").removePrefix("launch ")
+            .removePrefix("start ").removePrefix("khol do ").removePrefix("kholna ")
+            .removePrefix("chalao ").removePrefix("ओपन ").removePrefix("खोलो ")
+            .removePrefix("खोल दो ").removePrefix("चलाओ ")
             .removeSuffix(" open").removeSuffix(" kholo").removeSuffix(" खोलो")
             .removeSuffix(" खोलें").removeSuffix(" खोल दो").trim()
         if (normalizedTarget in listOf("home", "home page", "homepage", "home screen", "होम", "होम पेज", "होम स्क्रीन")) {

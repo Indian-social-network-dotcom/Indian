@@ -249,33 +249,50 @@ class MainActivity : Activity() {
                       return (c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 2304 && c <= 2431);
                     }).join('');
                   }
-                  var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData)) ? peopleData : [];
-                  var key = norm(wanted);
-                  var exact = people.filter(function(p) { return norm(p.name) === key; });
-                  var matches = exact.length ? exact : people.filter(function(p) {
-                    var n = norm(p.name); return n && (n.indexOf(key) >= 0 || key.indexOf(n) >= 0);
-                  });
-                  if (matches.length === 1 && typeof window.openConversation === 'function') {
-                    window.openConversation(matches[0].id);
-                    window.setTimeout(function() {
-                      var box = document.getElementById('messageText');
-                      if (box) {
-                        box.value = message;
-                        box.dispatchEvent(new Event('input', {bubbles:true}));
-                        box.focus();
-                      }
-                    }, 350);
-                  } else {
-                    var search = document.getElementById('messageSearchBox');
-                    if (search) {
-                      search.value = wanted;
-                      search.dispatchEvent(new Event('input', {bubbles:true}));
+                  function tryOpenChat(attempt) {
+                    if (Array.isArray(window.indianFirebasePublicProfiles) &&
+                        typeof window.addFirebasePeopleToIndian === 'function') {
+                      window.addFirebasePeopleToIndian(window.indianFirebasePublicProfiles);
                     }
-                    var status = document.getElementById('firebaseMessageStatus');
-                    if (status) status.textContent = matches.length
-                      ? 'इस नाम से एक से अधिक संपर्क मिले। सही व्यक्ति चुनें।'
-                      : 'Indian पर यह नाम नहीं मिला। Messages में नाम खोजें।';
+                    var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData)) ? peopleData : [];
+                    var key = norm(wanted);
+                    var exact = people.filter(function(p) { return norm(p.name) === key; });
+                    var matches = exact.length ? exact : people.filter(function(p) {
+                      var n = norm(p.name); return n && (n.indexOf(key) >= 0 || key.indexOf(n) >= 0);
+                    });
+                    if (matches.length === 1 && typeof window.openConversation === 'function') {
+                      window.openConversation(matches[0].id);
+                      window.setTimeout(function() {
+                        var box = document.getElementById('messageText');
+                        if (box) {
+                          box.value = message;
+                          box.dispatchEvent(new Event('input', {bubbles:true}));
+                          box.focus();
+                        }
+                      }, 350);
+                      return;
+                    }
+                    if (matches.length > 1 || attempt >= 8) {
+                      var search = document.getElementById('messageUserSearch');
+                      if (search) {
+                        search.value = wanted;
+                        if (typeof window.searchRegisteredUsersForMessages === 'function') {
+                          window.searchRegisteredUsersForMessages();
+                        }
+                      }
+                      var results = document.getElementById('messageUserResults');
+                      if (results && matches.length > 1) {
+                        results.setAttribute('aria-live', 'polite');
+                        results.insertAdjacentText('afterbegin', 'इस नाम से एक से अधिक संपर्क मिले। सही व्यक्ति चुनें। ');
+                      }
+                      if (results && matches.length === 0) {
+                        results.textContent = 'Indian पर यह नाम नहीं मिला। नाम की spelling जाँचें।';
+                      }
+                      return;
+                    }
+                    window.setTimeout(function() { tryOpenChat(attempt + 1); }, 450);
                   }
+                  tryOpenChat(0);
                 })();
             """.trimIndent()
             webView.evaluateJavascript(script, null)

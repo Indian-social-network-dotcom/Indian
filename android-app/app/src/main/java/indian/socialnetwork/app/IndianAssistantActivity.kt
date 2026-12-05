@@ -237,9 +237,12 @@ class IndianAssistantActivity : Activity() {
         root.addView(actionButton("कमांड चलाएँ") {
             runCommand(commandInput.text.toString())
         })
-        root.addView(actionButton("Assistant चालू करें") { setAssistantEnabled(true) })
+        root.addView(actionButton("Assistant चालू करें") {
+            setAssistantEnabled(true)
+            startVoiceCommand(requireSpeechStartWithinTwoSeconds = true)
+        })
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
-        root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand() })
+        root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand(requireSpeechStartWithinTwoSeconds = true) })
         root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
         root.addView(actionButton("अपनी Voice Commands बनाएं / बदलें") { showCustomCommandEditor() })
         hindiPackButton = actionButton("हिंदी Offline Voice Pack डाउनलोड करें") { downloadHindiPack() }

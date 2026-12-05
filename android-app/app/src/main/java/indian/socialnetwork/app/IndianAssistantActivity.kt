@@ -237,8 +237,9 @@ class IndianAssistantActivity : Activity() {
             "Home, Home page open, होम पर जाओ। फोन की Home Screen खोलें।",
             "Torch on, Light jalao, टॉर्च चालू करो।",
             "Torch off, Light band karo, टॉर्च बंद करो।",
-            "Take photo, Photo lo, फोटो खींचो। कैमरा फोटो मोड में खोलें।",
-            "Record video, Video banao, वीडियो रिकॉर्ड करो। वीडियो कैमरा खोलें।",
+            "Take photo, Photo lo, फोटो खींचो। फोटो अपने आप लेकर Gallery में सेव करें।",
+            "Record video, Video banao, वीडियो रिकॉर्ड करो। रिकॉर्डिंग अपने आप शुरू होगी।",
+            "Stop video, Stop recording, वीडियो बंद करो। रिकॉर्डिंग रोककर वीडियो सेव करें।",
             "Call [नाम], [नाम] को कॉल करो, Call [नाम] ko। Contact खोजें।",
             "Open [ऐप], [ऐप] kholo, [ऐप] open। इंस्टॉल ऐप खोलें।",
             "किसी भी इंस्टॉल ऐप का नाम बोलें। जैसे Paytm, PhonePe या Instagram।",
@@ -399,16 +400,22 @@ class IndianAssistantActivity : Activity() {
                 command.contains("flashlight off") || command.contains("टॉर्च बंद") -> setTorch(false)
             command in listOf("torch", "flashlight", "टॉर्च", "torch toggle", "लाइट") ->
                 setTorch(!torchOn)
+            command.contains("stop video") || command.contains("stop recording") ||
+                command.contains("video band karo") || command.contains("recording band karo") ||
+                command.contains("वीडियो बंद करो") || command.contains("रिकॉर्डिंग बंद करो") -> {
+                sendBroadcast(Intent(IndianCameraCaptureActivity.ACTION_STOP_VIDEO).setPackage(packageName))
+                showStatus("वीडियो रिकॉर्डिंग बंद करने का आदेश भेज दिया है।")
+            }
             command.contains("take picture") || command.contains("take photo") ||
                 command.contains("take a photo") || command.contains("photo lo") ||
                 command.contains("photo kheecho") || command.contains("photo khicho") ||
                 command.contains("tasveer lo") || command.contains("फोटो लो") ||
                 command.contains("फोटो खींचो") || command.contains("तस्वीर लो") ->
-                safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+                openCameraCapture(video = false)
             command.contains("record video") || command.contains("start video") ||
                 command.contains("video banao") || command.contains("video record karo") ||
                 command.contains("वीडियो रिकॉर्ड") || command.contains("वीडियो बनाओ") ->
-                safeStart(Intent(MediaStore.ACTION_VIDEO_CAPTURE))
+                openCameraCapture(video = true)
             command.startsWith("call ") || command.startsWith("कॉल ") ||
                 command.startsWith("phone ") || command.startsWith("फोन ") ||
                 command.endsWith(" को कॉल लगाओ") || command.endsWith(" को कॉल करो") ||
@@ -556,6 +563,13 @@ class IndianAssistantActivity : Activity() {
         } else {
             showStatus("WhatsApp इस फोन में इंस्टॉल नहीं है।")
         }
+    }
+
+    private fun openCameraCapture(video: Boolean) {
+        val captureIntent = Intent(this, IndianCameraCaptureActivity::class.java).apply {
+            putExtra(IndianCameraCaptureActivity.EXTRA_VIDEO_MODE, video)
+        }
+        safeStart(captureIntent)
     }
 
     private fun setTorch(enabled: Boolean) {

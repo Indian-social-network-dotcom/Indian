@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import com.onesignal.OneSignal
 import org.json.JSONTokener
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -27,6 +28,9 @@ class MainActivity : Activity() {
     private var pendingGeolocationOrigin: String? = null
     private val authSyncHandler = Handler(Looper.getMainLooper())
     private var lastOneSignalUid: String? = null
+    private var pendingAssistantSection: String? = null
+    private var pendingAssistantChatName: String? = null
+    private var pendingAssistantChatMessage: String? = null
 
     private val oneSignalIdentitySync = object : Runnable {
         override fun run() {
@@ -43,6 +47,11 @@ class MainActivity : Activity() {
 
                 // null means the website auth module has not initialized yet.
                 // An empty string means the website has confirmed the user is signed out.
+                if (uid != null) {
+                    getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                        .putString("assistant_user_uid", uid).apply()
+                }
+
                 if (uid != null && uid != lastOneSignalUid) {
                     if (uid.isNotEmpty()) {
                         OneSignal.login("indian_firebase_$uid")
@@ -97,6 +106,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 syncAssistantStateToPage()
+                applyPendingAssistantNavigation()
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -199,6 +209,112 @@ class MainActivity : Activity() {
 
         requestStartupMediaPermissionsIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
+        captureAssistantNavigation(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureAssistantNavigation(intent)
+    }
+
+    private fun captureAssistantNavigation(incoming: Intent?) {
+        if (incoming == null || !incoming.hasExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)) return
+        pendingAssistantSection = incoming.getStringExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)
+        pendingAssistantChatName = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_NAME)
+        pendingAssistantChatMessage = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_MESSAGE)
+        if (::webView.isInitialized && !webView.url.isNullOrBlank()) applyPendingAssistantNavigation()
+    }
+
+    private fun applyPendingAssistantNavigation() {
+        val section = pendingAssistantSection ?: return
+        if (!::webView.isInitialized || webView.url.isNullOrBlank()) return
+        val currentUri = Uri.parse(webView.url)
+        if (currentUri.host != INDIAN_HOST || currentUri.path.orEmpty().endsWith("/games.html")) {
+            webView.loadUrl("https://indian-social-network-dotcom.github.io/Indian/")
+            return
+        }
+        val chatName = pendingAssistantChatName
+        val chatMessage = pendingAssistantChatMessage
+        pendingAssistantSection = null
+        pendingAssistantChatName = null
+        pendingAssistantChatMessage = null
+
+        if (chatName != null && chatMessage != null) {
+            val nameJson = JSONObject.quote(chatName)
+            val messageJson = JSONObject.quote(chatMessage)
+            val script = """
+                (function() {
+                  if (typeof window.openMessages === 'function') window.openMessages();
+                  var wanted = $nameJson;
+                  var message = $messageJson;
+                  function norm(v) {
+                    return Array.from(String(v || '').toLocaleLowerCase()).filter(function(ch) {
+                      var c = ch.charCodeAt(0);
+                      return (c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 2304 && c <= 2431);
+                    }).join('');
+                  }
+                  function tryOpenChat(attempt) {
+                    if (Array.isArray(window.indianFirebasePublicProfiles) &&
+                        typeof window.addFirebasePeopleToIndian === 'function') {
+                      window.addFirebasePeopleToIndian(window.indianFirebasePublicProfiles);
+                    }
+                    var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData))
+                      ? peopleData.filter(function(p) { return !!p.firebaseUid; }) : [];
+                    var key = norm(wanted);
+                    var exact = people.filter(function(p) { return norm(p.name) === key; });
+                    var matches = exact.length ? exact : people.filter(function(p) {
+                      var n = norm(p.name); return n && (n.indexOf(key) >= 0 || key.indexOf(n) >= 0);
+                    });
+                    if (matches.length === 1 && typeof window.openConversation === 'function') {
+                      window.openConversation(matches[0].id);
+                      window.setTimeout(function() {
+                        var box = document.getElementById('messageText');
+                        if (box) {
+                          box.value = message;
+                          box.dispatchEvent(new Event('input', {bubbles:true}));
+                          box.focus();
+                        }
+                      }, 350);
+                      return;
+                    }
+                    if (matches.length > 1 || attempt >= 8) {
+                      var search = document.getElementById('messageUserSearch');
+                      if (search) {
+                        search.value = wanted;
+                        if (typeof window.searchRegisteredUsersForMessages === 'function') {
+                          window.searchRegisteredUsersForMessages();
+                        }
+                      }
+                      var results = document.getElementById('messageUserResults');
+                      if (results && matches.length > 1) {
+                        results.setAttribute('aria-live', 'polite');
+                        results.insertAdjacentText('afterbegin', 'इस नाम से एक से अधिक संपर्क मिले। सही व्यक्ति चुनें। ');
+                      }
+                      if (results && matches.length === 0) {
+                        results.textContent = 'Indian पर यह नाम नहीं मिला। नाम की spelling जाँचें।';
+                      }
+                      return;
+                    }
+                    window.setTimeout(function() { tryOpenChat(attempt + 1); }, 450);
+                  }
+                  tryOpenChat(0);
+                })();
+            """.trimIndent()
+            webView.evaluateJavascript(script, null)
+            return
+        }
+
+        val script = when (section) {
+            "help" -> "if (typeof window.openHelp === 'function') window.openHelp();"
+            "messages" -> "if (typeof window.openMessages === 'function') window.openMessages();"
+            "games" -> "if (typeof window.openIndianGames === 'function') window.openIndianGames();"
+            "notifications" -> "if (typeof window.openNotifications === 'function') window.openNotifications();"
+            "profile" -> "if (typeof window.openProfile === 'function') window.openProfile();"
+            "live" -> "if (typeof window.openLiveZone === 'function') window.openLiveZone();"
+            else -> "if (typeof window.openIndianHome === 'function') window.openIndianHome();"
+        }
+        webView.evaluateJavascript(script, null)
     }
 
     private fun launchAssistantPageAction(enabled: Boolean?) {

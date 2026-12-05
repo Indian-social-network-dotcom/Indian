@@ -341,7 +341,8 @@ class IndianAssistantActivity : Activity() {
     private fun showCommandList() {
         val items = listOf(
             "Back, वापस जाओ, पीछे जाओ। पिछली स्क्रीन पर जाएँ।",
-            "Home, Home page open, होम पर जाओ। फोन की Home Screen खोलें।",
+            "Home page, Open home page, होम पेज खोलो। Indian का Home Page खोलें।",
+            "Phone home screen, फोन की होम स्क्रीन खोलो। Android की Home Screen खोलें।",
             "Torch on, Light jalao, टॉर्च चालू करो।",
             "Torch off, Light band karo, टॉर्च बंद करो।",
             "Take photo, Photo lo, फोटो खींचो। फोटो अपने आप लेकर Gallery में सेव करें।",

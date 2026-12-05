@@ -770,7 +770,8 @@ class IndianAssistantActivity : Activity() {
             return true
         }
         if (lower.contains("volume up") || lower.contains("आवाज बढ़") ||
-            lower.contains("आवाज़ बढ़") || lower.contains("volume badhao") || lower.contains("आवाज तेज")) {
+            lower.contains("आवाज़ बढ़") || lower.contains("volume badhao") ||
+            lower.contains("awaaz badhao") || lower.contains("awaz badhao") || lower.contains("आवाज तेज")) {
             (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI
             )
@@ -778,7 +779,8 @@ class IndianAssistantActivity : Activity() {
             return true
         }
         if (lower.contains("volume down") || lower.contains("आवाज कम") ||
-            lower.contains("आवाज़ कम") || lower.contains("volume kam") || lower.contains("आवाज घट")) {
+            lower.contains("आवाज़ कम") || lower.contains("volume kam") ||
+            lower.contains("awaaz kam") || lower.contains("awaz kam") || lower.contains("आवाज घट")) {
             (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI
             )
@@ -788,8 +790,13 @@ class IndianAssistantActivity : Activity() {
         if (lower.contains("alarm") || lower.contains("अलार्म")) {
             val timeMatch = Regex("(\\d{1,2})(?::(\\d{2}))?").find(lower)
             if (timeMatch != null) {
-                val hour = timeMatch.groupValues[1].toIntOrNull() ?: 7
+                var hour = timeMatch.groupValues[1].toIntOrNull() ?: 7
                 val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
+                val evening = lower.contains("pm") || lower.contains("shaam") ||
+                    lower.contains("शाम") || lower.contains("raat") || lower.contains("रात")
+                val morning = lower.contains("am") || lower.contains("subah") || lower.contains("सुबह")
+                if (evening && hour in 1..11) hour += 12
+                if (morning && hour == 12) hour = 0
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                     putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
                     putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))

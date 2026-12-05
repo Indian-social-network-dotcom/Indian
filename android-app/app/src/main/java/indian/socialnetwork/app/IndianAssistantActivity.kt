@@ -1239,7 +1239,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("कमांड साफ़ समझ नहीं आई। अब वही कमांड English में बोलें।")
             window.decorView.postDelayed({
                 if (!isFinishing && popupMode) startVoiceCommand("en-IN", false)
-            }, 900)
+            }, 1800)
         } else {
             showStatus("मैंने सुना: $target। यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।")
         }

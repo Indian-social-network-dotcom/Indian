@@ -534,7 +534,7 @@ class IndianAssistantActivity : Activity() {
                 "chalu", "band", "awaaz", "awaz", "kitne", "kitni", "hai",
                 "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
         val customCommands = readCustomCommands()
-        val customTarget = customCommands.keys.firstOrNull { alias ->
+        val customTarget = customCommands.keys().asSequence().firstOrNull { alias ->
             command == alias || (alias.length >= 4 && isCloseMatch(command, alias, 0.82))
         }?.let { customCommands.optString(it) }
         if (!customTarget.isNullOrBlank()) {

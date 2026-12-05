@@ -34,6 +34,7 @@ class IndianAssistantActivity : Activity() {
     private var recognizer: SpeechRecognizer? = null
     private var torchOn = false
     private var pendingContact: String? = null
+    private var pendingWhatsApp: Pair<String, String>? = null
     private lateinit var hindiPackButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -253,7 +254,10 @@ class IndianAssistantActivity : Activity() {
             "About phone kholo, Storage kholo, Developer options kholo।",
             "Open [website], वेबसाइट खोलो। जैसे youtube.com।",
             "YouTube kholo, यूट्यूब खोलो, Open YouTube।",
-            "WhatsApp message share [मैसेज]। WhatsApp में मैसेज चुनकर भेजने की स्क्रीन खोलें।",
+            "[नाम] ko WhatsApp par message bhejo [मैसेज]। Contact खोजकर WhatsApp में message तैयार करें।",
+            "Send WhatsApp message to [नाम] saying [मैसेज]।",
+            "WhatsApp message share [मैसेज]। WhatsApp में message share करें।",
+            "Message भेजने से पहले WhatsApp में जाँचें और Send दबाएँ।",
             "Hindi, Hinglish या English में एक ही कमांड अलग तरीके से बोल सकते हैं।",
             "Default Assistant Settings खोलो। Android में Indian को Default Assistant चुनें।"
         )
@@ -359,6 +363,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
+        if (handleWhatsAppCommand(command)) return
 
         val homeCommands = listOf(
             "go home", "go to home", "home", "home page", "homepage",
@@ -435,6 +440,119 @@ class IndianAssistantActivity : Activity() {
             command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स", "settings kholo", "open settings") ->
                 safeStart(Intent(Settings.ACTION_SETTINGS))
             else -> openTarget(command)
+        }
+    }
+
+    private fun handleWhatsAppCommand(command: String): Boolean {
+        val patterns = listOf(
+            Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$"),
+            Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$"),
+            Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
+            Regex("^(.+?) को व्हाट्सऐप पर मैसेज भेजो (.+)$"),
+            Regex("^send whatsapp message to (.+?) saying (.+)$"),
+            Regex("^whatsapp message to (.+?) saying (.+)$")
+        )
+        for (pattern in patterns) {
+            val match = pattern.matchEntire(command)
+            if (match != null) {
+                sendWhatsAppToContact(match.groupValues[1].trim(), match.groupValues[2].trim())
+                return true
+            }
+        }
+
+        val sharePrefixes = listOf(
+            "whatsapp message share ", "share whatsapp message ",
+            "व्हाट्सएप मैसेज शेयर ", "व्हाट्सऐप मैसेज शेयर "
+        )
+        val prefix = sharePrefixes.firstOrNull { command.startsWith(it) }
+        if (prefix != null) {
+            shareWhatsAppText(command.removePrefix(prefix).trim())
+            return true
+        }
+        return false
+    }
+
+    private fun sendWhatsAppToContact(name: String, message: String) {
+        if (name.isBlank() || message.isBlank()) {
+            showStatus("Contact का नाम और message दोनों बोलें।")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            pendingWhatsApp = name to message
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+            return
+        }
+        findContactAndOpenWhatsApp(name, message)
+    }
+
+    private fun findContactAndOpenWhatsApp(name: String, message: String) {
+        val contacts = linkedMapOf<String, String>()
+        contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+            null, null, null
+        )?.use { cursor ->
+            val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            if (nameIndex >= 0 && numberIndex >= 0) {
+                while (cursor.moveToNext()) {
+                    val contactName = cursor.getString(nameIndex)?.trim().orEmpty()
+                    val number = cursor.getString(numberIndex)?.trim().orEmpty()
+                    if (contactName.isNotBlank() && number.isNotBlank()) contacts.putIfAbsent(contactName, number)
+                }
+            }
+        }
+        val wanted = comparableContactName(name)
+        val matches = contacts.filter { (contactName, _) ->
+            val candidate = comparableContactName(contactName)
+            candidate == wanted || candidate.contains(wanted) || wanted.contains(candidate) ||
+                isCloseMatch(candidate, wanted, 0.78)
+        }.toList()
+        when (matches.size) {
+            0 -> showStatus("इस नाम का WhatsApp contact नहीं मिला।")
+            1 -> openWhatsAppChat(matches[0].second, message)
+            else -> {
+                val labels = matches.map { "${it.first}, ${it.second}" }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("किसे WhatsApp message भेजना है?")
+                    .setItems(labels) { _, which -> openWhatsAppChat(matches[which].second, message) }
+                    .setNegativeButton("रद्द करें", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun openWhatsAppChat(rawNumber: String, message: String) {
+        var digits = rawNumber.filter { it.isDigit() }.trimStart('0')
+        if (digits.length == 10) digits = "91$digits"
+        if (digits.length < 10) {
+            showStatus("इस contact का mobile number सही नहीं लग रहा।")
+            return
+        }
+        val url = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
+        val whatsappIntent = Intent(Intent.ACTION_VIEW, url).setPackage("com.whatsapp")
+        try {
+            safeStart(whatsappIntent)
+            showStatus("WhatsApp में message तैयार है। भेजने से पहले message जाँचकर Send दबाएँ।")
+        } catch (_: Exception) {
+            safeStart(Intent(Intent.ACTION_VIEW, url))
+        }
+    }
+
+    private fun shareWhatsAppText(message: String) {
+        if (message.isBlank()) {
+            showStatus("कौन-सा message भेजना है?")
+            return
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+            setPackage("com.whatsapp")
+        }
+        if (intent.resolveActivity(packageManager) != null) {
+            safeStart(intent)
+        } else {
+            showStatus("WhatsApp इस फोन में इंस्टॉल नहीं है।")
         }
     }
 
@@ -893,9 +1011,12 @@ class IndianAssistantActivity : Activity() {
             REQUEST_AUDIO -> if (granted) startVoiceCommand() else showStatus("Microphone permission नहीं मिली।")
             REQUEST_CAMERA -> if (granted) showStatus("अब torch command दोबारा बोलें।") else showStatus("Camera permission नहीं मिली।")
             REQUEST_CONTACTS -> {
+                val whatsapp = pendingWhatsApp
+                pendingWhatsApp = null
                 val name = pendingContact
                 pendingContact = null
-                if (granted && name != null) findContactAndDial(name)
+                if (granted && whatsapp != null) findContactAndOpenWhatsApp(whatsapp.first, whatsapp.second)
+                else if (granted && name != null) findContactAndDial(name)
                 else showStatus("Contacts permission नहीं मिली।")
             }
         }

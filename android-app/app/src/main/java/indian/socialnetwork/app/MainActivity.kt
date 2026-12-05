@@ -239,7 +239,10 @@ class MainActivity : Activity() {
                   var wanted = $nameJson;
                   var message = $messageJson;
                   function norm(v) {
-                    return String(v || '').toLocaleLowerCase().replace(/[^a-z0-9\\u0900-\\u097f]/g, '');
+                    return Array.from(String(v || '').toLocaleLowerCase()).filter(function(ch) {
+                      var c = ch.charCodeAt(0);
+                      return (c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 2304 && c <= 2431);
+                    }).join('');
                   }
                   var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData)) ? peopleData : [];
                   var key = norm(wanted);

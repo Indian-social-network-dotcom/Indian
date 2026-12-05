@@ -1235,7 +1235,14 @@ class IndianAssistantActivity : Activity() {
                 .setClassName(info.packageName, info.name)
         }
         if (launch != null) safeStart(launch)
-        else showStatus("मैंने सुना: $target। यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।")
+        else if (lastCommandWasHindi) {
+            showStatus("कमांड साफ़ समझ नहीं आई। अब वही कमांड English में बोलें।")
+            window.decorView.postDelayed({
+                if (!isFinishing && popupMode) startVoiceCommand("en-IN", false)
+            }, 900)
+        } else {
+            showStatus("मैंने सुना: $target। यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।")
+        }
     }
 
     private fun safeStart(intent: Intent) {

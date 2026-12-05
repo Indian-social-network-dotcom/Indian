@@ -702,8 +702,12 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun fuzzyPhraseMatch(command: String, variants: List<String>, threshold: Double): Boolean {
-        if (variants.any { isCloseMatch(command, it, threshold) }) return true
         val words = command.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (variants.any { variant ->
+                val wanted = variant.split(Regex("\\s+")).filter { it.isNotBlank() }
+                if (wanted.size == 1) words.any { it == wanted[0] || isSmallWordMatch(it, wanted[0]) }
+                else isCloseMatch(command, variant, threshold)
+            }) return true
         for (variant in variants) {
             val wanted = variant.split(Regex("\\s+")).filter { it.isNotBlank() }
             if (wanted.size == 1 && words.any { isSmallWordMatch(it, wanted[0]) }) return true

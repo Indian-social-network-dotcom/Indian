@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
@@ -20,15 +22,25 @@ import android.widget.TextView
 class IndianAssistantFloatingService : Service() {
     private var windowManager: WindowManager? = null
     private var floatingView: TextView? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        startAssistantForegroundNotification()
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            stopSelf()
-            return
+    private val healthHandler = Handler(Looper.getMainLooper())
+    private val floatingHealthCheck = object : Runnable {
+        override fun run() {
+            val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+            if (prefs.getBoolean("assistant_enabled", false) &&
+                prefs.getBoolean("floating_enabled", false) &&
+                (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@IndianAssistantFloatingService))) {
+                ensureFloatingButton()
+                healthHandler.postDelayed(this, 10000L)
+            }
         }
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
+    private fun ensureFloatingButton() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return
+        if (floatingView?.isAttachedToWindow == true) return
+        floatingView?.let { old -> try { windowManager?.removeView(old) } catch (_: Exception) {} }
+        floatingView = null
+        if (windowManager == null) windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val button = TextView(this).apply {
             text = "आ"
             textSize = 24f
@@ -46,9 +58,7 @@ class IndianAssistantFloatingService : Service() {
                 startActivity(launch)
             }
         }
-        val type = if (Build.VERSION.SDK_INT >= 26) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         }
@@ -63,12 +73,23 @@ class IndianAssistantFloatingService : Service() {
             x = 20
             y = 120
         }
-        floatingView = button
         try {
             windowManager?.addView(button, params)
+            floatingView = button
         } catch (_: Exception) {
-            stopSelf()
+            floatingView = null
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        startAssistantForegroundNotification()
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        ensureFloatingButton()
+        healthHandler.postDelayed(floatingHealthCheck, 10000L)
     }
 
     // Re-arm the foreground service when the app task is swiped away.
@@ -101,12 +122,17 @@ class IndianAssistantFloatingService : Service() {
             } catch (_: Exception) {
             }
         }
+        ensureFloatingButton()
         super.onTaskRemoved(rootIntent)
     }
 
     // Keep the floating shortcut alive if Android reclaims the app process.
     // Android can recreate this foreground service with a null restart intent.
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureFloatingButton()
+        if (!healthHandler.hasCallbacks(floatingHealthCheck)) {
+            healthHandler.postDelayed(floatingHealthCheck, 10000L)
+        }
         return START_STICKY
     }
 
@@ -155,6 +181,7 @@ class IndianAssistantFloatingService : Service() {
     }
 
     override fun onDestroy() {
+        healthHandler.removeCallbacks(floatingHealthCheck)
         floatingView?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }

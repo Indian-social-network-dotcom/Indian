@@ -43,6 +43,11 @@
             android:exported="false"
             android:launchMode="singleTop" />
 
+        <activity
+            android:name=".IndianCameraCaptureActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <service
             android:name=".IndianAssistantFloatingService"
             android:exported="false"

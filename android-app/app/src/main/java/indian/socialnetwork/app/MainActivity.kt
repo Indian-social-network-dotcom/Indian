@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import com.onesignal.OneSignal
 import org.json.JSONTokener
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -27,6 +28,9 @@ class MainActivity : Activity() {
     private var pendingGeolocationOrigin: String? = null
     private val authSyncHandler = Handler(Looper.getMainLooper())
     private var lastOneSignalUid: String? = null
+    private var pendingAssistantSection: String? = null
+    private var pendingAssistantChatName: String? = null
+    private var pendingAssistantChatMessage: String? = null
 
     private val oneSignalIdentitySync = object : Runnable {
         override fun run() {
@@ -97,6 +101,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 syncAssistantStateToPage()
+                applyPendingAssistantNavigation()
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -199,6 +204,86 @@ class MainActivity : Activity() {
 
         requestStartupMediaPermissionsIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
+        captureAssistantNavigation(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureAssistantNavigation(intent)
+    }
+
+    private fun captureAssistantNavigation(incoming: Intent?) {
+        if (incoming == null || !incoming.hasExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)) return
+        pendingAssistantSection = incoming.getStringExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)
+        pendingAssistantChatName = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_NAME)
+        pendingAssistantChatMessage = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_MESSAGE)
+        if (::webView.isInitialized && !webView.url.isNullOrBlank()) applyPendingAssistantNavigation()
+    }
+
+    private fun applyPendingAssistantNavigation() {
+        val section = pendingAssistantSection ?: return
+        if (!::webView.isInitialized || webView.url.isNullOrBlank()) return
+        val chatName = pendingAssistantChatName
+        val chatMessage = pendingAssistantChatMessage
+        pendingAssistantSection = null
+        pendingAssistantChatName = null
+        pendingAssistantChatMessage = null
+
+        if (chatName != null && chatMessage != null) {
+            val nameJson = JSONObject.quote(chatName)
+            val messageJson = JSONObject.quote(chatMessage)
+            val script = """
+                (function() {
+                  if (typeof window.openMessages === 'function') window.openMessages();
+                  var wanted = $nameJson;
+                  var message = $messageJson;
+                  function norm(v) {
+                    return String(v || '').toLocaleLowerCase().replace(/[^a-z0-9\\u0900-\\u097f]/g, '');
+                  }
+                  var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData)) ? peopleData : [];
+                  var key = norm(wanted);
+                  var exact = people.filter(function(p) { return norm(p.name) === key; });
+                  var matches = exact.length ? exact : people.filter(function(p) {
+                    var n = norm(p.name); return n && (n.indexOf(key) >= 0 || key.indexOf(n) >= 0);
+                  });
+                  if (matches.length === 1 && typeof window.openConversation === 'function') {
+                    window.openConversation(matches[0].id);
+                    window.setTimeout(function() {
+                      var box = document.getElementById('messageText');
+                      if (box) {
+                        box.value = message;
+                        box.dispatchEvent(new Event('input', {bubbles:true}));
+                        box.focus();
+                      }
+                    }, 350);
+                  } else {
+                    var search = document.getElementById('messageSearchBox');
+                    if (search) {
+                      search.value = wanted;
+                      search.dispatchEvent(new Event('input', {bubbles:true}));
+                    }
+                    var status = document.getElementById('firebaseMessageStatus');
+                    if (status) status.textContent = matches.length
+                      ? 'इस नाम से एक से अधिक संपर्क मिले। सही व्यक्ति चुनें।'
+                      : 'Indian पर यह नाम नहीं मिला। Messages में नाम खोजें।';
+                  }
+                })();
+            """.trimIndent()
+            webView.evaluateJavascript(script, null)
+            return
+        }
+
+        val script = when (section) {
+            "help" -> "if (typeof window.openHelp === 'function') window.openHelp();"
+            "messages" -> "if (typeof window.openMessages === 'function') window.openMessages();"
+            "games" -> "if (typeof window.openIndianGames === 'function') window.openIndianGames();"
+            "notifications" -> "if (typeof window.openNotifications === 'function') window.openNotifications();"
+            "profile" -> "if (typeof window.openProfile === 'function') window.openProfile();"
+            "live" -> "if (typeof window.openLiveZone === 'function') window.openLiveZone();"
+            else -> "if (typeof window.openIndianHome === 'function') window.openIndianHome();"
+        }
+        webView.evaluateJavascript(script, null)
     }
 
     private fun launchAssistantPageAction(enabled: Boolean?) {

@@ -521,13 +521,17 @@ class IndianAssistantActivity : Activity() {
                     openIndianSection("home")
                 }
             }
-            command in torchOnCommands || command.contains("torch on") ||
-                command.contains("flashlight on") || command.contains("टॉर्च चालू") ||
-                command.contains("टॉर्च जलाओ") -> setTorch(true)
             command in torchOffCommands || command.contains("torch off") ||
-                command.contains("flashlight off") || command.contains("टॉर्च बंद") -> setTorch(false)
-            command in listOf("torch", "flashlight", "टॉर्च", "torch toggle", "लाइट") ->
-                setTorch(!torchOn)
+                command.contains("flashlight off") || command.contains("flash light off") ||
+                command.contains("टॉर्च बंद") || command.contains("लाइट बंद") ||
+                command.contains("रोशनी बंद") -> setTorch(false)
+            command in torchOnCommands || command.contains("torch on") ||
+                command.contains("flashlight on") || command.contains("flash light on") ||
+                command.contains("टॉर्च चालू") || command.contains("टॉर्च जलाओ") ||
+                command.contains("लाइट चालू") || command.contains("रोशनी चालू") ||
+                command.contains("torch") || command.contains("flashlight") ||
+                command.contains("flash light") || command.contains("टॉर्च") ||
+                command.contains("torch toggle") -> setTorch(true)
             command.contains("stop video") || command.contains("stop recording") ||
                 command.contains("video band karo") || command.contains("recording band karo") ||
                 command.contains("वीडियो बंद करो") || command.contains("रिकॉर्डिंग बंद करो") -> {
@@ -659,8 +663,8 @@ class IndianAssistantActivity : Activity() {
         val today = Calendar.getInstance()
         val lower = command.lowercase(Locale.ROOT)
         val dayWords = listOf("what day", "which day", "day today", "aaj kaun sa din",
-            "aaj konsa din", "aaj ka din", "aaj kaun sa day", "दिन बताओ",
-            "कौन सा दिन", "कौन-सा दिन", "आज कौन")
+            "aaj konsa din", "aaj ka din", "aaj kaun sa day", "kaunsa din",
+            "din batao", "din kya hai", "दिन बताओ", "कौन सा दिन", "कौन-सा दिन", "आज कौन")
         val dateWords = listOf("today date", "todays date", "today's date", "what is the date", "what date",
             "date today", "aaj ki tarikh", "aaj ka tarikh", "aaj ki date", "tarikh batao",
             "date batao", "आज की तारीख", "आज का तारीख", "तारीख बताओ", "आज की डेट")

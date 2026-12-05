@@ -616,7 +616,8 @@ class IndianAssistantActivity : Activity() {
                 text == "open message" || text.contains("message section") ||
                 text.contains("messages kholo") || text.contains("मैसेज सेक्शन") ||
                 text.contains("मैसेज खोलो") || text.contains("संदेश सेक्शन") -> "messages"
-            text.contains("games section") || text.contains("game section") || text == "games" ||
+            text.contains("games section") || text.contains("game section") ||
+                text.contains("came section") || text.contains("came zone") || text == "game" || text == "games" ||
                 text == "open games" || text == "open game" ||
                 text.contains("games zone") || text.contains("game zone") ||
                 text.contains("गेम सेक्शन") || text.contains("गेम्स सेक्शन") ||

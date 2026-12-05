@@ -1,10 +1,12 @@
 package indian.socialnetwork.app
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -67,6 +69,39 @@ class IndianAssistantFloatingService : Service() {
         } catch (_: Exception) {
             stopSelf()
         }
+    }
+
+    // Re-arm the foreground service when the app task is swiped away.
+    // This does not stop the overlay; it schedules a safe service restart if
+    // Android/OEM task cleanup also reclaims the service process.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (prefs.getBoolean("assistant_enabled", false) &&
+            prefs.getBoolean("floating_enabled", false) &&
+            (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
+            try {
+                val restartIntent = Intent(applicationContext, IndianAssistantFloatingService::class.java)
+                val pending = if (Build.VERSION.SDK_INT >= 26) {
+                    PendingIntent.getForegroundService(
+                        this, 7302, restartIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                } else {
+                    PendingIntent.getService(
+                        this, 7302, restartIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                }
+                val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                alarm.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    System.currentTimeMillis() + 1500L,
+                    pending
+                )
+            } catch (_: Exception) {
+            }
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     // Keep the floating shortcut alive if Android reclaims the app process.

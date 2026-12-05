@@ -61,10 +61,10 @@ class IndianAssistantActivity : Activity() {
     override fun onResume() {
         super.onResume()
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (isIndianDefaultAssistant() &&
-            prefs.getBoolean(KEY_ASSISTANT_ENABLED, false) &&
-            prefs.getBoolean(KEY_FLOATING, false)) {
-            stopService(Intent(this, IndianAssistantFloatingService::class.java))
+        if (prefs.getBoolean(KEY_ASSISTANT_ENABLED, false) &&
+            prefs.getBoolean(KEY_FLOATING, false) &&
+            (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
+            startFloatingForegroundService()
             refreshVoiceAssistantFloatingButton()
         }
     }
@@ -930,7 +930,7 @@ class IndianAssistantActivity : Activity() {
     private fun enableFloatingButtonService() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putBoolean(KEY_FLOATING, true).apply()
-        stopService(Intent(this, IndianAssistantFloatingService::class.java))
+        startFloatingForegroundService()
 
         if (!isIndianDefaultAssistant()) {
             showStatus("एक बार Indian को Default Assistant चुनें। Settings में Digital assistant app खोलें।")
@@ -960,6 +960,16 @@ class IndianAssistantActivity : Activity() {
             .setPositiveButton("Settings खोलें") { _, _ -> openDefaultAssistantSettings() }
             .setNegativeButton("बंद करें", null)
             .show()
+    }
+
+    private fun startFloatingForegroundService() {
+        val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (_: Exception) {
+            showStatus("Floating Assistant service शुरू नहीं हो सकी।")
+        }
     }
 
     private fun openDefaultAssistantSettings() {

@@ -362,6 +362,17 @@ class IndianAssistantActivity : Activity() {
             "Send WhatsApp message to [नाम] saying [मैसेज]।",
             "WhatsApp message share [मैसेज]। WhatsApp में message share करें।",
             "Message भेजने से पहले WhatsApp में जाँचें और Send दबाएँ।",
+            "Open Help Section, हेल्प सेक्शन खोलो। Indian का Help खोलें।",
+            "Open Messages Section, मैसेज सेक्शन खोलो। Indian के Messages खोलें।",
+            "Open Games Section, गेम सेक्शन खोलो। Games Zone खोलें।",
+            "Open Notification Section, नोटिफिकेशन सेक्शन खोलो।",
+            "Open Profile Section, प्रोफाइल सेक्शन खोलो।",
+            "Indian par [नाम] ko message [मैसेज]। Indian Chat खोलकर मैसेज लिखें। Send आप दबाएँ।",
+            "WhatsApp par [नाम] ko message [मैसेज]। WhatsApp Chat खोलकर मैसेज तैयार करें।",
+            "आज कौन-सा दिन है, आज की तारीख बताओ, आज कितने बजे हैं।",
+            "कल कौन-सा दिन होगा, कल की तारीख बताओ।",
+            "मेरे फोन की बैटरी कितनी है, Internet चालू है या नहीं।",
+            "आवाज बढ़ाओ, आवाज कम करो, अलार्म लगाओ।",
             "Hindi, Hinglish या English में एक ही कमांड अलग तरीके से बोल सकते हैं।",
             "Default Assistant Settings खोलो। Android में Indian को Default Assistant चुनें।"
         )
@@ -502,8 +513,13 @@ class IndianAssistantActivity : Activity() {
                 finish()
             }
             command in homeCommands -> {
-                safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (command.contains("home screen") || command.contains("ghar jao") ||
+                    command.contains("घर जाओ") || command == "होम स्क्रीन") {
+                    safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } else {
+                    openIndianSection("home")
+                }
             }
             command in torchOnCommands || command.contains("torch on") ||
                 command.contains("flashlight on") || command.contains("टॉर्च चालू") ||
@@ -613,7 +629,6 @@ class IndianAssistantActivity : Activity() {
             putExtra(EXTRA_OPEN_SECTION, section)
         }
         safeStart(launch)
-        if (popupMode) finish()
     }
 
     private fun handleIndianChatCommand(raw: String): Boolean {
@@ -636,7 +651,6 @@ class IndianAssistantActivity : Activity() {
             putExtra(EXTRA_CHAT_MESSAGE, message)
         }
         safeStart(launch)
-        if (popupMode) finish()
         return true
     }
 
@@ -1180,7 +1194,7 @@ class IndianAssistantActivity : Activity() {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
             showStatus("कमांड पूरी की जा रही है।")
-            if (popupMode) window.decorView.postDelayed({ if (!isFinishing) finish() }, 700)
+            if (popupMode) window.decorView.postDelayed({ if (!isFinishing) finish() }, 1400)
         } catch (_: Exception) {
             showStatus("यह काम इस फ़ोन पर उपलब्ध नहीं है।")
         }

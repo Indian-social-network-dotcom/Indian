@@ -193,7 +193,7 @@ class IndianAssistantActivity : Activity() {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also { speech ->
                 speech.setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी में कमांड बोलें।")
+                    override fun onReadyForSpeech(params: Bundle?) = showStatus("सुन रहा हूँ... हिंदी, Hinglish या English में कमांड बोलें।")
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit

@@ -64,12 +64,10 @@ class IndianVoiceInteractionService : VoiceInteractionService() {
     }
 
     private fun syncFloatingButton() {
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val shouldShow = prefs.getBoolean(KEY_ASSISTANT_ENABLED, false) &&
-            prefs.getBoolean(KEY_FLOATING, false) &&
-            Settings.canDrawOverlays(this)
-
-        if (shouldShow) showFloatingButton() else removeFloatingButton()
+        // The foreground service owns the overlay so it survives removal of the
+        // app task from Recent Apps. VoiceInteractionService remains responsible
+        // for the system Assistant gesture / power-button entry point.
+        removeFloatingButton()
     }
 
     private fun showFloatingButton() {

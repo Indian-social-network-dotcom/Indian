@@ -47,6 +47,11 @@ class MainActivity : Activity() {
 
                 // null means the website auth module has not initialized yet.
                 // An empty string means the website has confirmed the user is signed out.
+                if (uid != null) {
+                    getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                        .putString("assistant_user_uid", uid).apply()
+                }
+
                 if (uid != null && uid != lastOneSignalUid) {
                     if (uid.isNotEmpty()) {
                         OneSignal.login("indian_firebase_$uid")

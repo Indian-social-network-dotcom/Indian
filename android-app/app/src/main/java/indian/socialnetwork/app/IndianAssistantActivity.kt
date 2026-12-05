@@ -687,7 +687,7 @@ class IndianAssistantActivity : Activity() {
         if (words.size < 2) return null
         val first = words.first()
         if (listOf("open", "launch", "start", "khol", "kholo", "kholna", "chalao", "ओपन", "खोलो", "चलाओ")
-                .any { first == it || isCloseMatch(first, it, 0.62) }) {
+                .any { first == it || isCloseMatch(first, it, 0.48) }) {
             return words.drop(1).joinToString(" ").takeIf { it.isNotBlank() }
         }
         val last = words.last()

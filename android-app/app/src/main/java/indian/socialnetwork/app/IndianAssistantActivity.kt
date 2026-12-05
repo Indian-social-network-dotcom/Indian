@@ -26,6 +26,19 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.speech.tts.TextToSpeech
+import android.view.WindowManager
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 class IndianAssistantActivity : Activity() {
@@ -37,10 +50,16 @@ class IndianAssistantActivity : Activity() {
     private var pendingContact: String? = null
     private var pendingWhatsApp: Pair<String, String>? = null
     private lateinit var hindiPackButton: Button
+    private var textToSpeech: TextToSpeech? = null
+    private var popupMode = false
+    private var lastCommandWasHindi = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildAccessibleUi()
+        popupMode = intent.getBooleanExtra(EXTRA_POPUP, false)
+        initTextToSpeech()
+        if (popupMode) buildPopupUi() else buildAccessibleUi()
+        if (popupMode) applyPopupWindow()
         if (applyPageToggle(intent)) return
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
@@ -51,6 +70,19 @@ class IndianAssistantActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val wasPopup = popupMode
+        popupMode = intent.getBooleanExtra(EXTRA_POPUP, false)
+        if (wasPopup != popupMode) {
+            if (popupMode) {
+                buildPopupUi()
+                applyPopupWindow()
+            } else {
+                buildAccessibleUi()
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setBackgroundDrawable(ColorDrawable(Color.WHITE))
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            }
+        }
         if (applyPageToggle(intent)) return
         if (intent.getBooleanExtra(EXTRA_AUTO_VOICE, false)) {
             intent.removeExtra(EXTRA_AUTO_VOICE)
@@ -67,6 +99,68 @@ class IndianAssistantActivity : Activity() {
             startFloatingForegroundService()
             refreshVoiceAssistantFloatingButton()
         }
+    }
+
+    private fun initTextToSpeech() {
+        textToSpeech = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                val language = textToSpeech?.setLanguage(Locale.forLanguageTag("hi-IN"))
+                if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    textToSpeech?.setLanguage(Locale.US)
+                }
+            }
+        }
+    }
+
+    private fun buildPopupUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 22, 24, 22)
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = 28f
+                setStroke(2, 0xFF2457A6.toInt())
+            }
+        }
+        val title = TextView(this).apply {
+            text = "Indian Assistant"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            contentDescription = "Indian Assistant छोटा Popup"
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        status = TextView(this).apply {
+            text = "कमांड सुनने के लिए बोलें दबाएँ।"
+            textSize = 16f
+            setPadding(0, 16, 0, 16)
+            accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        root.addView(title, matchWrap())
+        root.addView(status, matchWrap())
+        root.addView(actionButton("बोलें") { startVoiceCommand() })
+        root.addView(actionButton("पूरा Assistant खोलें") { expandToFullScreen() })
+        root.addView(actionButton("बंद करें") { finish() })
+        setContentView(root)
+    }
+
+    private fun applyPopupWindow() {
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        val attributes = window.attributes
+        attributes.dimAmount = 0.28f
+        window.attributes = attributes
+        val width = (resources.displayMetrics.widthPixels * 0.92f).toInt()
+        window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
+        window.setGravity(Gravity.CENTER)
+    }
+
+    private fun expandToFullScreen() {
+        val launch = Intent(this, IndianAssistantActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_POPUP, false)
+        }
+        startActivity(launch)
     }
 
     private fun buildAccessibleUi() {
@@ -157,12 +251,12 @@ class IndianAssistantActivity : Activity() {
             layoutParams = matchWrap()
         }
 
-    private fun hindiRecognizerIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    private fun hindiRecognizerIntent(languageCode: String = "hi-IN") = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         // Android 14+ can detect whether the user is speaking Hindi or Indian English.
         // Older versions retain Hindi recognition as the compatible fallback.
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageCode)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageCode)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         if (Build.VERSION.SDK_INT >= 34) {
@@ -174,7 +268,7 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
-    private fun startVoiceCommand() {
+    private fun startVoiceCommand(languageCode: String = "hi-IN", retryEnglish: Boolean = true) {
         if (!isAssistantEnabled()) {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
@@ -200,6 +294,11 @@ class IndianAssistantActivity : Activity() {
                     override fun onEndOfSpeech() = showStatus("आपकी आवाज़ समझ रहा हूँ...")
                     override fun onError(error: Int) {
                         destroyRecognizer()
+                        if (retryEnglish && languageCode == "hi-IN") {
+                            showStatus("हिंदी में आवाज़ साफ़ नहीं मिली। अब English में कमांड बोलें।")
+                            startVoiceCommand("en-IN", false)
+                            return
+                        }
                         if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
                             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED) {
                             showStatus("हिंदी Offline Voice Pack इस फ़ोन में उपलब्ध नहीं है। अब डाउनलोड का विकल्प दिखाया गया है।")
@@ -217,12 +316,15 @@ class IndianAssistantActivity : Activity() {
                             hindiPackButton.visibility = android.view.View.GONE
                             commandInput.setText(spoken)
                             runCommand(spoken)
+                        } else if (retryEnglish && languageCode == "hi-IN") {
+                            showStatus("अब English में कमांड बोलें।")
+                            startVoiceCommand("en-IN", false)
                         } else showStatus("कोई कमांड नहीं मिली।")
                     }
                     override fun onPartialResults(partialResults: Bundle?) = Unit
                     override fun onEvent(eventType: Int, params: Bundle?) = Unit
                 })
-                speech.startListening(hindiRecognizerIntent())
+                speech.startListening(hindiRecognizerIntent(languageCode))
             }
         } catch (_: Exception) {
             destroyRecognizer()
@@ -365,7 +467,12 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
+        lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' } ||
+            command.contains("khol") || command.contains("batao") || command.contains("karo")
         if (handleWhatsAppCommand(raw.trim())) return
+        if (handleIndianChatCommand(raw.trim())) return
+        if (handleIndianSectionCommand(command)) return
+        if (handleInformationCommand(command)) return
 
         val homeCommands = listOf(
             "go home", "go to home", "home", "home page", "homepage",
@@ -375,14 +482,19 @@ class IndianAssistantActivity : Activity() {
         )
         val torchOnCommands = listOf(
             "torch on", "turn on torch", "turn torch on", "flashlight on",
-            "light on", "torch chalu karo", "torch chalu", "torch jalao",
-            "light jalao", "टॉर्च ऑन", "टॉर्च चालू", "टॉर्च चालू करो",
-            "टॉर्च जलाओ", "लाइट चालू करो", "लाइट जलाओ"
+            "flash light on", "turn on flashlight", "light on", "light on karo",
+            "torch chalu karo", "torch chalu", "torch jalao", "torch jala do",
+            "flashlight chalu karo", "flashlight jalao", "light jalao", "light on karo",
+            "टॉर्च ऑन", "टॉर्च चालू", "टॉर्च चालू करो", "टॉर्च जला दो",
+            "टॉर्च जलाओ", "लाइट ऑन", "लाइट चालू", "लाइट चालू करो", "लाइट जला दो",
+            "रोशनी चालू करो", "रोशनी जलाओ"
         )
         val torchOffCommands = listOf(
             "torch off", "turn off torch", "turn torch off", "flashlight off",
-            "light off", "torch band karo", "torch band", "light band karo",
-            "टॉर्च ऑफ", "टॉर्च बंद", "टॉर्च बंद करो", "लाइट बंद करो"
+            "flash light off", "turn off flashlight", "light off", "light off karo",
+            "torch band karo", "torch band", "flashlight band karo", "light band karo",
+            "टॉर्च ऑफ", "टॉर्च बंद", "टॉर्च बंद करो", "लाइट ऑफ", "लाइट बंद",
+            "लाइट बंद करो", "रोशनी बंद करो"
         )
         when {
             command in listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao") -> {
@@ -407,14 +519,21 @@ class IndianAssistantActivity : Activity() {
                 showStatus("वीडियो रिकॉर्डिंग बंद करने का आदेश भेज दिया है।")
             }
             command.contains("take picture") || command.contains("take photo") ||
-                command.contains("take a photo") || command.contains("photo lo") ||
+                command.contains("take a photo") || command.contains("click photo") ||
+                command.contains("click a photo") || command.contains("capture photo") ||
+                command.contains("photo click") || command.contains("photo lo") ||
                 command.contains("photo kheecho") || command.contains("photo khicho") ||
-                command.contains("tasveer lo") || command.contains("फोटो लो") ||
-                command.contains("फोटो खींचो") || command.contains("तस्वीर लो") ->
+                command.contains("photo khinch") || command.contains("tasveer lo") ||
+                command.contains("tasveer kheecho") || command.contains("फोटो लो") ||
+                command.contains("फोटो खींचो") || command.contains("फोटो क्लिक") ||
+                command.contains("फोटो खींच") || command.contains("तस्वीर लो") ||
+                command.contains("तस्वीर खींचो") ->
                 openCameraCapture(video = false)
             command.contains("record video") || command.contains("start video") ||
                 command.contains("video banao") || command.contains("video record karo") ||
-                command.contains("वीडियो रिकॉर्ड") || command.contains("वीडियो बनाओ") ->
+                command.contains("video shuru karo") || command.contains("वीडियो रिकॉर्ड") ||
+                command.contains("वीडियो बनाओ") || command.contains("वीडियो चालू करो") ||
+                command.contains("वीडियो शुरू करो") ->
                 openCameraCapture(video = true)
             command.startsWith("call ") || command.startsWith("कॉल ") ||
                 command.startsWith("phone ") || command.startsWith("फोन ") ||
@@ -459,11 +578,174 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
+    private fun handleIndianSectionCommand(command: String): Boolean {
+        val text = command.trim()
+        val section = when {
+            text.contains("help section") || text == "help" || text.contains("help kholo") ||
+                text.contains("help open") || text.contains("हेल्प सेक्शन") ||
+                text.contains("मदद सेक्शन") || text.contains("मदद खोलो") -> "help"
+            text.contains("messages section") || text == "messages" || text.contains("message section") ||
+                text.contains("messages kholo") || text.contains("मैसेज सेक्शन") ||
+                text.contains("मैसेज खोलो") || text.contains("संदेश सेक्शन") -> "messages"
+            text.contains("games section") || text.contains("game section") || text == "games" ||
+                text.contains("games zone") || text.contains("game zone") ||
+                text.contains("गेम सेक्शन") || text.contains("गेम्स सेक्शन") ||
+                text.contains("गेम जोन") -> "games"
+            text.contains("notification section") || text.contains("notifications section") ||
+                text == "notifications" || text.contains("notification kholo") ||
+                text.contains("नोटिफिकेशन सेक्शन") || text.contains("सूचना सेक्शन") -> "notifications"
+            text.contains("profile section") || text == "profile" ||
+                text.contains("प्रोफाइल सेक्शन") || text.contains("प्रोफाइल खोलो") -> "profile"
+            text.contains("home section") || text.contains("home page") || text == "home" ||
+                text.contains("homepage") || text.contains("होम पेज") ||
+                text.contains("होम सेक्शन") || text.contains("होम पर जाओ") -> "home"
+            text.contains("live section") || text.contains("live zone") ||
+                text.contains("लाइव सेक्शन") || text.contains("लाइव जोन") -> "live"
+            else -> null
+        } ?: return false
+        openIndianSection(section)
+        return true
+    }
+
+    private fun openIndianSection(section: String) {
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_OPEN_SECTION, section)
+        }
+        safeStart(launch)
+        if (popupMode) finish()
+    }
+
+    private fun handleIndianChatCommand(raw: String): Boolean {
+        val patterns = listOf(
+            Regex("^(?:indian|इंडियन)(?: app)? par (.+?) ko (?:message|मैसेज) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:indian|इंडियन)(?: app)? पर (.+?) को (?:मैसेज|संदेश) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^indian (?:chat|message) (.+?) (?:saying|message) (.+)$", RegexOption.IGNORE_CASE)
+        )
+        val match = patterns.firstNotNullOfOrNull { it.matchEntire(raw.trim()) } ?: return false
+        val name = match.groupValues[1].trim()
+        val message = match.groupValues[2].trim()
+        if (name.isBlank() || message.isBlank()) {
+            showStatus("Indian पर मैसेज भेजने के लिए नाम और मैसेज दोनों बोलें।")
+            return true
+        }
+        val launch = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(EXTRA_OPEN_SECTION, "messages")
+            putExtra(EXTRA_CHAT_NAME, name)
+            putExtra(EXTRA_CHAT_MESSAGE, message)
+        }
+        safeStart(launch)
+        if (popupMode) finish()
+        return true
+    }
+
+    private fun handleInformationCommand(command: String): Boolean {
+        val locale = if (lastCommandWasHindi) Locale("hi", "IN") else Locale("en", "IN")
+        val today = Calendar.getInstance()
+        val lower = command.lowercase(Locale.ROOT)
+        val dayWords = listOf("what day", "which day", "day today", "aaj kaun sa din",
+            "aaj konsa din", "aaj ka din", "aaj kaun sa day", "दिन बताओ",
+            "कौन सा दिन", "कौन-सा दिन", "आज कौन")
+        val dateWords = listOf("today date", "today's date", "what is the date", "what date",
+            "date today", "aaj ki tarikh", "aaj ka tarikh", "aaj ki date", "tarikh batao",
+            "date batao", "आज की तारीख", "आज का तारीख", "तारीख बताओ", "आज की डेट")
+        val tomorrowWords = listOf("tomorrow", "kal ka din", "kal ki date", "kal ki tarikh",
+            "कल कौन", "कल की तारीख", "कल का दिन", "कल कौन सा दिन")
+        val yesterdayWords = listOf("yesterday", "parso", "परसों", "बीते कल")
+        if (dayWords.any { lower.contains(it) }) {
+            val day = SimpleDateFormat("EEEE", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "आज $day है।" else "Today is $day.")
+            return true
+        }
+        if (tomorrowWords.any { lower.contains(it) }) {
+            today.add(Calendar.DAY_OF_YEAR, 1)
+            val day = SimpleDateFormat("EEEE", locale).format(today.time)
+            val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "कल $day है, $date।" else "Tomorrow is $day, $date.")
+            return true
+        }
+        if (yesterdayWords.any { lower.contains(it) }) {
+            today.add(Calendar.DAY_OF_YEAR, -1)
+            val day = SimpleDateFormat("EEEE", locale).format(today.time)
+            val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "बीता हुआ कल $day था, $date।" else "Yesterday was $day, $date.")
+            return true
+        }
+        if (dateWords.any { lower.contains(it) }) {
+            val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "आज की तारीख $date है।" else "Today's date is $date.")
+            return true
+        }
+        if (lower.contains("time") || lower.contains("kitne baje") ||
+            lower.contains("samay batao") || lower.contains("समय बताओ") ||
+            lower.contains("कितने बजे") || lower == "समय" || lower == "टाइम") {
+            val time = SimpleDateFormat("h:mm a", locale).format(Date())
+            showStatus(if (lastCommandWasHindi) "अभी $time बजे हैं।" else "The time is $time.")
+            return true
+        }
+        if (lower.contains("battery") || lower.contains("बैटरी")) {
+            val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
+            val percent = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            showStatus(if (lastCommandWasHindi) "फोन की बैटरी $percent प्रतिशत है।" else "Your phone battery is $percent percent.")
+            return true
+        }
+        if (lower.contains("internet") || lower.contains("इंटरनेट") ||
+            lower.contains("wifi connected") || lower.contains("नेट चल")) {
+            val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = cm.activeNetwork
+            val capabilities = network?.let(cm::getNetworkCapabilities)
+            val connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            showStatus(if (lastCommandWasHindi) {
+                if (connected) "इंटरनेट चालू है।" else "इंटरनेट कनेक्ट नहीं है।"
+            } else {
+                if (connected) "Internet is connected." else "Internet is not connected."
+            })
+            return true
+        }
+        if (lower.contains("volume up") || lower.contains("आवाज बढ़") ||
+            lower.contains("आवाज़ बढ़") || lower.contains("volume badhao") || lower.contains("आवाज तेज")) {
+            (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(
+                AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI
+            )
+            showStatus(if (lastCommandWasHindi) "आवाज बढ़ा दी है।" else "Volume increased.")
+            return true
+        }
+        if (lower.contains("volume down") || lower.contains("आवाज कम") ||
+            lower.contains("आवाज़ कम") || lower.contains("volume kam") || lower.contains("आवाज घट")) {
+            (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(
+                AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI
+            )
+            showStatus(if (lastCommandWasHindi) "आवाज कम कर दी है।" else "Volume decreased.")
+            return true
+        }
+        if (lower.contains("alarm") || lower.contains("अलार्म")) {
+            val timeMatch = Regex("(\\d{1,2})(?::(\\d{2}))?").find(lower)
+            if (timeMatch != null) {
+                val hour = timeMatch.groupValues[1].toIntOrNull() ?: 7
+                val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
+                val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute.coerceIn(0, 59))
+                    putExtra(AlarmClock.EXTRA_MESSAGE, "Indian Assistant")
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                }
+                safeStart(intent)
+            } else showStatus("कृपया अलार्म का समय भी बताएं, जैसे सुबह 6 बजे।")
+            return true
+        }
+        return false
+    }
+
     private fun handleWhatsAppCommand(command: String): Boolean {
         val spoken = command.trim().replace(Regex("\\s+"), " ")
         val patterns = listOf(
+            Regex("^whatsapp par (.+?) ko (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp (.+?) ko (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^व्हाट्सएप पर (.+?) को मैसेज भेजो (.+)$"),
+            Regex("^व्हाट्सऐप पर (.+?) को मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सऐप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को whatsapp पर message भेजो (.+)$", RegexOption.IGNORE_CASE),
@@ -860,7 +1142,7 @@ class IndianAssistantActivity : Activity() {
         }
 
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = packageManager.queryIntentActivities(launcher, 0)
+        val apps = packageManager.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
         fun comparable(value: String) = value.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
         val wanted = comparable(cleanTarget)
@@ -868,13 +1150,19 @@ class IndianAssistantActivity : Activity() {
             comparable(it.loadLabel(packageManager).toString()) == wanted
         } ?: apps.firstOrNull {
             val label = comparable(it.loadLabel(packageManager).toString())
+            label.isNotBlank() && label.startsWith(wanted)
+        } ?: apps.firstOrNull {
+            val label = comparable(it.loadLabel(packageManager).toString())
             label.isNotBlank() && (label.contains(wanted) || wanted.contains(label))
         } ?: apps.firstOrNull {
-            isCloseMatch(comparable(it.loadLabel(packageManager).toString()), wanted, 0.76)
+            isCloseMatch(comparable(it.loadLabel(packageManager).toString()), wanted, 0.68)
         }
-        val launch = match?.activityInfo?.packageName?.let(packageManager::getLaunchIntentForPackage)
+        val launch = match?.activityInfo?.let { info ->
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                .setClassName(info.packageName, info.name)
+        }
         if (launch != null) safeStart(launch)
-        else showStatus("मैंने सुना: $target। यह ऐप या कमांड नहीं मिली। कमांड लिस्ट देखें।")
+        else showStatus("मैंने सुना: $target। यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।")
     }
 
     private fun safeStart(intent: Intent) {
@@ -1027,7 +1315,15 @@ class IndianAssistantActivity : Activity() {
     private fun showStatus(message: String) {
         status.text = message
         status.contentDescription = message
+        status.announceForAccessibility(message)
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        val locale = if (lastCommandWasHindi) Locale.forLanguageTag("hi-IN") else Locale.forLanguageTag("en-IN")
+        textToSpeech?.let { speaker ->
+            val languageResult = speaker.setLanguage(locale)
+            if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                languageResult == TextToSpeech.LANG_NOT_SUPPORTED) speaker.setLanguage(Locale.US)
+            speaker.speak(message, TextToSpeech.QUEUE_FLUSH, null, "indian-assistant-response")
+        }
     }
 
     @Deprecated("Deprecated in Android 6.0; kept for overlay settings compatibility")
@@ -1070,11 +1366,18 @@ class IndianAssistantActivity : Activity() {
 
     override fun onDestroy() {
         destroyRecognizer()
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
         super.onDestroy()
     }
 
     companion object {
         const val EXTRA_AUTO_VOICE = "indian.assistant.AUTO_VOICE"
+        const val EXTRA_POPUP = "indian.assistant.POPUP"
+        const val EXTRA_OPEN_SECTION = "indian.assistant.OPEN_SECTION"
+        const val EXTRA_CHAT_NAME = "indian.assistant.CHAT_NAME"
+        const val EXTRA_CHAT_MESSAGE = "indian.assistant.CHAT_MESSAGE"
         const val EXTRA_SET_ENABLED = "indian.assistant.SET_ENABLED"
         private const val PREFS = "indian_assistant"
         private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"

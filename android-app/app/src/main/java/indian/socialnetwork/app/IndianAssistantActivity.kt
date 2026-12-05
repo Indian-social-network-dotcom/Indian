@@ -647,7 +647,7 @@ class IndianAssistantActivity : Activity() {
         val dayWords = listOf("what day", "which day", "day today", "aaj kaun sa din",
             "aaj konsa din", "aaj ka din", "aaj kaun sa day", "दिन बताओ",
             "कौन सा दिन", "कौन-सा दिन", "आज कौन")
-        val dateWords = listOf("today date", "today's date", "what is the date", "what date",
+        val dateWords = listOf("today date", "todays date", "today's date", "what is the date", "what date",
             "date today", "aaj ki tarikh", "aaj ka tarikh", "aaj ki date", "tarikh batao",
             "date batao", "आज की तारीख", "आज का तारीख", "तारीख बताओ", "आज की डेट")
         val tomorrowWords = listOf("tomorrow", "kal ka din", "kal ki date", "kal ki tarikh",
@@ -740,11 +740,16 @@ class IndianAssistantActivity : Activity() {
     private fun handleWhatsAppCommand(command: String): Boolean {
         val spoken = command.trim().replace(Regex("\\s+"), " ")
         val patterns = listOf(
+            Regex("^whatsapp par (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^whatsapp par (.+?) ko (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^whatsapp (.+?) ko (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp (?:message )?(?:bhejo|bhej do|likho) (.+)$", RegexOption.IGNORE_CASE),
-            Regex("^व्हाट्सएप पर (.+?) को मैसेज भेजो (.+)$"),
+            Regex("^व्हाट्सएप पर (.+?) को (?:मैसेज|संदेश) (.+)$"),
+            Regex("^व्हाट्सऐप पर (.+?) को (?:मैसेज|संदेश) (.+)$"),
+            Regex("^(.+?) को व्हाट्सएप पर (?:मैसेज|संदेश) (.+)$"),
             Regex("^व्हाट्सऐप पर (.+?) को मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सएप पर मैसेज भेजो (.+)$"),
             Regex("^(.+?) को व्हाट्सऐप पर मैसेज भेजो (.+)$"),
@@ -981,6 +986,7 @@ class IndianAssistantActivity : Activity() {
             .removePrefix("please ").removePrefix("zara ")
             .removeSuffix(" please").removeSuffix(" zara")
             .removeSuffix(" application").removeSuffix(" app")
+            .removePrefix("application ").removePrefix("app ")
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
         val settings = mapOf(
@@ -1047,7 +1053,11 @@ class IndianAssistantActivity : Activity() {
             .removePrefix("खोल दो ").removePrefix("चलाओ ")
             .removeSuffix(" open").removeSuffix(" kholo").removeSuffix(" खोलो")
             .removeSuffix(" खोलें").removeSuffix(" खोल दो").trim()
-        if (normalizedTarget in listOf("home", "home page", "homepage", "home screen", "होम", "होम पेज", "होम स्क्रीन")) {
+        if (normalizedTarget in listOf("home", "home page", "homepage", "होम", "होम पेज")) {
+            openIndianSection("home")
+            return
+        }
+        if (normalizedTarget in listOf("home screen", "फोन की होम स्क्रीन", "होम स्क्रीन")) {
             safeStart(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
@@ -1170,6 +1180,7 @@ class IndianAssistantActivity : Activity() {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
             showStatus("कमांड पूरी की जा रही है।")
+            if (popupMode) window.decorView.postDelayed({ if (!isFinishing) finish() }, 700)
         } catch (_: Exception) {
             showStatus("यह काम इस फ़ोन पर उपलब्ध नहीं है।")
         }

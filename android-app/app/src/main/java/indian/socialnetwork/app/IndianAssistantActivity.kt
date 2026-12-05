@@ -144,6 +144,7 @@ class IndianAssistantActivity : Activity() {
         root.addView(title, matchWrap())
         root.addView(status, matchWrap())
         root.addView(actionButton("बोलें") { startVoiceCommand() })
+        root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
         root.addView(actionButton("पूरा Assistant खोलें") { expandToFullScreen() })
         root.addView(actionButton("बंद करें") { finish() })
         setContentView(root)
@@ -380,9 +381,19 @@ class IndianAssistantActivity : Activity() {
             "Indian par [नाम] ko message [मैसेज]। Indian Chat खोलकर मैसेज लिखें। Send आप दबाएँ।",
             "WhatsApp par [नाम] ko message [मैसेज]। WhatsApp Chat खोलकर मैसेज तैयार करें।",
             "आज कौन-सा दिन है, आज की तारीख बताओ, आज कितने बजे हैं।",
-            "कल कौन-सा दिन होगा, कल की तारीख बताओ।",
-            "मेरे फोन की बैटरी कितनी है, Internet चालू है या नहीं।",
-            "आवाज बढ़ाओ, आवाज कम करो, अलार्म लगाओ।",
+            "What day is it today, What is today's date, Tell me the time।",
+            "कल कौन-सा दिन होगा, कल की तारीख बताओ, परसों कौन-सा दिन होगा।",
+            "What day is tomorrow, What is tomorrow's date।",
+            "मेरे फोन की बैटरी कितनी है, बैटरी कितनी बची है।",
+            "What is my battery level, How much battery is left।",
+            "Internet चालू है या नहीं, इंटरनेट कनेक्शन चेक करो।",
+            "Is internet connected, Check my internet connection।",
+            "आवाज बढ़ाओ, आवाज कम करो, आवाज तेज करो, आवाज धीमी करो।",
+            "Volume up, Volume down, Increase volume, Decrease volume।",
+            "अलार्म लगाओ, सुबह 6 बजे अलार्म लगाओ।",
+            "Set an alarm for 6 AM, Set an alarm for 7:30।",
+            "Open Help, Open Messages, Open Games, Open Notifications, Open Profile।",
+            "Help kholo, Messages kholo, Games kholo, Notifications kholo, Profile kholo।",
             "Hindi, Hinglish या English में एक ही कमांड अलग तरीके से बोल सकते हैं।",
             "Default Assistant Settings खोलो। Android में Indian को Default Assistant चुनें।"
         )

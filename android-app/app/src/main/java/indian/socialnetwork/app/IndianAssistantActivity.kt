@@ -113,6 +113,9 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun buildPopupUi() {
+        // These controls are also used internally by the shared voice-command pipeline.
+        commandInput = EditText(this).apply { visibility = android.view.View.GONE }
+        hindiPackButton = Button(this).apply { visibility = android.view.View.GONE }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 22, 24, 22)

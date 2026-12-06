@@ -541,9 +541,10 @@ class IndianAssistantActivity : Activity() {
                 "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
         if (allowCustomCommands) {
             val customCommands = readCustomCommands()
-            val customTarget = customCommands.keys().asSequence().firstOrNull { alias ->
-                command == alias || (alias.length >= 4 && isCloseMatch(command, alias, 0.82))
-            }?.let { customCommands.optString(it) }
+            val customTarget = customCommands.keys().asSequence()
+                .sortedByDescending { it.length }
+                .firstOrNull { alias -> customAliasMatches(command, alias) }
+                ?.let { customCommands.optString(it) }
             if (!customTarget.isNullOrBlank()) {
                 if (customTarget.startsWith("action:")) {
                     runCommand(customTarget.removePrefix("action:"), allowCustomCommands = false)
@@ -1481,6 +1482,19 @@ class IndianAssistantActivity : Activity() {
         raw.trim().lowercase(Locale.ROOT)
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
+
+    private fun customAliasMatches(command: String, alias: String): Boolean {
+        if (command == alias) return true
+        // One-letter and short aliases must match exactly; fuzzy matching them
+        // would make ordinary speech trigger the wrong custom action.
+        if (alias.length < 4) return false
+        val a = command.filter { it.isLetterOrDigit() }
+        val b = alias.filter { it.isLetterOrDigit() }
+        if (a.isBlank() || b.isBlank()) return false
+        val longest = maxOf(a.length, b.length)
+        if (kotlin.math.abs(a.length - b.length) > maxOf(1, (longest * 0.18).toInt())) return false
+        return 1.0 - editDistance(a, b).toDouble() / longest >= 0.82
+    }
 
     private fun editDistance(a: String, b: String): Int {
         if (a.isEmpty()) return b.length

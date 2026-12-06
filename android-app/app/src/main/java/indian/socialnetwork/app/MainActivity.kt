@@ -219,6 +219,13 @@ class MainActivity : Activity() {
     }
 
     private fun captureAssistantNavigation(incoming: Intent?) {
+        if (incoming?.getBooleanExtra(IndianAssistantActivity.EXTRA_GO_BACK, false) == true) {
+            if (::webView.isInitialized) {
+                if (webView.canGoBack()) webView.goBack()
+                else webView.evaluateJavascript("window.history.back();", null)
+            }
+            return
+        }
         if (incoming == null || !incoming.hasExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)) return
         pendingAssistantSection = incoming.getStringExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)
         pendingAssistantChatName = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_NAME)

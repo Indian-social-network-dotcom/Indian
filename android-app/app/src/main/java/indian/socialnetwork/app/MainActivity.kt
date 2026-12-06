@@ -305,15 +305,35 @@ class MainActivity : Activity() {
             return
         }
 
-        val script = when (section) {
-            "help" -> "if (typeof window.openHelp === 'function') window.openHelp();"
-            "messages" -> "if (typeof window.openMessages === 'function') window.openMessages();"
-            "games" -> "if (typeof window.openIndianGames === 'function') window.openIndianGames();"
-            "notifications" -> "if (typeof window.openNotifications === 'function') window.openNotifications();"
-            "profile" -> "if (typeof window.openProfile === 'function') window.openProfile();"
-            "live" -> "if (typeof window.openLiveZone === 'function') window.openLiveZone();"
-            else -> "if (typeof window.openIndianHome === 'function') window.openIndianHome();"
-        }
+        val sectionJson = JSONObject.quote(section)
+        val script = """
+            (function() {
+              var route = $sectionJson;
+              var attempts = 0;
+              var openers = {
+                help: function() { if (typeof window.openHelp === 'function') { window.openHelp(); return true; } },
+                messages: function() { if (typeof window.openMessages === 'function') { window.openMessages(); return true; } },
+                games: function() { if (typeof window.openIndianGames === 'function') { window.openIndianGames(); return true; } },
+                notifications: function() { if (typeof window.openNotifications === 'function') { window.openNotifications(); return true; } },
+                profile: function() { if (typeof window.openProfile === 'function') { window.openProfile(); return true; } },
+                live: function() { if (typeof window.openLiveZone === 'function') { window.openLiveZone(); return true; } },
+                home: function() { if (typeof window.openIndianHome === 'function') { window.openIndianHome(); return true; } }
+              };
+              function tryOpen() {
+                var opener = openers[route] || openers.home;
+                if (opener && opener()) return;
+                var button = document.querySelector('[data-route="' + route + '"]');
+                if (button) { button.click(); return; }
+                if (attempts++ < 15) {
+                  window.setTimeout(tryOpen, 300);
+                  return;
+                }
+                var announcer = document.getElementById('indianRouteAnnouncer');
+                if (announcer) announcer.textContent = 'Indian section could not be opened. Please try again.';
+              }
+              tryOpen();
+            })();
+        """.trimIndent()
         webView.evaluateJavascript(script, null)
     }
 

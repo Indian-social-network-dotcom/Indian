@@ -391,6 +391,9 @@ class IndianAssistantActivity : Activity() {
             "Open Sound Settings, Sound setting open, आवाज की सेटिंग खोलो।",
             "Open Display Settings, Display setting open।",
             "Open Wi-Fi Settings, Wi-Fi kholo, वाईफाई सेटिंग खोलो।",
+            "Open Hotspot Settings, Hotspot kholo, मोबाइल हॉटस्पॉट सेटिंग खोलो।",
+            "Open Mobile Data Settings, Mobile data kholo।",
+            "Open Airplane Mode Settings, Airplane mode kholo।",
             "Open Bluetooth Settings, Bluetooth kholo।",
             "Open Battery Settings, Battery kholo।",
             "Open Location Settings, Location kholo।",
@@ -763,8 +766,34 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun readCustomCommands(): JSONObject {
-        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(customCommandsPreferenceKey(), "{}") ?: "{}"
-        return try { JSONObject(saved) } catch (_: Exception) { JSONObject() }
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val merged = JSONObject()
+        val savedValues = listOf(
+            prefs.getString("${KEY_CUSTOM_COMMANDS}_guest", "{}"),
+            prefs.getString(customCommandsPreferenceKey(), "{}")
+        )
+        savedValues.forEach { saved ->
+            try {
+                val source = JSONObject(saved ?: "{}")
+                val keys = source.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    merged.put(key, source.optString(key))
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return merged
+    }
+
+    private fun saveCustomCommands(commands: JSONObject) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val currentKey = customCommandsPreferenceKey()
+        val editor = prefs.edit().putString(currentKey, commands.toString())
+        if (currentKey != "${KEY_CUSTOM_COMMANDS}_guest") {
+            editor.remove("${KEY_CUSTOM_COMMANDS}_guest")
+        }
+        editor.apply()
     }
 
     private fun showCustomCommandEditor() {
@@ -800,8 +829,7 @@ class IndianAssistantActivity : Activity() {
                 }
                 val commands = readCustomCommands()
                 commands.put(alias, target)
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                    .putString(customCommandsPreferenceKey(), commands.toString()).apply()
+                saveCustomCommands(commands)
                 showStatus("आपकी Custom Command सेव हो गई है।")
                 dialog.dismiss()
             }
@@ -825,8 +853,7 @@ class IndianAssistantActivity : Activity() {
                                 .setMessage("क्या आप '${aliases[which]}' कमांड हटाना चाहते हैं?")
                                 .setPositiveButton("हटाएँ") { _, _ ->
                                     commands.remove(aliases[which])
-                                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                                        .putString(customCommandsPreferenceKey(), commands.toString()).apply()
+                                    saveCustomCommands(commands)
                                     showStatus("Custom Command हटा दी गई है।")
                                 }
                                 .setNegativeButton("रहने दें", null)
@@ -1295,11 +1322,41 @@ class IndianAssistantActivity : Activity() {
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
         val settings = mapOf(
+            "hotspot" to Settings.ACTION_TETHER_SETTINGS,
+            "hotspot setting" to Settings.ACTION_TETHER_SETTINGS,
+            "hotspot settings" to Settings.ACTION_TETHER_SETTINGS,
+            "wifi hotspot" to Settings.ACTION_TETHER_SETTINGS,
+            "mobile hotspot" to Settings.ACTION_TETHER_SETTINGS,
+            "portable hotspot" to Settings.ACTION_TETHER_SETTINGS,
+            "tethering" to Settings.ACTION_TETHER_SETTINGS,
+            "hotspot setting" to Settings.ACTION_TETHER_SETTINGS,
+            "हॉटस्पॉट" to Settings.ACTION_TETHER_SETTINGS,
+            "हॉटस्पॉट सेटिंग" to Settings.ACTION_TETHER_SETTINGS,
+            "हॉटस्पॉट सेटिंग्स" to Settings.ACTION_TETHER_SETTINGS,
+            "मोबाइल हॉटस्पॉट" to Settings.ACTION_TETHER_SETTINGS,
+            "मोबाइल हॉटस्पॉट सेटिंग" to Settings.ACTION_TETHER_SETTINGS,
             "wifi" to Settings.ACTION_WIFI_SETTINGS,
             "wi-fi" to Settings.ACTION_WIFI_SETTINGS,
             "wifi setting" to Settings.ACTION_WIFI_SETTINGS,
             "wifi settings" to Settings.ACTION_WIFI_SETTINGS,
             "wi-fi settings" to Settings.ACTION_WIFI_SETTINGS,
+            "network" to Settings.ACTION_WIRELESS_SETTINGS,
+            "network settings" to Settings.ACTION_WIRELESS_SETTINGS,
+            "mobile network" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "mobile network settings" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "sim" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "sim settings" to Settings.ACTION_NETWORK_OPERATOR_SETTINGS,
+            "mobile data" to Settings.ACTION_DATA_USAGE_SETTINGS,
+            "mobile data settings" to Settings.ACTION_DATA_USAGE_SETTINGS,
+            "data usage" to Settings.ACTION_DATA_USAGE_SETTINGS,
+            "data usage settings" to Settings.ACTION_DATA_USAGE_SETTINGS,
+            "airplane mode" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            "airplane mode settings" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            "flight mode" to Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            "vpn" to Settings.ACTION_VPN_SETTINGS,
+            "vpn settings" to Settings.ACTION_VPN_SETTINGS,
+            "data roaming" to Settings.ACTION_DATA_ROAMING_SETTINGS,
+            "data roaming settings" to Settings.ACTION_DATA_ROAMING_SETTINGS,
             "वाईफाई" to Settings.ACTION_WIFI_SETTINGS,
             "वाईफाई सेटिंग" to Settings.ACTION_WIFI_SETTINGS,
             "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
@@ -1326,8 +1383,22 @@ class IndianAssistantActivity : Activity() {
             "location settings" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
             "accessibility" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
             "accessibility settings" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
-            "notifications" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
-            "notification settings" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            "notifications" to Settings.ACTION_NOTIFICATION_SETTINGS,
+            "notification settings" to Settings.ACTION_NOTIFICATION_SETTINGS,
+            "app notifications" to Settings.ACTION_NOTIFICATION_SETTINGS,
+            "apps" to Settings.ACTION_APPLICATION_SETTINGS,
+            "applications" to Settings.ACTION_APPLICATION_SETTINGS,
+            "app settings" to Settings.ACTION_APPLICATION_SETTINGS,
+            "privacy" to Settings.ACTION_PRIVACY_SETTINGS,
+            "privacy settings" to Settings.ACTION_PRIVACY_SETTINGS,
+            "security" to Settings.ACTION_SECURITY_SETTINGS,
+            "security settings" to Settings.ACTION_SECURITY_SETTINGS,
+            "language" to Settings.ACTION_LOCALE_SETTINGS,
+            "language settings" to Settings.ACTION_LOCALE_SETTINGS,
+            "keyboard" to Settings.ACTION_INPUT_METHOD_SETTINGS,
+            "keyboard settings" to Settings.ACTION_INPUT_METHOD_SETTINGS,
+            "accounts" to Settings.ACTION_SYNC_SETTINGS,
+            "account settings" to Settings.ACTION_SYNC_SETTINGS,
             "date and time" to Settings.ACTION_DATE_SETTINGS,
             "date and time settings" to Settings.ACTION_DATE_SETTINGS,
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
@@ -1367,9 +1438,26 @@ class IndianAssistantActivity : Activity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
-        settings[normalizedTarget]?.let { safeStart(Intent(it)); return }
-        settings.entries.firstOrNull { isCloseMatch(normalizedTarget, it.key, 0.82) }
-            ?.value?.let { safeStart(Intent(it)); return }
+        val exactSettingsAction = settings[normalizedTarget]
+        val fuzzySettingsAction = if (exactSettingsAction == null) {
+            val wantedSetting = normalizedTarget.replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+            settings.entries.firstOrNull { entry ->
+                val alias = entry.key.replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+                val longest = maxOf(wantedSetting.length, alias.length)
+                val shortest = minOf(wantedSetting.length, alias.length)
+                longest >= 4 && shortest.toDouble() / longest >= 0.72 &&
+                    1.0 - editDistance(wantedSetting, alias).toDouble() / longest >= 0.84
+            }?.value
+        } else null
+        (exactSettingsAction ?: fuzzySettingsAction)?.let { action ->
+            val fallbacks = if (action == Settings.ACTION_TETHER_SETTINGS) {
+                listOf(Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
+            } else {
+                listOf(Settings.ACTION_SETTINGS)
+            }
+            openSettingsAction(action, fallbacks)
+            return
+        }
 
         // Resolve common spoken names directly. Speech recognition may return Hindi,
         // Roman Hindi, or English, so map equivalent names to the same Android action.
@@ -1485,6 +1573,19 @@ class IndianAssistantActivity : Activity() {
         } else {
             showStatus("मैंने सुना: $target। यह ऐप नहीं मिला। ऐप का नाम फिर से बोलें।")
         }
+    }
+
+    private fun openSettingsAction(action: String, fallbacks: List<String> = listOf(Settings.ACTION_SETTINGS)) {
+        for (candidate in (listOf(action) + fallbacks).distinct()) {
+            try {
+                startActivity(Intent(candidate).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                showStatus("फोन की संबंधित Settings खोल रहा हूँ।")
+                if (popupMode) window.decorView.postDelayed({ if (!isFinishing) finish() }, 1400)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        showStatus("इस फोन में यह Settings पेज उपलब्ध नहीं है।")
     }
 
     private fun safeStart(intent: Intent) {

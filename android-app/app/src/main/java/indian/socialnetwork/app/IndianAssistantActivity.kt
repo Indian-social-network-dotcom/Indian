@@ -760,7 +760,8 @@ class IndianAssistantActivity : Activity() {
             add(canonical, label, "$labelCommand खोलो", "$labelCommand खोलें")
             if (canonical.startsWith("open ")) {
                 val target = canonical.removePrefix("open ")
-                add(canonical, target, "$target kholo", "$target खोलो", "$target खोलें",
+                add(canonical, target, "open the $target", "launch the $target",
+                    "$target kholo", "$target खोलो", "$target खोलें",
                     "open $target settings", "$target setting open")
             }
         }
@@ -773,6 +774,8 @@ class IndianAssistantActivity : Activity() {
         add("notifications section", "open notifications", "open notification section", "notifications kholo", "नोटिफिकेशन खोलो")
         add("profile section", "open profile", "open profile section", "profile kholo", "प्रोफाइल खोलो")
         add("live zone", "open live zone", "live zone kholo", "लाइव जोन खोलो")
+        add("open indian app", "open indian", "indian app", "indian kholo",
+            "indian app kholo", "इंडियन ऐप खोलो", "इंडियन खोलो")
         add("home screen", "phone home screen", "open home screen", "फोन की होम स्क्रीन खोलो", "होम स्क्रीन खोलो")
         add("back", "go back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao")
         add("torch on", "turn on torch", "turn torch on", "flashlight on", "light on", "light on karo",
@@ -865,7 +868,12 @@ class IndianAssistantActivity : Activity() {
         val first = words.first()
         if (listOf("open", "launch", "start", "khol", "kholo", "kholna", "chalao", "ओपन", "खोलो", "चलाओ")
                 .any { first == it || isCloseMatch(first, it, 0.48) }) {
-            return words.drop(1).joinToString(" ").takeIf { it.isNotBlank() }
+            val targetWords = if (first == "open" && words.getOrNull(1) == "the") {
+                words.drop(2)
+            } else {
+                words.drop(1)
+            }
+            return targetWords.joinToString(" ").takeIf { it.isNotBlank() }
         }
         val last = words.last()
         if (listOf("open", "kholo", "khol", "kholna", "chalao", "खोलो", "खोलें", "चलाओ")
@@ -1714,11 +1722,11 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun openTarget(target: String) {
+        // Keep the app's real launcher label intact. Some apps legitimately
+        // end with the word "App"; stripping it can turn their name into another app.
         val cleanTarget = normalizeCommand(target)
             .removePrefix("please ").removePrefix("zara ")
             .removeSuffix(" please").removeSuffix(" zara")
-            .removeSuffix(" application").removeSuffix(" app")
-            .removePrefix("application ").removePrefix("app ")
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
         val settings = mapOf(

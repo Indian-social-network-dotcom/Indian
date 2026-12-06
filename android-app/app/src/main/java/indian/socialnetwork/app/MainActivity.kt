@@ -247,9 +247,9 @@ class MainActivity : Activity() {
         pendingAssistantChatName = null
         pendingAssistantChatMessage = null
 
-        if (chatName != null && chatMessage != null) {
+        if (chatName != null) {
             val nameJson = JSONObject.quote(chatName)
-            val messageJson = JSONObject.quote(chatMessage)
+            val messageJson = JSONObject.quote(chatMessage ?: "")
             val script = """
                 (function() {
                   if (typeof window.openMessages === 'function') window.openMessages();
@@ -326,7 +326,7 @@ class MainActivity : Activity() {
                       window.openConversation(matches[0].id);
                       window.setTimeout(function() {
                         var box = document.getElementById('messageText');
-                        if (box) {
+                        if (box && message) {
                           box.value = message;
                           box.dispatchEvent(new Event('input', {bubbles:true}));
                           box.focus();

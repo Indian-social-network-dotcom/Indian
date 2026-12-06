@@ -1959,20 +1959,44 @@ class IndianAssistantActivity : Activity() {
         }
 
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        // Restore the working APK's app-name matching: exact, partial, then
-        // typo-tolerant matching. Never let a generic app search select Indian.
+        // Restore the working APK's matching order, but reject ambiguous names.
+        // Indian is excluded from generic matching; it opens only by an explicit
+        // "Indian" / "Indian app" request handled above.
         val apps = packageManager.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
             .filter { it.activityInfo.packageName != packageName }
         fun comparable(value: String) = value.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
         val wanted = comparable(normalizedTarget)
-        val match = if (wanted.isBlank()) null else apps.firstOrNull {
-            comparable(it.loadLabel(packageManager).toString()) == wanted
-        } ?: apps.firstOrNull {
-            val label = comparable(it.loadLabel(packageManager).toString())
-            label.isNotBlank() && (label.contains(wanted) || wanted.contains(label))
-        } ?: apps.firstOrNull {
-            isCloseMatch(comparable(it.loadLabel(packageManager).toString()), wanted, 0.76)
+        val labeledApps = apps.mapNotNull { info ->
+            val label = comparable(info.loadLabel(packageManager).toString())
+            if (label.isBlank()) null else info to label
+        }
+        val exactMatches = labeledApps.filter { it.second == wanted }
+        val partialMatches = if (wanted.length >= 3) labeledApps.filter { ( _, label) ->
+            (label.contains(wanted) || wanted.contains(label)) &&
+                minOf(label.length, wanted.length).toDouble() /
+                maxOf(label.length, wanted.length) >= 0.65
+        } else emptyList()
+        val fuzzyMatches = if (wanted.length >= 4) labeledApps.mapNotNull { (info, label) ->
+            val longest = maxOf(label.length, wanted.length)
+            val shortest = minOf(label.length, wanted.length)
+            if (longest < 4 || shortest.toDouble() / longest < 0.70) {
+                null
+            } else {
+                val score = 1.0 - editDistance(label, wanted).toDouble() / longest
+                if (score >= 0.76) Triple(info, label, score) else null
+            }
+        }.sortedByDescending { it.third } else emptyList()
+        val match = when {
+            wanted.isBlank() -> null
+            exactMatches.isNotEmpty() -> exactMatches.singleOrNull()?.first
+            partialMatches.isNotEmpty() -> partialMatches.singleOrNull()?.first
+            fuzzyMatches.isNotEmpty() -> {
+                val best = fuzzyMatches.first()
+                val secondScore = fuzzyMatches.getOrNull(1)?.third
+                if (secondScore == null || best.third - secondScore >= 0.05) best.first else null
+            }
+            else -> null
         }
         val launch = match?.activityInfo?.let { info ->
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

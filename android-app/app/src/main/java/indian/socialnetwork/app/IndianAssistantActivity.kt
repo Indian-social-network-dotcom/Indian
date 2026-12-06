@@ -785,6 +785,7 @@ class IndianAssistantActivity : Activity() {
             "indian app kholo", "इंडियन ऐप खोलो", "इंडियन खोलो")
         add("home screen", "phone home screen", "open home screen", "फोन की होम स्क्रीन खोलो", "होम स्क्रीन खोलो")
         add("back", "go back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao")
+        add("open chat", "open chat with", "chat kholo", "इंडियन पर चैट खोलो")
         add("rotation on", "auto rotate on", "screen rotation on", "rotation chalu karo", "auto rotate chalu karo", "ऑटो रोटेशन चालू करो", "स्क्रीन घुमाना चालू करो")
         add("rotation off", "auto rotate off", "screen rotation off", "rotation band karo", "auto rotate band karo", "ऑटो रोटेशन बंद करो", "स्क्रीन घुमाना बंद करो")
         add("media mute", "mute media", "media mute karo", "आवाज म्यूट करो", "आवाज़ म्यूट करो", "मीडिया म्यूट करो")
@@ -1191,12 +1192,40 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun handleIndianChatCommand(raw: String): Boolean {
+        val openOnlyPatterns = listOf(
+            Regex("^(?:indian(?: app)? )?(?:open|start|show) (?:chat|conversation) (?:with )?(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:open|start|show) (?:my )?chat with (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) (?:ki|ka) chat kholo$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) से चैट खोलो$"),
+            Regex("^इंडियन पर (.+?) की चैट खोलो$"),
+            Regex("^इंडियन में (.+?) की चैट खोलो$")
+        )
+        val openOnly = openOnlyPatterns.firstNotNullOfOrNull { it.matchEntire(raw.trim()) }
+        if (openOnly != null) {
+            val name = openOnly.groupValues[1].trim()
+            if (name.isBlank()) {
+                showStatus("Chat खोलने के लिए व्यक्ति का नाम बोलें।")
+                return true
+            }
+            val launch = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_OPEN_SECTION, "messages")
+                putExtra(EXTRA_CHAT_NAME, name)
+            }
+            safeStart(launch)
+            return true
+        }
+
         val patterns = listOf(
             Regex("^(?:indian|इंडियन)(?: app)? par (.+?) ko (?:message|मैसेज) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(?:indian|इंडियन)(?: app)? पर (.+?) को (?:मैसेज|संदेश) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^indian (?:chat|message) (.+?) (?:saying|message) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^send (?:an? )?indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
-            Regex("^indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE)
+            Regex("^indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^open (?:chat|conversation) (?:with )?(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) (?:ki|ka) chat kholo$", RegexOption.IGNORE_CASE),
+            Regex("^इंडियन पर (.+?) की चैट खोलो$"),
+            Regex("^इंडियन में (.+?) की चैट खोलो$")
         )
         val match = patterns.firstNotNullOfOrNull { it.matchEntire(raw.trim()) } ?: return false
         val name = match.groupValues[1].trim()

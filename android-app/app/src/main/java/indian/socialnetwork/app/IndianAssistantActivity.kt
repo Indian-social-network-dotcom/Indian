@@ -969,6 +969,14 @@ class IndianAssistantActivity : Activity() {
             } else showStatus("तारीख सही नहीं है। उदाहरण: 25/12/2026 का दिन बताओ।")
             return true
         }
+        // Check the longer phrase first: "day after tomorrow" also contains "tomorrow".
+        if (afterTomorrowWords.any { lower.contains(it) }) {
+            today.add(Calendar.DAY_OF_YEAR, 2)
+            val day = SimpleDateFormat("EEEE", locale).format(today.time)
+            val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "परसों $day है, $date।" else "The day after tomorrow is $day, $date.")
+            return true
+        }
         if (dayWords.any { lower.contains(it) }) {
             val day = SimpleDateFormat("EEEE", locale).format(today.time)
             showStatus(if (lastCommandWasHindi) "आज $day है।" else "Today is $day.")
@@ -979,13 +987,6 @@ class IndianAssistantActivity : Activity() {
             val day = SimpleDateFormat("EEEE", locale).format(today.time)
             val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
             showStatus(if (lastCommandWasHindi) "कल $day है, $date।" else "Tomorrow is $day, $date.")
-            return true
-        }
-        if (afterTomorrowWords.any { lower.contains(it) }) {
-            today.add(Calendar.DAY_OF_YEAR, 2)
-            val day = SimpleDateFormat("EEEE", locale).format(today.time)
-            val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
-            showStatus(if (lastCommandWasHindi) "परसों $day है, $date।" else "The day after tomorrow is $day, $date.")
             return true
         }
         if (yesterdayWords.any { lower.contains(it) }) {

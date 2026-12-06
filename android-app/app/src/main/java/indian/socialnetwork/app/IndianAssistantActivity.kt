@@ -1389,19 +1389,19 @@ class IndianAssistantActivity : Activity() {
             .replace(Regex("[।,!?.]"), "")
             .replace(Regex("\\s+"), " ")
         val settings = mapOf(
-            "hotspot" to Settings.ACTION_TETHER_SETTINGS,
-            "hotspot setting" to Settings.ACTION_TETHER_SETTINGS,
-            "hotspot settings" to Settings.ACTION_TETHER_SETTINGS,
-            "wifi hotspot" to Settings.ACTION_TETHER_SETTINGS,
-            "mobile hotspot" to Settings.ACTION_TETHER_SETTINGS,
-            "portable hotspot" to Settings.ACTION_TETHER_SETTINGS,
-            "tethering" to Settings.ACTION_TETHER_SETTINGS,
-            "hotspot setting" to Settings.ACTION_TETHER_SETTINGS,
-            "हॉटस्पॉट" to Settings.ACTION_TETHER_SETTINGS,
-            "हॉटस्पॉट सेटिंग" to Settings.ACTION_TETHER_SETTINGS,
-            "हॉटस्पॉट सेटिंग्स" to Settings.ACTION_TETHER_SETTINGS,
-            "मोबाइल हॉटस्पॉट" to Settings.ACTION_TETHER_SETTINGS,
-            "मोबाइल हॉटस्पॉट सेटिंग" to Settings.ACTION_TETHER_SETTINGS,
+            "hotspot" to Settings.ACTION_WIRELESS_SETTINGS,
+            "hotspot setting" to Settings.ACTION_WIRELESS_SETTINGS,
+            "hotspot settings" to Settings.ACTION_WIRELESS_SETTINGS,
+            "wifi hotspot" to Settings.ACTION_WIRELESS_SETTINGS,
+            "mobile hotspot" to Settings.ACTION_WIRELESS_SETTINGS,
+            "portable hotspot" to Settings.ACTION_WIRELESS_SETTINGS,
+            "tethering" to Settings.ACTION_WIRELESS_SETTINGS,
+            "hotspot setting" to Settings.ACTION_WIRELESS_SETTINGS,
+            "हॉटस्पॉट" to Settings.ACTION_WIRELESS_SETTINGS,
+            "हॉटस्पॉट सेटिंग" to Settings.ACTION_WIRELESS_SETTINGS,
+            "हॉटस्पॉट सेटिंग्स" to Settings.ACTION_WIRELESS_SETTINGS,
+            "मोबाइल हॉटस्पॉट" to Settings.ACTION_WIRELESS_SETTINGS,
+            "मोबाइल हॉटस्पॉट सेटिंग" to Settings.ACTION_WIRELESS_SETTINGS,
             "wifi" to Settings.ACTION_WIFI_SETTINGS,
             "wi-fi" to Settings.ACTION_WIFI_SETTINGS,
             "wifi setting" to Settings.ACTION_WIFI_SETTINGS,
@@ -1450,9 +1450,9 @@ class IndianAssistantActivity : Activity() {
             "location settings" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
             "accessibility" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
             "accessibility settings" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
-            "notifications" to Settings.ACTION_NOTIFICATION_SETTINGS,
-            "notification settings" to Settings.ACTION_NOTIFICATION_SETTINGS,
-            "app notifications" to Settings.ACTION_NOTIFICATION_SETTINGS,
+            "notifications" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            "notification settings" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
+            "app notifications" to Settings.ACTION_APP_NOTIFICATION_SETTINGS,
             "apps" to Settings.ACTION_APPLICATION_SETTINGS,
             "applications" to Settings.ACTION_APPLICATION_SETTINGS,
             "app settings" to Settings.ACTION_APPLICATION_SETTINGS,
@@ -1527,7 +1527,7 @@ class IndianAssistantActivity : Activity() {
             }?.value
         } else null
         (exactSettingsAction ?: fuzzySettingsAction)?.let { action ->
-            val fallbacks = if (action == Settings.ACTION_TETHER_SETTINGS) {
+            val fallbacks = if (action == Settings.ACTION_WIRELESS_SETTINGS) {
                 listOf(Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_SETTINGS)
             } else {
                 listOf(Settings.ACTION_SETTINGS)

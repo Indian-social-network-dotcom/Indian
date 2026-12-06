@@ -1950,19 +1950,10 @@ class IndianAssistantActivity : Activity() {
         fun comparable(value: String) = value.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
         val wanted = comparable(cleanTarget)
+        // The master resolver has already selected a listed app name.
+        // Launch only an exact launcher-label match here; never guess another app.
         val match = apps.firstOrNull {
             comparable(it.loadLabel(packageManager).toString()) == wanted
-        } ?: apps.firstOrNull {
-            val label = comparable(it.loadLabel(packageManager).toString())
-            label.isNotBlank() && wanted.length >= 3 && label.startsWith(wanted)
-        } ?: apps.firstOrNull {
-            val label = comparable(it.loadLabel(packageManager).toString())
-            label.isNotBlank() && wanted.length >= 3 && wanted.length <= label.length &&
-                label.contains(wanted)
-        } ?: apps.firstOrNull {
-            val label = comparable(it.loadLabel(packageManager).toString())
-            cleanTarget.split(Regex("\\s+")).size <= 2 &&
-                isCloseMatch(label, wanted, 0.68)
         }
         val launch = match?.activityInfo?.let { info ->
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

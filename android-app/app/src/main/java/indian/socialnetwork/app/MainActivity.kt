@@ -293,10 +293,27 @@ class MainActivity : Activity() {
                     var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData))
                       ? peopleData.filter(function(p) { return !!p.firebaseUid; }) : [];
                     var key = norm(wanted);
+                    function editDistance(a, b) {
+                      var row = Array.from({length: b.length + 1}, function(_, i) { return i; });
+                      for (var i = 0; i < a.length; i++) {
+                        var next = [i + 1];
+                        for (var j = 0; j < b.length; j++) {
+                          next[j + 1] = Math.min(next[j] + 1, row[j + 1] + 1,
+                            row[j] + (a[i] === b[j] ? 0 : 1));
+                        }
+                        row = next;
+                      }
+                      return row[b.length];
+                    }
+                    function closeName(a, b) {
+                      if (!a || !b || Math.min(a.length, b.length) < 4 ||
+                          Math.abs(a.length - b.length) > 2) return false;
+                      return 1 - editDistance(a, b) / Math.max(a.length, b.length) >= 0.78;
+                    }
                     var exact = people.filter(function(p) { return norm(p.name) === key; });
                     var matches = exact.length ? exact : people.filter(function(p) {
                       var n = norm(p.name);
-                      return n && (n.indexOf(key) === 0 || key.indexOf(n) === 0);
+                      return n && (n.indexOf(key) === 0 || key.indexOf(n) === 0 || closeName(n, key));
                     });
                     if (matches.length === 1 && typeof window.openConversation === 'function') {
                       window.openConversation(matches[0].id);

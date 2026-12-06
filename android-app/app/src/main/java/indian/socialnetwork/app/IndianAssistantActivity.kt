@@ -868,34 +868,34 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun handleIndianSectionCommand(command: String): Boolean {
-        val text = command.trim()
+        var text = normalizeCommand(command)
+        // Accept natural phrases such as "Indian ka Messages kholo" and
+        // "Indian app mein Help section kholo".
+        text = text.replace(
+            Regex("^(?:open|launch|start|ओपन|खोलो|खोलें)\\s+"),
+            ""
+        ).replace(
+            Regex("^(?:indian app|indian|इंडियन ऐप|इंडियन)(?:\\s+(?:ka|ke|ki|mein|me|par|का|के|की|में|पर))?\\s*"),
+            ""
+        ).replace(
+            Regex("\\b(?:section|tab|page)\\b"),
+            " "
+        ).replace(Regex("\\s+"), " ").trim()
+
         val section = when {
-            text.contains("help section") || text == "help" || text == "open help" ||
-                text.contains("open help") || text.contains("help kholo") ||
-                text.contains("help open") || text.contains("हेल्प सेक्शन") ||
-                text.contains("मदद सेक्शन") || text.contains("मदद खोलो") -> "help"
-            text.contains("messages section") || text == "messages" || text == "open messages" ||
-                text == "open message" || text.contains("message section") ||
-                text.contains("messages kholo") || text.contains("मैसेज सेक्शन") ||
-                text.contains("मैसेज खोलो") || text.contains("संदेश सेक्शन") -> "messages"
-            text.contains("games section") || text.contains("game section") ||
-                text.contains("came section") || text.contains("came zone") || text == "game" || text == "games" ||
-                text == "open games" || text == "open game" ||
-                text.contains("games zone") || text.contains("game zone") ||
-                text.contains("गेम सेक्शन") || text.contains("गेम्स सेक्शन") ||
-                text.contains("गेम जोन") -> "games"
-            text.contains("notification section") || text.contains("notifications section") ||
-                text == "notifications" || text == "open notifications" ||
-                text == "open notification" || text.contains("notification kholo") ||
-                text.contains("नोटिफिकेशन सेक्शन") || text.contains("सूचना सेक्शन") -> "notifications"
-            text.contains("profile section") || text == "profile" || text == "open profile" ||
-                text.contains("प्रोफाइल सेक्शन") || text.contains("प्रोफाइल खोलो") -> "profile"
-            text.contains("home section") || text.contains("home page") || text == "home" ||
-                text == "open home" ||
-                text.contains("homepage") || text.contains("होम पेज") ||
-                text.contains("होम सेक्शन") || text.contains("होम पर जाओ") -> "home"
-            text.contains("live section") || text.contains("live zone") ||
-                text.contains("लाइव सेक्शन") || text.contains("लाइव जोन") -> "live"
+            text == "help" || text.contains("help") || text.contains("हेल्प") ||
+                text.contains("मदद") || text.contains("सहायता") -> "help"
+            text == "messages" || text == "message" || text.contains("message") ||
+                text.contains("मैसेज") || text.contains("संदेश") || text.contains("chat") ||
+                text.contains("चैट") -> "messages"
+            text.contains("games") || text.contains("game") || text.contains("गेम") ||
+                text.contains("खेल") -> "games"
+            text.contains("notification") || text.contains("नोटिफिकेशन") ||
+                text.contains("सूचना") -> "notifications"
+            text.contains("profile") || text.contains("प्रोफाइल") ||
+                text.contains("प्रोफ़ाइल") -> "profile"
+            text.contains("home") || text.contains("होम") -> "home"
+            text.contains("live") || text.contains("लाइव") -> "live"
             else -> null
         } ?: return false
         openIndianSection(section)
@@ -1106,6 +1106,24 @@ class IndianAssistantActivity : Activity() {
             }
         }
 
+        // Also accept a message without a named contact and open WhatsApp's
+        // recipient/share screen with the message text prefilled.
+        val messageOnlyPatterns = listOf(
+            Regex("^whatsapp par (?:message|msg) bhejo (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp (?:message|msg) bhejo (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^send whatsapp message (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^व्हाट्सएप पर (?:मैसेज|संदेश) भेजो (.+)$"),
+            Regex("^व्हाट्सऐप पर (?:मैसेज|संदेश) भेजो (.+)$"),
+            Regex("^व्हाट्सएप पर (?:मैसेज|संदेश) (.+)$"),
+            Regex("^व्हाट्सऐप पर (?:मैसेज|संदेश) (.+)$")
+        )
+        val messageOnly = messageOnlyPatterns.firstNotNullOfOrNull { it.matchEntire(spoken) }
+        if (messageOnly != null) {
+            shareWhatsAppText(messageOnly.groupValues[1].trim())
+            return true
+        }
+
         val sharePrefixes = listOf(
             "whatsapp message share ", "share whatsapp message ",
             "व्हाट्सएप मैसेज शेयर ", "व्हाट्सऐप मैसेज शेयर "
@@ -1169,6 +1187,34 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
+    private fun startWhatsAppIntent(intent: Intent): Boolean {
+        return try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            if (popupMode) {
+                window.decorView.postDelayed({ if (!isFinishing) finish() }, 1400)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openWhatsAppHome(): Boolean {
+        for (appPackage in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val launch = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(appPackage)
+            if (startWhatsAppIntent(launch)) {
+                showStatus("WhatsApp खोल रहा हूँ।")
+                return true
+            }
+        }
+        return startWhatsAppIntent(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"))).also {
+            if (it) showStatus("WhatsApp खोल रहा हूँ।")
+        }
+    }
+
     private fun openWhatsAppChat(rawNumber: String, message: String) {
         var digits = rawNumber.filter { it.isDigit() }.trimStart('0')
         if (digits.length == 10) digits = "91$digits"
@@ -1177,12 +1223,16 @@ class IndianAssistantActivity : Activity() {
             return
         }
         val url = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
-        val whatsappIntent = Intent(Intent.ACTION_VIEW, url).setPackage("com.whatsapp")
-        if (whatsappIntent.resolveActivity(packageManager) != null) {
-            safeStart(whatsappIntent)
-            showStatus("WhatsApp में message तैयार है। भेजने से पहले message जाँचकर Send दबाएँ।")
+        for (appPackage in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            if (startWhatsAppIntent(Intent(Intent.ACTION_VIEW, url).setPackage(appPackage))) {
+                showStatus("WhatsApp में message तैयार है। भेजने से पहले message जाँचकर Send दबाएँ।")
+                return
+            }
+        }
+        if (startWhatsAppIntent(Intent(Intent.ACTION_VIEW, url))) {
+            showStatus("WhatsApp या browser में message तैयार है। Send दबाने से पहले जाँच लें।")
         } else {
-            safeStart(Intent(Intent.ACTION_VIEW, url))
+            showStatus("WhatsApp का message page नहीं खुल सका। WhatsApp इंस्टॉल और अपडेट करके देखें।")
         }
     }
 
@@ -1191,15 +1241,25 @@ class IndianAssistantActivity : Activity() {
             showStatus("कौन-सा message भेजना है?")
             return
         }
-        val intent = Intent(Intent.ACTION_SEND).apply {
+        for (appPackage in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+                setPackage(appPackage)
+            }
+            if (startWhatsAppIntent(intent)) {
+                showStatus("WhatsApp खुल गया है। संपर्क चुनें और Send दबाने से पहले message जाँच लें।")
+                return
+            }
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, message)
-            setPackage("com.whatsapp")
         }
-        if (intent.resolveActivity(packageManager) != null) {
-            safeStart(intent)
+        if (startWhatsAppIntent(Intent.createChooser(shareIntent, "WhatsApp पर message भेजें"))) {
+            showStatus("Share पेज खुल गया है। WhatsApp चुनें और message जाँचकर भेजें।")
         } else {
-            showStatus("WhatsApp इस फोन में इंस्टॉल नहीं है।")
+            showStatus("WhatsApp message भेजने का पेज नहीं खुल सका।")
         }
     }
 
@@ -1525,6 +1585,9 @@ class IndianAssistantActivity : Activity() {
             "सेटिंग" to listOf("com.android.settings"),
             "सेटिंग्स" to listOf("com.android.settings")
         )
+        if (cleanTarget in listOf("whatsapp", "व्हाट्सएप", "व्हाट्स ऐप", "whats app")) {
+            if (openWhatsAppHome()) return
+        }
         val packageCandidates = appAliases[cleanTarget].orEmpty()
         val isYoutubeRequest = cleanTarget in listOf("youtube", "you tube", "यूट्यूब", "यू ट्यूब") ||
             isCloseMatch(cleanTarget, "youtube", 0.70) ||

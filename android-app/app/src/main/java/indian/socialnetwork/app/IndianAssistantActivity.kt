@@ -896,7 +896,7 @@ class IndianAssistantActivity : Activity() {
         val words = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         if (words.size < 2) return null
         val first = words.first()
-        if (listOf("open", "launch", "start", "khol", "kholo", "kholna", "chalao", "ओपन", "खोलो", "चलाओ")
+        if (listOf("open", "launch", "start", "khol", "kholo", "kholna", "khol do", "chalao", "ओपन", "खोलो", "खोल दो", "खोलें", "खोलना", "चलाओ")
                 .any { first == it || isCloseMatch(first, it, 0.48) }) {
             val targetWords = if (first == "open" && words.getOrNull(1) == "the") {
                 words.drop(2)
@@ -906,7 +906,7 @@ class IndianAssistantActivity : Activity() {
             return targetWords.joinToString(" ").takeIf { it.isNotBlank() }
         }
         val last = words.last()
-        if (listOf("open", "kholo", "khol", "kholna", "chalao", "खोलो", "खोलें", "चलाओ")
+        if (listOf("open", "kholo", "khol", "kholna", "khol do", "chalao", "खोलो", "खोलें", "खोल दो", "खोलना", "चलाओ", "चला दो")
                 .any { last == it || isCloseMatch(last, it, 0.68) }) {
             return words.dropLast(1).joinToString(" ").takeIf { it.isNotBlank() }
         }
@@ -2030,7 +2030,7 @@ class IndianAssistantActivity : Activity() {
         // Resolve common spoken names directly. Speech recognition may return Hindi,
         // Roman Hindi, or English, so map equivalent names to the same Android action.
         when (cleanTarget) {
-            "camera", "कैमरा", "केमरा", "कैमरा ऐप", "camera app" -> {
+            "camera", "camra", "caimra", "कैमरा", "केमरा", "कैमरा ऐप", "camera app" -> {
                 safeStart(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
                 return
             }
@@ -2046,6 +2046,8 @@ class IndianAssistantActivity : Activity() {
             "यूट्यूब" to listOf("com.google.android.youtube"),
             "यू ट्यूब" to listOf("com.google.android.youtube"),
             "chrome" to listOf("com.android.chrome"),
+            "chrome browser" to listOf("com.android.chrome"),
+            "crom" to listOf("com.android.chrome"),
             "क्रोम" to listOf("com.android.chrome"),
             "whatsapp" to listOf("com.whatsapp"),
             "व्हाट्सएप" to listOf("com.whatsapp"),

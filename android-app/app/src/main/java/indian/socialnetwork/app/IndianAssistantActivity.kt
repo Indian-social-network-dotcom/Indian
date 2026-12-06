@@ -1316,7 +1316,7 @@ class IndianAssistantActivity : Activity() {
             }
         }
         val wanted = comparableContactName(name)
-        val exactMatches = contacts.filter { comparableContactName(it.key) == wanted }
+        val exactMatches = contacts.filter { comparableContactName(it.key) == wanted }.toList()
         val matches = if (exactMatches.isNotEmpty()) exactMatches else contacts.filter { (contactName, _) ->
             val candidate = comparableContactName(contactName)
             candidate.startsWith(wanted) || wanted.startsWith(candidate) ||
@@ -1472,7 +1472,7 @@ class IndianAssistantActivity : Activity() {
             }
         }
         val wanted = comparableContactName(name)
-        val exactMatches = contacts.filter { comparableContactName(it.key) == wanted }
+        val exactMatches = contacts.filter { comparableContactName(it.key) == wanted }.toList()
         val matches = if (exactMatches.isNotEmpty()) exactMatches else contacts.filter { (contactName, _) ->
             val candidate = comparableContactName(contactName)
             candidate.startsWith(wanted) || wanted.startsWith(candidate) ||

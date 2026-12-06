@@ -803,7 +803,8 @@ class IndianAssistantActivity : Activity() {
         editor.apply()
     }
 
-    private fun customCommandOptions(): List<Pair<String, String>> = listOf(
+    private fun customCommandOptions(): List<Pair<String, String>> {
+        val builtInOptions = listOf(
         "Indian का Home खोलना" to "home page",
         "Indian का Help खोलना" to "help section",
         "Indian के Messages खोलना" to "messages section",
@@ -822,7 +823,7 @@ class IndianAssistantActivity : Activity() {
         "Sound Settings खोलना" to "open sound settings",
         "Display Settings खोलना" to "open display settings",
         "Wi-Fi Settings खोलना" to "open wifi settings",
-        "Hotspot Settings खोलना" to "open hotspot settings",
+        "Wireless / Hotspot Settings खोलना" to "open hotspot settings",
         "Mobile Data Settings खोलना" to "open mobile data settings",
         "Airplane Mode Settings खोलना" to "open airplane mode settings",
         "Bluetooth Settings खोलना" to "open bluetooth settings",
@@ -859,8 +860,34 @@ class IndianAssistantActivity : Activity() {
         "आवाज कम करना" to "volume down",
         "सुबह 6 बजे का Alarm लगाना" to "सुबह 6 बजे अलार्म लगाओ",
         "सुबह 7 बजे का Alarm लगाना" to "सुबह 7 बजे अलार्म लगाओ",
-        "शाम 7 बजे का Alarm लगाना" to "शाम 7 बजे अलार्म लगाओ"
-    )
+        "शाम 7 बजे का Alarm लगाना" to "शाम 7 बजे अलार्म लगाओ",
+        "SIM / Mobile Network Settings खोलना" to "open mobile network settings",
+        "Network Settings खोलना" to "open network settings",
+        "VPN Settings खोलना" to "open vpn settings",
+        "Data Roaming Settings खोलना" to "open data roaming settings",
+        "Apps Settings खोलना" to "open app settings",
+        "Privacy Settings खोलना" to "open privacy settings",
+        "Security Settings खोलना" to "open security settings",
+        "Language Settings खोलना" to "open language settings",
+        "Keyboard Settings खोलना" to "open keyboard settings",
+        "Accounts Settings खोलना" to "open account settings",
+        "Default Assistant Settings खोलना" to "open default assistant settings"
+        )
+
+        // Add every launcher-visible app installed on this phone, not just a
+        // short hard-coded list. The selected app is stored as a normal open command.
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installedApps = packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
+            .mapNotNull { resolveInfo ->
+                val label = resolveInfo.loadLabel(packageManager)?.toString()?.trim().orEmpty()
+                label.takeIf { it.isNotBlank() }?.let { appName ->
+                    "ऐप खोलें: $appName" to "open $appName"
+                }
+            }
+            .sortedBy { it.first.lowercase(Locale.ROOT) }
+
+        return (builtInOptions + installedApps).distinctBy { normalizeCommand(it.second) }
+    }
 
     private fun showCustomCommandEditor() {
         val options = customCommandOptions()

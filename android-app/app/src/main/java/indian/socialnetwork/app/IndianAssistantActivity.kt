@@ -288,6 +288,12 @@ class IndianAssistantActivity : Activity() {
                 "android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES",
                 arrayListOf("hi-IN", "en-IN")
             )
+            // Allow Android to switch between Hindi and English during mixed-language speech.
+            putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", true)
+            putStringArrayListExtra(
+                "android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES",
+                arrayListOf("hi-IN", "en-IN")
+            )
         }
     }
 
@@ -711,7 +717,12 @@ class IndianAssistantActivity : Activity() {
             }
             command in listOf("settings", "setting", "सेटिंग", "सेटिंग्स", "settings kholo", "open settings") ->
                 safeStart(Intent(Settings.ACTION_SETTINGS))
-            else -> openTarget(command)
+            else -> {
+                // Do not interpret an unrecognized sentence as an app name.
+                // This used to let a sentence containing "Indian" launch Indian itself.
+                if (command.split(Regex("\\s+")).size <= 3) openTarget(command)
+                else showStatus("कमांड समझ नहीं आई। कृपया कमांड दोबारा साफ़ बोलें।")
+            }
         }
     }
 
@@ -998,8 +1009,6 @@ class IndianAssistantActivity : Activity() {
 
     private fun handleIndianSectionCommand(command: String): Boolean {
         var text = normalizeCommand(command)
-        // Accept natural phrases such as "Indian ka Messages kholo" and
-        // "Indian app mein Help section kholo".
         text = text.replace(
             Regex("^(?:open|launch|start|ओपन|खोलो|खोलें)\\s+"),
             ""
@@ -1010,21 +1019,27 @@ class IndianAssistantActivity : Activity() {
             Regex("\\b(?:section|tab|page)\\b"),
             " "
         ).replace(Regex("\\s+"), " ").trim()
+        text = text.replace(
+            Regex("\\s+(?:khol do|kholna|kholo|khol|open|खोलो|खोलें|खोल दो|खोलना)$"),
+            ""
+        ).trim()
 
-        val section = when {
-            text == "help" || text.contains("help") || text.contains("हेल्प") ||
-                text.contains("मदद") || text.contains("सहायता") -> "help"
-            text == "messages" || text == "message" || text.contains("message") ||
-                text.contains("मैसेज") || text.contains("संदेश") || text.contains("chat") ||
-                text.contains("चैट") -> "messages"
-            text.contains("games") || text.contains("game") || text.contains("गेम") ||
-                text.contains("खेल") -> "games"
-            text.contains("notification") || text.contains("नोटिफिकेशन") ||
-                text.contains("सूचना") -> "notifications"
-            text.contains("profile") || text.contains("प्रोफाइल") ||
-                text.contains("प्रोफ़ाइल") -> "profile"
-            text.contains("home") || text.contains("होम") -> "home"
-            text.contains("live") || text.contains("लाइव") -> "live"
+        // A section opens only for a complete section command, never merely
+        // because an unrelated sentence contains "message", "help", etc.
+        val section = when (text) {
+            "help", "help section", "help kholo", "open help", "open help section",
+            "हेल्प", "हेल्प खोलो", "मदद", "मदद खोलो", "सहायता खोलो" -> "help"
+            "messages", "message", "messages kholo", "message kholo", "open messages",
+            "open message", "मैसेज", "मैसेज खोलो", "संदेश", "संदेश खोलो", "चैट खोलो" -> "messages"
+            "games", "game", "games kholo", "game kholo", "open games", "गेम", "गेम खोलो",
+            "खेल खोलो" -> "games"
+            "notifications", "notification", "notifications kholo", "open notifications",
+            "नोटिफिकेशन", "नोटिफिकेशन खोलो", "सूचनाएँ खोलो" -> "notifications"
+            "profile", "profile kholo", "open profile", "प्रोफाइल", "प्रोफाइल खोलो",
+            "प्रोफ़ाइल खोलो" -> "profile"
+            "home", "home page", "homepage", "home kholo", "open home", "open home page",
+            "होम", "होम पेज", "होम पेज खोलो" -> "home"
+            "live", "live zone", "live zone kholo", "open live zone", "लाइव", "लाइव जोन खोलो" -> "live"
             else -> null
         } ?: return false
         openIndianSection(section)
@@ -1043,7 +1058,9 @@ class IndianAssistantActivity : Activity() {
         val patterns = listOf(
             Regex("^(?:indian|इंडियन)(?: app)? par (.+?) ko (?:message|मैसेज) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(?:indian|इंडियन)(?: app)? पर (.+?) को (?:मैसेज|संदेश) (.+)$", RegexOption.IGNORE_CASE),
-            Regex("^indian (?:chat|message) (.+?) (?:saying|message) (.+)$", RegexOption.IGNORE_CASE)
+            Regex("^indian (?:chat|message) (.+?) (?:saying|message) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^send (?:an? )?indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE)
         )
         val match = patterns.firstNotNullOfOrNull { it.matchEntire(raw.trim()) } ?: return false
         val name = match.groupValues[1].trim()
@@ -1299,10 +1316,11 @@ class IndianAssistantActivity : Activity() {
             }
         }
         val wanted = comparableContactName(name)
-        val matches = contacts.filter { (contactName, _) ->
+        val exactMatches = contacts.filter { comparableContactName(it.key) == wanted }
+        val matches = if (exactMatches.isNotEmpty()) exactMatches else contacts.filter { (contactName, _) ->
             val candidate = comparableContactName(contactName)
-            candidate == wanted || candidate.contains(wanted) || wanted.contains(candidate) ||
-                isCloseMatch(candidate, wanted, 0.78)
+            candidate.startsWith(wanted) || wanted.startsWith(candidate) ||
+                isCloseContactName(candidate, wanted)
         }.toList()
         when (matches.size) {
             0 -> showStatus("इस नाम का WhatsApp contact नहीं मिला।")
@@ -1454,10 +1472,11 @@ class IndianAssistantActivity : Activity() {
             }
         }
         val wanted = comparableContactName(name)
-        val matches = contacts.filter { (contactName, _) ->
+        val exactMatches = contacts.filter { comparableContactName(it.key) == wanted }
+        val matches = if (exactMatches.isNotEmpty()) exactMatches else contacts.filter { (contactName, _) ->
             val candidate = comparableContactName(contactName)
-            candidate == wanted || candidate.contains(wanted) || wanted.contains(candidate) ||
-                isCloseMatch(candidate, wanted, 0.78)
+            candidate.startsWith(wanted) || wanted.startsWith(candidate) ||
+                isCloseContactName(candidate, wanted)
         }.toList()
 
         when (matches.size) {
@@ -1478,7 +1497,72 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun comparableContactName(value: String): String =
-        normalizeCommand(value).replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+        transliterateHindiName(normalizeCommand(value)).filter { it.isLetterOrDigit() }
+
+    // Convert Devanagari names to a phonetic Latin form so "राहुल" and "Rahul"
+    // can match the same saved contact.
+    private fun transliterateHindiName(value: String): String {
+        val consonants = mapOf(
+            'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n",
+            'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "n",
+            'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
+            'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
+            'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
+            'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v", 'श' to "sh",
+            'ष' to "sh", 'स' to "s", 'ह' to "h", 'ळ' to "l"
+        )
+        val vowels = mapOf(
+            'अ' to "a", 'आ' to "a", 'इ' to "i", 'ई' to "i", 'उ' to "u",
+            'ऊ' to "u", 'ऋ' to "ri", 'ए' to "e", 'ऐ' to "e", 'ओ' to "o", 'औ' to "o"
+        )
+        val matras = mapOf(
+            'ा' to "a", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u",
+            'ृ' to "ri", 'े' to "e", 'ै' to "e", 'ो' to "o", 'ौ' to "o",
+            'ं' to "n", 'ः' to "h"
+        )
+        val out = StringBuilder()
+        var i = 0
+        var trailingInherentA = false
+        while (i < value.length) {
+            val ch = value[i]
+            if (consonants.containsKey(ch)) {
+                out.append(consonants[ch])
+                val next = value.getOrNull(i + 1)
+                if (next != null && matras.containsKey(next)) {
+                    out.append(matras[next])
+                    i++
+                    trailingInherentA = false
+                } else if (next == '्') {
+                    i++
+                    trailingInherentA = false
+                } else {
+                    out.append('a')
+                    trailingInherentA = true
+                }
+            } else if (vowels.containsKey(ch)) {
+                out.append(vowels[ch])
+                trailingInherentA = false
+            } else if (matras.containsKey(ch)) {
+                out.append(matras[ch])
+                trailingInherentA = false
+            } else if (ch == '़' || ch == '्') {
+                trailingInherentA = false
+            } else if (ch.isLetterOrDigit()) {
+                out.append(ch.lowercaseChar())
+                trailingInherentA = false
+            }
+            i++
+        }
+        if (trailingInherentA && out.isNotEmpty()) out.setLength(out.length - 1)
+        return out.toString()
+    }
+
+    private fun isCloseContactName(first: String, second: String): Boolean {
+        if (first.isBlank() || second.isBlank()) return false
+        val longest = maxOf(first.length, second.length)
+        if (longest < 4 || kotlin.math.abs(first.length - second.length) > 2) return false
+        return 1.0 - editDistance(first, second).toDouble() / longest >= 0.78
+    }
 
     private fun normalizeCommand(raw: String): String =
         raw.trim().lowercase(Locale.ROOT)
@@ -1777,12 +1861,15 @@ class IndianAssistantActivity : Activity() {
             comparable(it.loadLabel(packageManager).toString()) == wanted
         } ?: apps.firstOrNull {
             val label = comparable(it.loadLabel(packageManager).toString())
-            label.isNotBlank() && label.startsWith(wanted)
+            label.isNotBlank() && wanted.length >= 3 && label.startsWith(wanted)
         } ?: apps.firstOrNull {
             val label = comparable(it.loadLabel(packageManager).toString())
-            label.isNotBlank() && (label.contains(wanted) || wanted.contains(label))
+            label.isNotBlank() && wanted.length >= 3 && wanted.length <= label.length &&
+                label.contains(wanted)
         } ?: apps.firstOrNull {
-            isCloseMatch(comparable(it.loadLabel(packageManager).toString()), wanted, 0.68)
+            val label = comparable(it.loadLabel(packageManager).toString())
+            cleanTarget.split(Regex("\\s+")).size <= 2 &&
+                isCloseMatch(label, wanted, 0.68)
         }
         val launch = match?.activityInfo?.let { info ->
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

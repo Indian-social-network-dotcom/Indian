@@ -735,6 +735,18 @@ class IndianAssistantActivity : Activity() {
             }
         }
 
+        // Reserve section phrases before installed-app aliases so "open messages"
+        // can never be mistaken for the phone's SMS app.
+        add("help section", "help", "open help", "help section", "help kholo", "हेल्प खोलो", "मदद खोलो")
+        add("messages section", "messages", "message", "open messages", "open message",
+            "messages section", "messages kholo", "मैसेज खोलो", "संदेश खोलो", "चैट खोलो")
+        add("games section", "games", "game", "open games", "games section", "games kholo", "गेम खोलो", "खेल खोलो")
+        add("notifications section", "notifications", "notification", "open notifications",
+            "notifications section", "notifications kholo", "नोटिफिकेशन खोलो")
+        add("profile section", "profile", "open profile", "profile section", "profile kholo", "प्रोफाइल खोलो")
+        add("home page", "home", "home page", "open home", "open home page", "होम", "होम पेज खोलो")
+        add("live zone", "live", "live zone", "open live zone", "live zone kholo", "लाइव जोन खोलो")
+
         customCommandOptions().forEach { (_, canonical) ->
             add(canonical)
             if (canonical.startsWith("open ")) {

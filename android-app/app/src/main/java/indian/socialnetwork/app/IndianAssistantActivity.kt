@@ -1959,14 +1959,20 @@ class IndianAssistantActivity : Activity() {
         }
 
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        // Restore the working APK's app-name matching: exact, partial, then
+        // typo-tolerant matching. Never let a generic app search select Indian.
         val apps = packageManager.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
+            .filter { it.activityInfo.packageName != packageName }
         fun comparable(value: String) = value.lowercase(Locale.ROOT)
             .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
-        val wanted = comparable(cleanTarget)
-        // The master resolver has already selected a listed app name.
-        // Launch only an exact launcher-label match here; never guess another app.
-        val match = apps.firstOrNull {
+        val wanted = comparable(normalizedTarget)
+        val match = if (wanted.isBlank()) null else apps.firstOrNull {
             comparable(it.loadLabel(packageManager).toString()) == wanted
+        } ?: apps.firstOrNull {
+            val label = comparable(it.loadLabel(packageManager).toString())
+            label.isNotBlank() && (label.contains(wanted) || wanted.contains(label))
+        } ?: apps.firstOrNull {
+            isCloseMatch(comparable(it.loadLabel(packageManager).toString()), wanted, 0.76)
         }
         val launch = match?.activityInfo?.let { info ->
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)

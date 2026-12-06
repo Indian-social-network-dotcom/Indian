@@ -386,61 +386,15 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun showCommandList() {
-        val items = listOf(
-            "Back, वापस जाओ, पीछे जाओ। पिछली स्क्रीन पर जाएँ।",
-            "Home page, Open home page, होम पेज खोलो। Indian का Home Page खोलें।",
-            "Phone home screen, फोन की होम स्क्रीन खोलो। Android की Home Screen खोलें।",
-            "Torch on, Light jalao, टॉर्च चालू करो।",
-            "Torch off, Light band karo, टॉर्च बंद करो।",
-            "Take photo, Photo lo, फोटो खींचो। फोटो अपने आप लेकर Gallery में सेव करें।",
-            "Record video, Video banao, वीडियो रिकॉर्ड करो। रिकॉर्डिंग अपने आप शुरू होगी।",
-            "Stop video, Stop recording, वीडियो बंद करो। रिकॉर्डिंग रोककर वीडियो सेव करें।",
-            "Call [नाम], [नाम] को कॉल करो, Call [नाम] ko। Contact खोजें।",
-            "Open [ऐप], [ऐप] kholo, [ऐप] open। इंस्टॉल ऐप खोलें।",
-            "किसी भी इंस्टॉल ऐप का नाम बोलें। जैसे Paytm, PhonePe या Instagram।",
-            "Open Settings, सेटिंग्स खोलो। फोन की Settings खोलें।",
-            "Open Sound Settings, Sound setting open, आवाज की सेटिंग खोलो।",
-            "Open Display Settings, Display setting open।",
-            "Open Wi-Fi Settings, Wi-Fi kholo, वाईफाई सेटिंग खोलो।",
-            "Open Hotspot Settings, Hotspot kholo, मोबाइल हॉटस्पॉट सेटिंग खोलो।",
-            "Open Mobile Data Settings, Mobile data kholo।",
-            "Open Airplane Mode Settings, Airplane mode kholo।",
-            "Open Bluetooth Settings, Bluetooth kholo।",
-            "Open Battery Settings, Battery kholo।",
-            "Open Location Settings, Location kholo।",
-            "Open Accessibility Settings, Accessibility kholo।",
-            "Open Notification Settings, Notifications kholo।",
-            "Open Date and Time Settings, तारीख और समय की सेटिंग खोलो।",
-            "About phone kholo, Storage kholo, Developer options kholo।",
-            "Open [website], वेबसाइट खोलो। जैसे youtube.com।",
-            "YouTube kholo, यूट्यूब खोलो, Open YouTube।",
-            "[नाम] ko WhatsApp par message bhejo [मैसेज]। Contact खोजकर WhatsApp में message तैयार करें।",
+        val items = customCommandOptions().map { (label, command) ->
+            "$label। बोलें: $command"
+        } + listOf(
+            "Call [नाम] या [नाम] को कॉल करो। Contact का नाम English या Hindi लिपि में बोल सकते हैं।",
             "Send WhatsApp message to [नाम] saying [मैसेज]।",
-            "WhatsApp message share [मैसेज]। WhatsApp में message share करें।",
-            "Message भेजने से पहले WhatsApp में जाँचें और Send दबाएँ।",
-            "Open Help Section, हेल्प सेक्शन खोलो। Indian का Help खोलें।",
-            "Open Messages Section, मैसेज सेक्शन खोलो। Indian के Messages खोलें।",
-            "Open Games Section, गेम सेक्शन खोलो। Games Zone खोलें।",
-            "Open Notification Section, नोटिफिकेशन सेक्शन खोलो।",
-            "Open Profile Section, प्रोफाइल सेक्शन खोलो।",
-            "Indian par [नाम] ko message [मैसेज]। Indian Chat खोलकर मैसेज लिखें। Send आप दबाएँ।",
-            "WhatsApp par [नाम] ko message [मैसेज]। WhatsApp Chat खोलकर मैसेज तैयार करें।",
-            "आज कौन-सा दिन है, आज की तारीख बताओ, आज कितने बजे हैं।",
-            "What day is it today, What is today's date, Tell me the time।",
-            "कल कौन-सा दिन होगा, कल की तारीख बताओ, परसों कौन-सा दिन होगा।",
-            "What day is tomorrow, What is tomorrow's date।",
-            "मेरे फोन की बैटरी कितनी है, बैटरी कितनी बची है।",
-            "What is my battery level, How much battery is left।",
-            "Internet चालू है या नहीं, इंटरनेट कनेक्शन चेक करो।",
-            "Is internet connected, Check my internet connection।",
-            "आवाज बढ़ाओ, आवाज कम करो, आवाज तेज करो, आवाज धीमी करो।",
-            "Media Volume up, Media Volume down, Increase media volume, Decrease media volume।",
-            "अलार्म लगाओ, सुबह 6 बजे अलार्म लगाओ।",
-            "Set an alarm for 6 AM, Set an alarm for 7:30।",
-            "Open Help, Open Messages, Open Games, Open Notifications, Open Profile।",
-            "Help kholo, Messages kholo, Games kholo, Notifications kholo, Profile kholo।",
-            "Hindi, Hinglish या English में एक ही कमांड अलग तरीके से बोल सकते हैं।",
-            "Default Assistant Settings खोलो। Android में Indian को Default Assistant चुनें।"
+            "Send Indian message to [नाम] saying [मैसेज]।",
+            "Open [website]। उदाहरण: youtube.com।",
+            "Set an alarm for [समय]। उदाहरण: Set an alarm for 6 AM।",
+            "Hindi, Hinglish और English में कमांड बोलें।"
         )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -448,7 +402,7 @@ class IndianAssistantActivity : Activity() {
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         val intro = TextView(this).apply {
-            text = "हर कमांड अलग-अलग पढ़ी जा सकती है। किसी कमांड पर जाने के लिए TalkBack से swipe करें।"
+            text = "नीचे केवल उपलब्ध कमांड हैं। बोलने में छोटी spelling गलती होने पर सबसे नज़दीकी कमांड पहचानी जाएगी।"
             textSize = 16f
             setPadding(0, 8, 0, 20)
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -546,10 +500,8 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
-        lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' } ||
-            listOf("khol", "batao", "karo", "aaj", "kal", "din", "tarikh", "baje",
-                "chalu", "band", "awaaz", "awaz", "kitne", "kitni", "hai",
-                "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
+        // Keep Latin-script English/Hinglish transcripts in Latin script.
+        lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' }
         if (allowCustomCommands) {
             val customCommands = readCustomCommands()
             val customTarget = customCommands.keys().asSequence()
@@ -560,14 +512,22 @@ class IndianAssistantActivity : Activity() {
                 if (customTarget.startsWith("action:")) {
                     runCommand(customTarget.removePrefix("action:"), allowCustomCommands = false)
                 } else {
-                    // Backward compatibility for older custom app-launch shortcuts.
-                    openTarget(customTarget)
+                    // Legacy custom targets must pass the same master-command validation.
+                    runCommand(customTarget, allowCustomCommands = false)
                 }
                 return
             }
         }
-        if (handleWhatsAppCommand(raw.trim())) return
-        if (handleIndianChatCommand(raw.trim())) return
+
+        val matchedCommand = resolveMasterCommand(command)
+        if (matchedCommand == null) {
+            showStatus("यह कमांड लिस्ट में नहीं है या आवाज़ साफ़ नहीं मिली। कृपया कमांड लिस्ट में दिया गया वाक्य बोलें।")
+            return
+        }
+        command = matchedCommand
+
+        if (handleWhatsAppCommand(command)) return
+        if (handleIndianChatCommand(command)) return
         if (handleIndianSectionCommand(command)) return
         if (handleInformationCommand(command)) return
         val wordsForTorch = command.split(Regex("\\s+"))
@@ -729,6 +689,117 @@ class IndianAssistantActivity : Activity() {
                 else showStatus("कमांड समझ नहीं आई। कृपया कमांड दोबारा साफ़ बोलें।")
             }
         }
+    }
+
+    /**
+     * Resolve spoken text only against commands exposed in the command list.
+     * Fuzzy matching is limited to small transcription errors; arbitrary text
+     * is never treated as an app name or Settings action.
+     */
+    private fun resolveMasterCommand(spoken: String): String? {
+        val input = normalizeCommand(spoken)
+            .removePrefix("please ").removePrefix("zara ")
+            .removeSuffix(" please").removeSuffix(" zara")
+        if (input.isBlank()) return null
+
+        // Variable arguments are allowed only in the explicit command templates.
+        val variablePatterns = listOf(
+            Regex("^(?:call|phone)\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?)\\s+ko\\s+(?:call|phone)\\s+(?:karo|lagao)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:कॉल|फोन)\\s+(.+)$"),
+            Regex("^(.+?)\\s+को\\s+कॉल\\s+(?:करो|लगाओ)$"),
+            Regex("^send whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^send (?:an? )?indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^indian (?:app )?message to (.+?) saying (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:indian|इंडियन)(?: app)? par (.+?) ko (?:message|मैसेज) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:indian|इंडियन)(?: app)? पर (.+?) को (?:मैसेज|संदेश) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp par (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) को व्हाट्सएप पर (?:मैसेज|संदेश) (.+)$"),
+            Regex("^व्हाट्सएप पर (.+?) को (?:मैसेज|संदेश) (.+)$"),
+            Regex("^set an alarm for (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:सुबह|शाम|रात)\\s+\\d{1,2}(?::\\d{2})?\\s+(?:बजे\\s+)?अलार्म\\s+लगाओ$")
+        )
+        if (variablePatterns.any { it.matchEntire(input) != null }) return input
+
+        // The website command is deliberately a placeholder in the command list.
+        val website = Regex("^(?:open )?([a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/[^ ]*)?)$", RegexOption.IGNORE_CASE)
+        if (website.matches(input)) return input
+
+        val candidates = linkedMapOf<String, String>()
+        fun add(canonical: String, vararg aliases: String) {
+            (listOf(canonical) + aliases).forEach { alias ->
+                val normalized = normalizeCommand(alias)
+                if (normalized.isNotBlank()) candidates.putIfAbsent(normalized, canonical)
+            }
+        }
+
+        customCommandOptions().forEach { (_, canonical) ->
+            add(canonical)
+            if (canonical.startsWith("open ")) {
+                val target = canonical.removePrefix("open ")
+                add(canonical, target, "$target kholo", "$target खोलो", "$target खोलें",
+                    "open $target settings", "$target setting open")
+            }
+        }
+
+        // Explicit Hindi, Hinglish and English variants for built-in actions.
+        add("home page", "open home page", "home kholo", "होम पेज खोलो", "इंडियन का होम खोलो")
+        add("help section", "open help", "open help section", "help kholo", "हेल्प खोलो", "मदद खोलो")
+        add("messages section", "open messages", "open messages section", "messages kholo", "मैसेज खोलो", "संदेश खोलो")
+        add("games section", "open games", "open games section", "games kholo", "गेम खोलो", "खेल खोलो")
+        add("notifications section", "open notifications", "open notification section", "notifications kholo", "नोटिफिकेशन खोलो")
+        add("profile section", "open profile", "open profile section", "profile kholo", "प्रोफाइल खोलो")
+        add("live zone", "open live zone", "live zone kholo", "लाइव जोन खोलो")
+        add("home screen", "phone home screen", "open home screen", "फोन की होम स्क्रीन खोलो", "होम स्क्रीन खोलो")
+        add("back", "go back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao")
+        add("torch on", "turn on torch", "turn torch on", "flashlight on", "light on", "torch chalu karo", "torch jalao", "टॉर्च चालू करो", "लाइट जलाओ")
+        add("torch off", "turn off torch", "turn torch off", "flashlight off", "light off", "torch band karo", "टॉर्च बंद करो", "लाइट बंद करो")
+        add("take photo", "take a photo", "take picture", "photo lo", "photo kheecho", "फोटो खींचो", "तस्वीर लो")
+        add("record video", "start video", "video banao", "video record karo", "वीडियो रिकॉर्ड करो")
+        add("stop video", "stop recording", "video band karo", "वीडियो बंद करो", "रिकॉर्डिंग बंद करो")
+        add("open settings", "settings", "setting", "settings kholo", "setting kholo", "सेटिंग खोलो", "सेटिंग्स खोलो", "फोन की सेटिंग खोलो")
+        add("open sound settings", "sound settings kholo", "sound setting open", "आवाज की सेटिंग खोलो", "ध्वनि सेटिंग खोलो")
+        add("open display settings", "display settings kholo", "डिस्प्ले सेटिंग खोलो")
+        add("open wifi settings", "wifi settings kholo", "wi-fi settings kholo", "वाईफाई सेटिंग खोलो", "वाई-फाई सेटिंग्स खोलो")
+        add("open hotspot settings", "hotspot settings kholo", "mobile hotspot settings kholo", "हॉटस्पॉट सेटिंग खोलो")
+        add("open bluetooth settings", "bluetooth settings kholo", "ब्लूटूथ सेटिंग खोलो")
+        add("open battery settings", "battery settings kholo", "बैटरी सेटिंग खोलो")
+        add("open location settings", "location settings kholo", "लोकेशन सेटिंग खोलो")
+        add("open accessibility settings", "accessibility settings kholo", "एक्सेसिबिलिटी सेटिंग खोलो")
+        add("open notification settings", "notification settings kholo", "notifications settings kholo", "नोटिफिकेशन सेटिंग खोलो")
+        add("open default assistant settings", "default assistant settings kholo", "डिफॉल्ट असिस्टेंट सेटिंग खोलो")
+        add("open camera", "camera kholo", "कैमरा खोलो")
+        add("open video", "video camera kholo", "वीडियो कैमरा खोलो")
+        add("volume up", "increase media volume", "media volume up", "आवाज बढ़ाओ", "आवाज़ बढ़ाओ")
+        add("volume down", "decrease media volume", "media volume down", "आवाज कम करो", "आवाज़ कम करो")
+        add("आज कौन सा दिन है", "what day is it today", "what day today")
+        add("आज की तारीख बताओ", "what is today's date", "today's date")
+        add("अभी कितने बजे हैं", "tell me the time", "what time is it")
+        add("internet connected hai ya nahi", "is internet connected", "check my internet connection")
+        add("मेरे फोन की बैटरी कितनी है", "what is my battery level", "how much battery is left")
+
+        val exact = candidates[input]
+        if (exact != null) return exact
+
+        val inputCompact = input.filter { it.isLetterOrDigit() }
+        if (inputCompact.length < 5) return null
+        val ranked = candidates.entries.mapNotNull { entry ->
+            val candidate = entry.key
+            val compact = candidate.filter { it.isLetterOrDigit() }
+            if (compact.length < 5) return@mapNotNull null
+            val longest = maxOf(inputCompact.length, compact.length)
+            val allowedErrors = maxOf(1, (longest * 0.14).toInt())
+            if (kotlin.math.abs(inputCompact.length - compact.length) > allowedErrors) return@mapNotNull null
+            val score = 1.0 - editDistance(inputCompact, compact).toDouble() / longest
+            if (score >= 0.86) Triple(entry.value, score, candidate) else null
+        }.sortedByDescending { it.second }
+        if (ranked.isEmpty()) return null
+        val best = ranked.first()
+        val second = ranked.drop(1).firstOrNull { it.first != best.first }
+        if (second != null && best.second - second.second < 0.045) return null
+        return best.first
     }
 
     private fun fuzzyPhraseMatch(command: String, variants: List<String>, threshold: Double): Boolean {

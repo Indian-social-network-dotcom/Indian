@@ -752,8 +752,9 @@ class IndianAssistantActivity : Activity() {
         add("home page", "home", "home page", "open home", "open home page", "होम", "होम पेज खोलो")
         add("live zone", "live", "live zone", "open live zone", "live zone kholo", "लाइव जोन खोलो")
 
-        customCommandOptions().forEach { (_, canonical) ->
-            add(canonical)
+        customCommandOptions().forEach { (label, canonical) ->
+            val labelCommand = label.removeSuffix(" खोलना").removeSuffix(" खोलें").trim()
+            add(canonical, label, "$labelCommand खोलो", "$labelCommand खोलें")
             if (canonical.startsWith("open ")) {
                 val target = canonical.removePrefix("open ")
                 add(canonical, target, "$target kholo", "$target खोलो", "$target खोलें",

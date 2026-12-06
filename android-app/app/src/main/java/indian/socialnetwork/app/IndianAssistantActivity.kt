@@ -493,7 +493,7 @@ class IndianAssistantActivity : Activity() {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
         }
-        val command = normalizeCommand(raw)
+        var command = normalizeCommand(raw)
             .removePrefix("please ").removePrefix("zara ")
             .removeSuffix(" please").removeSuffix(" zara")
         if (command.isBlank()) {
@@ -966,6 +966,8 @@ class IndianAssistantActivity : Activity() {
         // short hard-coded list. The selected app is stored as a normal open command.
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val installedApps = packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
+            // Never add Indian itself as a generic installed-app shortcut.
+            .filter { it.activityInfo.packageName != packageName }
             .mapNotNull { resolveInfo ->
                 val label = resolveInfo.loadLabel(packageManager)?.toString()?.trim().orEmpty()
                 label.takeIf { it.isNotBlank() }?.let { appName ->

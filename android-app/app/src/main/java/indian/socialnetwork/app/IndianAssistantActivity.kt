@@ -423,7 +423,7 @@ class IndianAssistantActivity : Activity() {
             "Internet चालू है या नहीं, इंटरनेट कनेक्शन चेक करो।",
             "Is internet connected, Check my internet connection।",
             "आवाज बढ़ाओ, आवाज कम करो, आवाज तेज करो, आवाज धीमी करो।",
-            "Volume up, Volume down, Increase volume, Decrease volume।",
+            "Media Volume up, Media Volume down, Increase media volume, Decrease media volume।",
             "अलार्म लगाओ, सुबह 6 बजे अलार्म लगाओ।",
             "Set an alarm for 6 AM, Set an alarm for 7:30।",
             "Open Help, Open Messages, Open Games, Open Notifications, Open Profile।",
@@ -857,8 +857,8 @@ class IndianAssistantActivity : Activity() {
         "परसों का दिन बताना" to "परसों कौन सा दिन होगा",
         "बैटरी कितनी बची है बताना" to "मेरे फोन की बैटरी कितनी है",
         "Internet कनेक्शन चेक करना" to "internet connected hai ya nahi",
-        "आवाज बढ़ाना" to "volume up",
-        "आवाज कम करना" to "volume down",
+        "Media Volume बढ़ाना" to "volume up",
+        "Media Volume कम करना" to "volume down",
         "सुबह 6 बजे का Alarm लगाना" to "सुबह 6 बजे अलार्म लगाओ",
         "सुबह 7 बजे का Alarm लगाना" to "सुबह 7 बजे अलार्म लगाओ",
         "शाम 7 बजे का Alarm लगाना" to "शाम 7 बजे अलार्म लगाओ",
@@ -1148,7 +1148,7 @@ class IndianAssistantActivity : Activity() {
             val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
             val network = cm.activeNetwork
             val capabilities = network?.let(cm::getNetworkCapabilities)
-            val connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            val connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             showStatus(if (lastCommandWasHindi) {
                 if (connected) "इंटरनेट चालू है।" else "इंटरनेट कनेक्ट नहीं है।"
             } else {
@@ -1185,11 +1185,13 @@ class IndianAssistantActivity : Activity() {
             if (timeMatch != null) {
                 var hour = timeMatch.groupValues[1].toIntOrNull() ?: 7
                 val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
+                val night = lower.contains("raat") || lower.contains("रात")
                 val evening = Regex("(^|[^a-z])pm([^a-z]|$)").containsMatchIn(lower) ||
-                    lower.contains("shaam") || lower.contains("शाम") || lower.contains("raat") || lower.contains("रात")
+                    lower.contains("shaam") || lower.contains("शाम") || night
                 val morning = Regex("(^|[^a-z])am([^a-z]|$)").containsMatchIn(lower) ||
                     lower.contains("subah") || lower.contains("सुबह")
-                if (evening && hour in 1..11) hour += 12
+                if (night && hour == 12) hour = 0
+                else if (evening && hour in 1..11) hour += 12
                 if (morning && hour == 12) hour = 0
                 val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
                     putExtra(AlarmClock.EXTRA_HOUR, hour.coerceIn(0, 23))

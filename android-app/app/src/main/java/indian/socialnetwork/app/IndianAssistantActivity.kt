@@ -3,6 +3,7 @@ package indian.socialnetwork.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -532,6 +533,7 @@ class IndianAssistantActivity : Activity() {
         if (handleWhatsAppCommand(command)) return
         if (handleIndianChatCommand(command)) return
         if (handleIndianSectionCommand(command)) return
+        if (handleDeviceControlCommand(command)) return
         if (handleInformationCommand(command)) return
         val wordsForTorch = command.split(Regex("\\s+"))
         val mentionsTorch = wordsForTorch.any { it.contains("torch") || it.contains("flashlight") || it.contains("light") || it.contains("टॉर्च") || it.contains("लाइट") }
@@ -550,8 +552,13 @@ class IndianAssistantActivity : Activity() {
             "ghar jao", "home par jao"
         )
         if (fuzzyPhraseMatch(command, listOf("go back", "back", "वापस जाओ", "पीछे जाओ", "wapas jao"), 0.78)) {
-            showStatus("Assistant बंद कर रहा हूँ।")
-            finish()
+            val back = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_GO_BACK, true)
+            }
+            safeStart(back)
+            showStatus("पिछले पेज पर जा रहा हूँ।")
+            if (popupMode) window.decorView.postDelayed({ if (!isFinishing) finish() }, 500)
             return
         }
         if (fuzzyPhraseMatch(command, homeCommands, 0.78)) {
@@ -778,6 +785,14 @@ class IndianAssistantActivity : Activity() {
             "indian app kholo", "इंडियन ऐप खोलो", "इंडियन खोलो")
         add("home screen", "phone home screen", "open home screen", "फोन की होम स्क्रीन खोलो", "होम स्क्रीन खोलो")
         add("back", "go back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao")
+        add("rotation on", "auto rotate on", "screen rotation on", "rotation chalu karo", "auto rotate chalu karo", "ऑटो रोटेशन चालू करो", "स्क्रीन घुमाना चालू करो")
+        add("rotation off", "auto rotate off", "screen rotation off", "rotation band karo", "auto rotate band karo", "ऑटो रोटेशन बंद करो", "स्क्रीन घुमाना बंद करो")
+        add("media mute", "mute media", "media mute karo", "आवाज म्यूट करो", "आवाज़ म्यूट करो", "मीडिया म्यूट करो")
+        add("media unmute", "unmute media", "media unmute karo", "आवाज अनम्यूट करो", "आवाज़ अनम्यूट करो", "मीडिया अनम्यूट करो")
+        add("silent on", "silent mode on", "phone silent karo", "silent mode chalu karo", "साइलेंट मोड चालू करो", "फोन साइलेंट करो")
+        add("silent off", "silent mode off", "phone silent band karo", "silent mode band karo", "साइलेंट मोड बंद करो", "फोन की आवाज चालू करो")
+        add("dnd on", "do not disturb on", "dnd chalu karo", "डू नॉट डिस्टर्ब चालू करो", "परेशान न करें चालू करो")
+        add("dnd off", "do not disturb off", "dnd band karo", "डू नॉट डिस्टर्ब बंद करो", "परेशान न करें बंद करो")
         add("torch on", "turn on torch", "turn torch on", "flashlight on", "light on", "light on karo",
             "light jalao", "torch chalu karo", "torch jalao", "torch jala do", "torch toggle",
             "टॉर्च चालू करो", "टॉर्च जला दो", "लाइट जलाओ", "लाइट चालू करो", "रोशनी चालू करो")
@@ -936,7 +951,15 @@ class IndianAssistantActivity : Activity() {
         "Indian का Profile खोलना" to "profile section",
         "Indian का Live Zone खोलना" to "live zone",
         "फोन की Home Screen खोलना" to "home screen",
-        "वापस जाना / Assistant बंद करना" to "back",
+        "वापस जाना" to "back",
+        "Auto Rotation चालू करना" to "rotation on",
+        "Auto Rotation बंद करना" to "rotation off",
+        "Media आवाज Mute करना" to "media mute",
+        "Media आवाज Unmute करना" to "media unmute",
+        "Silent Mode चालू करना" to "silent on",
+        "Silent Mode बंद करना" to "silent off",
+        "Do Not Disturb चालू करना" to "dnd on",
+        "Do Not Disturb बंद करना" to "dnd off",
         "टॉर्च चालू करना" to "torch on",
         "टॉर्च बंद करना" to "torch off",
         "फोटो खींचना" to "take photo",
@@ -1236,16 +1259,16 @@ class IndianAssistantActivity : Activity() {
             showStatus(if (lastCommandWasHindi) "परसों $day है, $date।" else "The day after tomorrow is $day, $date.")
             return true
         }
-        if (dayWords.any { lower.contains(it) }) {
-            val day = SimpleDateFormat("EEEE", locale).format(today.time)
-            showStatus(if (lastCommandWasHindi) "आज $day है।" else "Today is $day.")
-            return true
-        }
         if (tomorrowWords.any { lower.contains(it) }) {
             today.add(Calendar.DAY_OF_YEAR, 1)
             val day = SimpleDateFormat("EEEE", locale).format(today.time)
             val date = SimpleDateFormat("d MMMM yyyy", locale).format(today.time)
             showStatus(if (lastCommandWasHindi) "कल $day है, $date।" else "Tomorrow is $day, $date.")
+            return true
+        }
+        if (dayWords.any { lower.contains(it) }) {
+            val day = SimpleDateFormat("EEEE", locale).format(today.time)
+            showStatus(if (lastCommandWasHindi) "आज $day है।" else "Today is $day.")
             return true
         }
         if (yesterdayWords.any { lower.contains(it) }) {
@@ -1530,6 +1553,90 @@ class IndianAssistantActivity : Activity() {
             putExtra(IndianCameraCaptureActivity.EXTRA_VIDEO_MODE, video)
         }
         safeStart(captureIntent)
+    }
+
+    private fun handleDeviceControlCommand(command: String): Boolean {
+        when (command) {
+            "rotation on" -> setAutoRotation(true)
+            "rotation off" -> setAutoRotation(false)
+            "media mute" -> setMediaMuted(true)
+            "media unmute" -> setMediaMuted(false)
+            "silent on" -> setSilentMode(true)
+            "silent off" -> setSilentMode(false)
+            "dnd on" -> setDoNotDisturb(true)
+            "dnd off" -> setDoNotDisturb(false)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun setAutoRotation(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.System.canWrite(this)) {
+            showStatus("Auto Rotation बदलने के लिए अनुमति चाहिए। Settings में Indian को अनुमति दें, फिर कमांड दोबारा बोलें।")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                showStatus("Write Settings अनुमति की स्क्रीन नहीं खुल सकी।")
+            }
+            return
+        }
+        try {
+            Settings.System.putInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (enabled) 1 else 0)
+            showStatus(if (enabled) "Auto Rotation चालू कर दिया है।" else "Auto Rotation बंद कर दिया है।")
+        } catch (_: Exception) {
+            showStatus("Auto Rotation नहीं बदल सका। फोन की Settings से इसे बदलें।")
+        }
+    }
+
+    private fun setMediaMuted(muted: Boolean) {
+        try {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                if (muted) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+                AudioManager.FLAG_SHOW_UI)
+            showStatus(if (muted) "Media आवाज़ Mute कर दी है।" else "Media आवाज़ Unmute कर दी है।")
+        } catch (_: Exception) {
+            showStatus("Media आवाज़ Mute या Unmute नहीं हो सकी।")
+        }
+    }
+
+    private fun setSilentMode(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT >= 23) {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            if (!manager.isNotificationPolicyAccessGranted) {
+                showStatus("Silent Mode बदलने के लिए DND access चाहिए। Settings में Indian को अनुमति दें, फिर कमांड दोबारा बोलें।")
+                try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+                catch (_: Exception) { showStatus("DND access Settings स्क्रीन नहीं खुल सकी।") }
+                return
+            }
+        }
+        try {
+            val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+            audio.ringerMode = if (enabled) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL
+            showStatus(if (enabled) "फोन Silent Mode में है।" else "फोन Silent Mode से बाहर आ गया है।")
+        } catch (_: Exception) {
+            showStatus("Silent Mode नहीं बदल सका। फोन की Sound Settings जाँचें।")
+        }
+    }
+
+    private fun setDoNotDisturb(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < 23) {
+            showStatus("इस Android version में DND नियंत्रण उपलब्ध नहीं है।")
+            return
+        }
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        if (!manager.isNotificationPolicyAccessGranted) {
+            showStatus("DND के लिए अनुमति चाहिए। Settings में Indian को Do Not Disturb access दें, फिर कमांड दोबारा बोलें।")
+            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+            catch (_: Exception) { showStatus("DND access Settings स्क्रीन नहीं खुल सकी।") }
+            return
+        }
+        try {
+            manager.setInterruptionFilter(if (enabled) NotificationManager.INTERRUPTION_FILTER_NONE else NotificationManager.INTERRUPTION_FILTER_ALL)
+            showStatus(if (enabled) "Do Not Disturb चालू कर दिया है।" else "Do Not Disturb बंद कर दिया है।")
+        } catch (_: Exception) {
+            showStatus("Do Not Disturb नहीं बदल सका। फोन की Settings जाँचें।")
+        }
     }
 
     private fun setTorch(enabled: Boolean) {
@@ -2257,6 +2364,7 @@ class IndianAssistantActivity : Activity() {
         const val EXTRA_OPEN_SECTION = "indian.assistant.OPEN_SECTION"
         const val EXTRA_CHAT_NAME = "indian.assistant.CHAT_NAME"
         const val EXTRA_CHAT_MESSAGE = "indian.assistant.CHAT_MESSAGE"
+        const val EXTRA_GO_BACK = "indian.assistant.GO_BACK"
         const val EXTRA_SET_ENABLED = "indian.assistant.SET_ENABLED"
         private const val PREFS = "indian_assistant"
         private const val KEY_ASSISTANT_ENABLED = "assistant_enabled"

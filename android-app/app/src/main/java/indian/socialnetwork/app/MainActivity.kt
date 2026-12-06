@@ -249,10 +249,41 @@ class MainActivity : Activity() {
                   var wanted = $nameJson;
                   var message = $messageJson;
                   function norm(v) {
-                    return Array.from(String(v || '').toLocaleLowerCase()).filter(function(ch) {
-                      var c = ch.charCodeAt(0);
-                      return (c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 2304 && c <= 2431);
-                    }).join('');
+                    var consonants = {
+                      'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'n',
+                      'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+                      'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v',
+                      'श':'sh','ष':'sh','स':'s','ह':'h','ळ':'l'
+                    };
+                    var vowels = {'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'e','ओ':'o','औ':'o'};
+                    var matras = {'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'e','ो':'o','ौ':'o','ं':'n','ः':'h'};
+                    var chars = Array.from(String(v || '').toLocaleLowerCase());
+                    var out = '';
+                    var trailingInherentA = false;
+                    for (var i = 0; i < chars.length; i++) {
+                      var ch = chars[i];
+                      if (Object.prototype.hasOwnProperty.call(consonants, ch)) {
+                        out += consonants[ch];
+                        var next = chars[i + 1];
+                        if (next && Object.prototype.hasOwnProperty.call(matras, next)) {
+                          out += matras[next]; i++; trailingInherentA = false;
+                        } else if (next === '्') {
+                          i++; trailingInherentA = false;
+                        } else {
+                          out += 'a'; trailingInherentA = true;
+                        }
+                      } else if (Object.prototype.hasOwnProperty.call(vowels, ch)) {
+                        out += vowels[ch]; trailingInherentA = false;
+                      } else if (Object.prototype.hasOwnProperty.call(matras, ch)) {
+                        out += matras[ch]; trailingInherentA = false;
+                      } else if (ch === '़' || ch === '्') {
+                        trailingInherentA = false;
+                      } else if (/^[a-z0-9]$/.test(ch)) {
+                        out += ch; trailingInherentA = false;
+                      }
+                    }
+                    if (trailingInherentA && out.length) out = out.slice(0, -1);
+                    return out.replace(/[^a-z0-9]/g, '');
                   }
                   function tryOpenChat(attempt) {
                     if (Array.isArray(window.indianFirebasePublicProfiles) &&
@@ -264,7 +295,8 @@ class MainActivity : Activity() {
                     var key = norm(wanted);
                     var exact = people.filter(function(p) { return norm(p.name) === key; });
                     var matches = exact.length ? exact : people.filter(function(p) {
-                      var n = norm(p.name); return n && (n.indexOf(key) >= 0 || key.indexOf(n) >= 0);
+                      var n = norm(p.name);
+                      return n && (n.indexOf(key) === 0 || key.indexOf(n) === 0);
                     });
                     if (matches.length === 1 && typeof window.openConversation === 'function') {
                       window.openConversation(matches[0].id);

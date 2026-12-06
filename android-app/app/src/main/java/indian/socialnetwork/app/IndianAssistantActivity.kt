@@ -737,13 +737,13 @@ class IndianAssistantActivity : Activity() {
 
         // Reserve section phrases before installed-app aliases so "open messages"
         // can never be mistaken for the phone's SMS app.
-        add("help section", "help", "open help", "help section", "help kholo", "हेल्प खोलो", "मदद खोलो")
-        add("messages section", "messages", "message", "open messages", "open message",
+        add("help section", "help", "open help", "open help section", "help section", "help kholo", "हेल्प खोलो", "मदद खोलो", "indian help kholo")
+        add("messages section", "messages", "message", "open messages", "open message", "open messages section",
             "messages section", "messages kholo", "मैसेज खोलो", "संदेश खोलो", "चैट खोलो")
-        add("games section", "games", "game", "open games", "games section", "games kholo", "गेम खोलो", "खेल खोलो")
-        add("notifications section", "notifications", "notification", "open notifications",
+        add("games section", "games", "game", "open games", "open games section", "games section", "games kholo", "गेम खोलो", "खेल खोलो")
+        add("notifications section", "notifications", "notification", "open notifications", "open notification section", "open notifications section",
             "notifications section", "notifications kholo", "नोटिफिकेशन खोलो")
-        add("profile section", "profile", "open profile", "profile section", "profile kholo", "प्रोफाइल खोलो")
+        add("profile section", "profile", "open profile", "open profile section", "profile section", "profile kholo", "प्रोफाइल खोलो")
         add("home page", "home", "home page", "open home", "open home page", "होम", "होम पेज खोलो")
         add("live zone", "live", "live zone", "open live zone", "live zone kholo", "लाइव जोन खोलो")
 

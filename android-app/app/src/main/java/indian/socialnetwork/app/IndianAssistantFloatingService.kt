@@ -27,17 +27,22 @@ class IndianAssistantFloatingService : Service() {
         override fun run() {
             val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
             if (prefs.getBoolean("assistant_enabled", false) &&
-                prefs.getBoolean("floating_enabled", false) &&
-                (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@IndianAssistantFloatingService))) {
-                ensureFloatingButton()
-                healthHandler.postDelayed(this, 10000L)
+                prefs.getBoolean("floating_enabled", false)) {
+                if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@IndianAssistantFloatingService)) {
+                    ensureFloatingButton()
+                }
+                // Keep checking even if Android temporarily revokes/hides the overlay.
+                healthHandler.postDelayed(this, 5000L)
+            } else {
+                stopSelf()
             }
         }
     }
 
     private fun ensureFloatingButton() {
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return
-        if (floatingView?.isAttachedToWindow == true) return
+        if (floatingView?.isAttachedToWindow == true &&
+            floatingView?.visibility == android.view.View.VISIBLE) return
         floatingView?.let { old -> try { windowManager?.removeView(old) } catch (_: Exception) {} }
         floatingView = null
         if (windowManager == null) windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -95,7 +100,7 @@ class IndianAssistantFloatingService : Service() {
             return
         }
         ensureFloatingButton()
-        healthHandler.postDelayed(floatingHealthCheck, 10000L)
+        healthHandler.postDelayed(floatingHealthCheck, 5000L)
     }
 
     // Re-arm the foreground service when the app task is swiped away.
@@ -143,7 +148,7 @@ class IndianAssistantFloatingService : Service() {
         }
         ensureFloatingButton()
         healthHandler.removeCallbacks(floatingHealthCheck)
-        healthHandler.postDelayed(floatingHealthCheck, 10000L)
+        healthHandler.postDelayed(floatingHealthCheck, 5000L)
         return START_STICKY
     }
 

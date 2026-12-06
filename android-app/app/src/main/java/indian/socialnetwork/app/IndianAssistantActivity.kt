@@ -242,7 +242,12 @@ class IndianAssistantActivity : Activity() {
             startVoiceCommand(requireSpeechStartWithinTwoSeconds = true)
         })
         root.addView(actionButton("Assistant बंद करें") { setAssistantEnabled(false) })
-        root.addView(actionButton("बोलकर कमांड दें") { startVoiceCommand(requireSpeechStartWithinTwoSeconds = true) })
+        root.addView(actionButton("बोलकर कमांड दें — हिंदी / Hinglish") {
+            startVoiceCommand(requireSpeechStartWithinTwoSeconds = true)
+        })
+        root.addView(actionButton("Speak English Command — English में बोलें") {
+            startVoiceCommand("en-IN", false, requireSpeechStartWithinTwoSeconds = true)
+        })
         root.addView(actionButton("कमांड लिस्ट — क्या बोलें?") { showCommandList() })
         root.addView(actionButton("अपनी Voice Commands बनाएं / बदलें") { showCustomCommandEditor() })
         hindiPackButton = actionButton("हिंदी Offline Voice Pack डाउनलोड करें") { downloadHindiPack() }
@@ -289,7 +294,7 @@ class IndianAssistantActivity : Activity() {
                 arrayListOf("hi-IN", "en-IN")
             )
             // Allow Android to switch between Hindi and English during mixed-language speech.
-            putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", true)
+            putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
             putStringArrayListExtra(
                 "android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES",
                 arrayListOf("hi-IN", "en-IN")
@@ -1016,7 +1021,7 @@ class IndianAssistantActivity : Activity() {
             Regex("^(?:indian app|indian|इंडियन ऐप|इंडियन)(?:\\s+(?:ka|ke|ki|mein|me|par|का|के|की|में|पर))?\\s*"),
             ""
         ).replace(
-            Regex("\\b(?:section|tab|page)\\b"),
+            Regex("(?:\\bsection\\b|\\btab\\b|\\bpage\\b|सेक्शन|टैब|पेज)"),
             " "
         ).replace(Regex("\\s+"), " ").trim()
         text = text.replace(

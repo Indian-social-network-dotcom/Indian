@@ -523,7 +523,7 @@ class IndianAssistantActivity : Activity() {
         recognizer = null
     }
 
-    private fun runCommand(raw: String) {
+    private fun runCommand(raw: String, allowCustomCommands: Boolean = true) {
         if (!isAssistantEnabled()) {
             showStatus("Assistant बंद है। पहले इसे चालू करें।")
             return
@@ -539,13 +539,20 @@ class IndianAssistantActivity : Activity() {
             listOf("khol", "batao", "karo", "aaj", "kal", "din", "tarikh", "baje",
                 "chalu", "band", "awaaz", "awaz", "kitne", "kitni", "hai",
                 "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
-        val customCommands = readCustomCommands()
-        val customTarget = customCommands.keys().asSequence().firstOrNull { alias ->
-            command == alias || (alias.length >= 4 && isCloseMatch(command, alias, 0.82))
-        }?.let { customCommands.optString(it) }
-        if (!customTarget.isNullOrBlank()) {
-            openTarget(customTarget)
-            return
+        if (allowCustomCommands) {
+            val customCommands = readCustomCommands()
+            val customTarget = customCommands.keys().asSequence().firstOrNull { alias ->
+                command == alias || (alias.length >= 4 && isCloseMatch(command, alias, 0.82))
+            }?.let { customCommands.optString(it) }
+            if (!customTarget.isNullOrBlank()) {
+                if (customTarget.startsWith("action:")) {
+                    runCommand(customTarget.removePrefix("action:"), allowCustomCommands = false)
+                } else {
+                    // Backward compatibility for older custom app-launch shortcuts.
+                    openTarget(customTarget)
+                }
+                return
+            }
         }
         if (handleWhatsAppCommand(raw.trim())) return
         if (handleIndianChatCommand(raw.trim())) return
@@ -796,75 +803,145 @@ class IndianAssistantActivity : Activity() {
         editor.apply()
     }
 
+    private fun customCommandOptions(): List<Pair<String, String>> = listOf(
+        "Indian का Home खोलना" to "home page",
+        "Indian का Help खोलना" to "help section",
+        "Indian के Messages खोलना" to "messages section",
+        "Indian के Games खोलना" to "games section",
+        "Indian के Notifications खोलना" to "notifications section",
+        "Indian का Profile खोलना" to "profile section",
+        "Indian का Live Zone खोलना" to "live zone",
+        "फोन की Home Screen खोलना" to "home screen",
+        "वापस जाना / Assistant बंद करना" to "back",
+        "टॉर्च चालू करना" to "torch on",
+        "टॉर्च बंद करना" to "torch off",
+        "फोटो खींचना" to "take photo",
+        "वीडियो रिकॉर्ड करना" to "record video",
+        "वीडियो रिकॉर्डिंग रोकना" to "stop video",
+        "फोन की Settings खोलना" to "open settings",
+        "Sound Settings खोलना" to "open sound settings",
+        "Display Settings खोलना" to "open display settings",
+        "Wi-Fi Settings खोलना" to "open wifi settings",
+        "Hotspot Settings खोलना" to "open hotspot settings",
+        "Mobile Data Settings खोलना" to "open mobile data settings",
+        "Airplane Mode Settings खोलना" to "open airplane mode settings",
+        "Bluetooth Settings खोलना" to "open bluetooth settings",
+        "Battery Settings खोलना" to "open battery settings",
+        "Location Settings खोलना" to "open location settings",
+        "Accessibility Settings खोलना" to "open accessibility settings",
+        "Notification Settings खोलना" to "open notification settings",
+        "Date और Time Settings खोलना" to "open date and time settings",
+        "फोन की जानकारी खोलना" to "about phone",
+        "Storage Settings खोलना" to "open storage settings",
+        "Developer Options खोलना" to "open developer options",
+        "WhatsApp खोलना" to "open whatsapp",
+        "YouTube खोलना" to "open youtube",
+        "आज का दिन बताना" to "आज कौन सा दिन है",
+        "आज की तारीख बताना" to "आज की तारीख बताओ",
+        "अभी का समय बताना" to "अभी कितने बजे हैं",
+        "कल का दिन बताना" to "कल कौन सा दिन होगा",
+        "परसों का दिन बताना" to "परसों कौन सा दिन होगा",
+        "बैटरी कितनी बची है बताना" to "मेरे फोन की बैटरी कितनी है",
+        "Internet कनेक्शन चेक करना" to "internet connected hai ya nahi",
+        "आवाज बढ़ाना" to "volume up",
+        "आवाज कम करना" to "volume down",
+        "सुबह 6 बजे का Alarm लगाना" to "सुबह 6 बजे अलार्म लगाओ",
+        "सुबह 7 बजे का Alarm लगाना" to "सुबह 7 बजे अलार्म लगाओ",
+        "शाम 7 बजे का Alarm लगाना" to "शाम 7 बजे अलार्म लगाओ"
+    )
+
     private fun showCustomCommandEditor() {
+        val options = customCommandOptions()
+        val labels = options.mapIndexed { index, item -> "${index + 1}. ${item.first}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("पहले कमांड चुनें")
+            .setMessage("लिस्ट में से वह काम चुनें जिसे आपका अपना शब्द या अक्षर बोलने पर चलाना है।")
+            .setItems(labels) { _, which ->
+                val selected = options[which]
+                showCustomCommandAliasEditor(selected.first, selected.second)
+            }
+            .setNeutralButton("मेरी Custom Commands देखें") { _, _ ->
+                showSavedCustomCommands()
+            }
+            .setNegativeButton("बंद करें", null)
+            .show()
+    }
+
+    private fun showCustomCommandAliasEditor(commandLabel: String, actionCommand: String) {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(32, 12, 32, 4)
         }
+        val selected = TextView(this).apply {
+            text = "चुनी गई कमांड: $commandLabel"
+            textSize = 17f
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
         val aliasInput = EditText(this).apply {
-            hint = "अपनी पसंद का शब्द या वाक्य लिखें"
-            contentDescription = "वह शब्द या वाक्य जिसे बोलकर ऐप खुलेगा"
+            hint = "अपना शब्द या एक अक्षर लिखें"
+            contentDescription = "इस कमांड को चलाने के लिए अपना शब्द या अक्षर लिखें"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
-        val targetInput = EditText(this).apply {
-            hint = "किस ऐप को खोलना है? जैसे YouTube"
-            contentDescription = "ऐप का नाम जिसे खोलना है"
-        }
+        layout.addView(selected, matchWrap())
         layout.addView(aliasInput, matchWrap())
-        layout.addView(targetInput, matchWrap())
         val dialog = AlertDialog.Builder(this)
-            .setTitle("अपनी Voice Command बनाएं")
-            .setMessage("उदाहरण: कमांड में Y लिखें और ऐप में YouTube लिखें। फिर Y बोलने पर YouTube खुलेगा।")
+            .setTitle("अपना Custom शब्द लिखें")
+            .setMessage("उदाहरण: आपने टॉर्च चालू करना चुना है। यहाँ 'लाइट' लिखें। फिर 'लाइट' बोलने पर टॉर्च चालू होगी।")
             .setView(layout)
-            .setPositiveButton("सेव करें", null)
-            .setNeutralButton("मेरी Custom Commands देखें", null)
-            .setNegativeButton("बंद करें", null)
+            .setPositiveButton("Save करें", null)
+            .setNegativeButton("वापस", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val alias = normalizeCommand(aliasInput.text.toString())
-                val target = targetInput.text.toString().trim()
-                if (alias.isBlank() || target.isBlank()) {
-                    showStatus("कमांड और ऐप का नाम दोनों भरें।", speak = false)
+                if (alias.isBlank()) {
+                    showStatus("पहले अपना शब्द या अक्षर लिखें।", speak = false)
                     return@setOnClickListener
                 }
                 val commands = readCustomCommands()
-                commands.put(alias, target)
+                commands.put(alias, "action:$actionCommand")
                 saveCustomCommands(commands)
-                showStatus("आपकी Custom Command सेव हो गई है।")
+                showStatus("आपका Custom Command सेव हो गया है। अब '$alias' बोलकर '$commandLabel' चला सकते हैं।")
                 dialog.dismiss()
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val commands = readCustomCommands()
-                if (commands.length() == 0) {
-                    showStatus("अभी कोई Custom Command सेव नहीं है।", speak = false)
-                } else {
-                    val aliases = mutableListOf<String>()
-                    val targets = mutableListOf<String>()
-                    val iterator = commands.keys()
-                    while (iterator.hasNext()) {
-                        val key = iterator.next()
-                        aliases.add(key)
-                        targets.add(commands.optString(key))
-                    }
-                    AlertDialog.Builder(this)
-                        .setTitle("सेव की गई Custom Commands")
-                        .setItems(aliases.mapIndexed { i, key -> "$key — ${targets[i]} (हटाने के लिए चुनें)" }.toTypedArray()) { _, which ->
-                            AlertDialog.Builder(this)
-                                .setMessage("क्या आप '${aliases[which]}' कमांड हटाना चाहते हैं?")
-                                .setPositiveButton("हटाएँ") { _, _ ->
-                                    commands.remove(aliases[which])
-                                    saveCustomCommands(commands)
-                                    showStatus("Custom Command हटा दी गई है।")
-                                }
-                                .setNegativeButton("रहने दें", null)
-                                .show()
-                        }
-                        .setNegativeButton("बंद करें", null)
-                        .show()
-                }
             }
         }
         dialog.show()
+    }
+
+    private fun showSavedCustomCommands() {
+        val commands = readCustomCommands()
+        if (commands.length() == 0) {
+            showStatus("अभी कोई Custom Command सेव नहीं है।", speak = false)
+            return
+        }
+        val aliases = mutableListOf<String>()
+        val targets = mutableListOf<String>()
+        val iterator = commands.keys()
+        while (iterator.hasNext()) {
+            val key = iterator.next()
+            aliases.add(key)
+            val value = commands.optString(key)
+            targets.add(if (value.startsWith("action:")) {
+                customCommandOptions().firstOrNull { it.second == value.removePrefix("action:") }?.first
+                    ?: value.removePrefix("action:")
+            } else "ऐप खोलें: $value")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("सेव की गई Custom Commands")
+            .setItems(aliases.mapIndexed { i, key -> "$key — ${targets[i]} (हटाने के लिए चुनें)" }.toTypedArray()) { _, which ->
+                AlertDialog.Builder(this)
+                    .setMessage("क्या आप '${aliases[which]}' कमांड हटाना चाहते हैं?")
+                    .setPositiveButton("हटाएँ") { _, _ ->
+                        commands.remove(aliases[which])
+                        saveCustomCommands(commands)
+                        showStatus("Custom Command हटा दी गई है।")
+                    }
+                    .setNegativeButton("रहने दें", null)
+                    .show()
+            }
+            .setNegativeButton("बंद करें", null)
+            .show()
     }
 
     private fun handleIndianSectionCommand(command: String): Boolean {

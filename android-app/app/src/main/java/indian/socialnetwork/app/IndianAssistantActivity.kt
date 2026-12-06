@@ -1026,18 +1026,24 @@ class IndianAssistantActivity : Activity() {
             })
             return true
         }
-        if (lower.contains("volume up") || lower.contains("आवाज बढ़") ||
+        if (lower.contains("volume up") || lower.contains("increase volume") ||
+            lower.contains("raise volume") || lower.contains("आवाज बढ़") ||
             lower.contains("आवाज़ बढ़") || lower.contains("volume badhao") ||
-            lower.contains("awaaz badhao") || lower.contains("awaz badhao") || lower.contains("आवाज तेज")) {
+            lower.contains("awaaz badhao") || lower.contains("awaz badhao") ||
+            lower.contains("आवाज तेज") || lower.contains("आवाज़ तेज") ||
+            lower.contains("आवाज ऊंची") || lower.contains("आवाज़ ऊंची")) {
             (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI
             )
             showStatus(if (lastCommandWasHindi) "आवाज बढ़ा दी है।" else "Volume increased.")
             return true
         }
-        if (lower.contains("volume down") || lower.contains("आवाज कम") ||
+        if (lower.contains("volume down") || lower.contains("decrease volume") ||
+            lower.contains("lower volume") || lower.contains("आवाज कम") ||
             lower.contains("आवाज़ कम") || lower.contains("volume kam") ||
-            lower.contains("awaaz kam") || lower.contains("awaz kam") || lower.contains("आवाज घट")) {
+            lower.contains("awaaz kam") || lower.contains("awaz kam") ||
+            lower.contains("आवाज घट") || lower.contains("आवाज़ घट") ||
+            lower.contains("आवाज धीमी") || lower.contains("आवाज़ धीमी")) {
             (getSystemService(AUDIO_SERVICE) as AudioManager).adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI
             )
@@ -1404,7 +1410,17 @@ class IndianAssistantActivity : Activity() {
             "about phone" to Settings.ACTION_DEVICE_INFO_SETTINGS,
             "storage" to Settings.ACTION_INTERNAL_STORAGE_SETTINGS,
             "developer options" to Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,
-            "assistant" to Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+            "assistant" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "default assistant" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "default assistant setting" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "default assistant settings" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "digital assistant" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "digital assistant settings" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "voice assistant" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "voice assistant settings" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "डिफॉल्ट असिस्टेंट" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "डिफॉल्ट असिस्टेंट सेटिंग" to Settings.ACTION_VOICE_INPUT_SETTINGS,
+            "डिफॉल्ट असिस्टेंट सेटिंग्स" to Settings.ACTION_VOICE_INPUT_SETTINGS,
             "settings" to Settings.ACTION_SETTINGS,
             "setting" to Settings.ACTION_SETTINGS,
             "सेटिंग्स" to Settings.ACTION_SETTINGS,

@@ -1,43 +1,38 @@
 package indian.socialnetwork.app
 
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
 import android.service.voice.VoiceInteractionService
-import android.view.Gravity
-import android.view.WindowManager
-import android.widget.TextView
 
+/**
+ * Handles the system Assistant entry point only.
+ * The foreground service is the single owner of the floating overlay.
+ */
 class IndianVoiceInteractionService : VoiceInteractionService() {
-    private var windowManager: WindowManager? = null
-    private var floatingView: TextView? = null
     private var receiverRegistered = false
 
     private val floatingButtonReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            syncFloatingButton()
+            syncFloatingButtonService()
         }
     }
 
     override fun onReady() {
         super.onReady()
         registerFloatingButtonReceiver()
-        syncFloatingButton()
+        syncFloatingButtonService()
     }
 
     override fun onShutdown() {
-        removeFloatingButton()
         unregisterFloatingButtonReceiver()
         super.onShutdown()
     }
 
     override fun onDestroy() {
-        removeFloatingButton()
         unregisterFloatingButtonReceiver()
         super.onDestroy()
     }
@@ -63,74 +58,26 @@ class IndianVoiceInteractionService : VoiceInteractionService() {
         receiverRegistered = false
     }
 
-    private fun syncFloatingButton() {
-        // The foreground service owns the overlay so it survives removal of the
-        // app task from Recent Apps. VoiceInteractionService remains responsible
-        // for the system Assistant gesture / power-button entry point.
-        removeFloatingButton()
-    }
+    private fun syncFloatingButtonService() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val enabled = prefs.getBoolean(KEY_ASSISTANT_ENABLED, false) &&
+            prefs.getBoolean(KEY_FLOATING, false)
+        val overlayAllowed = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
 
-    private fun showFloatingButton() {
-        if (floatingView != null) return
-
-        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val button = TextView(this).apply {
-            text = "आ"
-            textSize = 24f
-            gravity = Gravity.CENTER
-            contentDescription = "Indian Assistant खोलें और बोलें"
-            setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0xFF2457A6.toInt())
-            setPadding(18, 12, 18, 12)
-            setOnClickListener {
-                val launch = Intent(this@IndianVoiceInteractionService, IndianAssistantActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
-                }
-                try {
-                    startActivity(launch)
-                } catch (_: Exception) {
-                }
-            }
+        if (!enabled || !overlayAllowed) {
+            stopService(Intent(this, IndianAssistantFloatingService::class.java))
+            return
         }
 
-        val overlayType = if (Build.VERSION.SDK_INT >= 26) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            overlayType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = 20
-            y = 120
-        }
-
+        // Never create a second overlay here. Ask the one foreground service
+        // that owns the button to start or refresh itself.
         try {
-            manager.addView(button, params)
-            windowManager = manager
-            floatingView = button
+            val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java)
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
         } catch (_: Exception) {
-            floatingView = null
-            windowManager = null
+            // MainActivity / AssistantActivity also starts this service while visible.
         }
-    }
-
-    private fun removeFloatingButton() {
-        floatingView?.let { view ->
-            try {
-                windowManager?.removeView(view)
-            } catch (_: Exception) {
-            }
-        }
-        floatingView = null
-        windowManager = null
     }
 
     companion object {

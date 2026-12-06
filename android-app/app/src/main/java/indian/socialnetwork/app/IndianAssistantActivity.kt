@@ -716,6 +716,11 @@ class IndianAssistantActivity : Activity() {
             Regex("^(?:indian|इंडियन)(?: app)? पर (.+?) को (?:मैसेज|संदेश) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) ko whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
             Regex("^whatsapp par (.+?) ko (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp par (?:message )?(?:bhejo|bhej do|likho|send karo) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?) ko whatsapp par (?:message|msg) (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp par (?:message|msg) (?:bhejo )?(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^whatsapp message share (.+)$", RegexOption.IGNORE_CASE),
+            Regex("^share whatsapp message (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(.+?) को व्हाट्सएप पर (?:मैसेज|संदेश) (.+)$"),
             Regex("^व्हाट्सएप पर (.+?) को (?:मैसेज|संदेश) (.+)$"),
             Regex("^set an alarm for (.+)$", RegexOption.IGNORE_CASE),
@@ -766,8 +771,11 @@ class IndianAssistantActivity : Activity() {
         add("live zone", "open live zone", "live zone kholo", "लाइव जोन खोलो")
         add("home screen", "phone home screen", "open home screen", "फोन की होम स्क्रीन खोलो", "होम स्क्रीन खोलो")
         add("back", "go back", "वापस जाओ", "पीछे जाओ", "बैक करो", "wapas jao")
-        add("torch on", "turn on torch", "turn torch on", "flashlight on", "light on", "torch chalu karo", "torch jalao", "टॉर्च चालू करो", "लाइट जलाओ")
-        add("torch off", "turn off torch", "turn torch off", "flashlight off", "light off", "torch band karo", "टॉर्च बंद करो", "लाइट बंद करो")
+        add("torch on", "turn on torch", "turn torch on", "flashlight on", "light on", "light on karo",
+            "light jalao", "torch chalu karo", "torch jalao", "torch jala do", "torch toggle",
+            "टॉर्च चालू करो", "टॉर्च जला दो", "लाइट जलाओ", "लाइट चालू करो", "रोशनी चालू करो")
+        add("torch off", "turn off torch", "turn torch off", "flashlight off", "light off",
+            "light band karo", "torch band karo", "टॉर्च बंद करो", "लाइट बंद करो", "रोशनी बंद करो")
         add("take photo", "take a photo", "take picture", "photo lo", "photo kheecho", "फोटो खींचो", "तस्वीर लो")
         add("record video", "start video", "video banao", "video record karo", "वीडियो रिकॉर्ड करो")
         add("stop video", "stop recording", "video band karo", "वीडियो बंद करो", "रिकॉर्डिंग बंद करो")

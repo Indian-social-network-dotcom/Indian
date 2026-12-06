@@ -500,8 +500,11 @@ class IndianAssistantActivity : Activity() {
             showStatus("पहले कमांड बोलें या लिखें।")
             return
         }
-        // Keep Latin-script English/Hinglish transcripts in Latin script.
-        lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' }
+        // Detect Hindi/Hinglish for spoken replies without changing the transcript script.
+        lastCommandWasHindi = raw.any { it in '\u0900'..'\u097F' } ||
+            listOf("khol", "batao", "karo", "aaj", "kal", "din", "tarikh", "baje",
+                "chalu", "band", "awaaz", "awaz", "kitne", "kitni", "hai",
+                "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
         if (allowCustomCommands) {
             val customCommands = readCustomCommands()
             val customTarget = customCommands.keys().asSequence()

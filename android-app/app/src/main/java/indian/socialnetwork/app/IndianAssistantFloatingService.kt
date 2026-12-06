@@ -104,37 +104,41 @@ class IndianAssistantFloatingService : Service() {
     }
 
     // Re-arm the foreground service when the app task is swiped away.
-    // This does not stop the overlay; it schedules a safe service restart if
-    // Android/OEM task cleanup also reclaims the service process.
+    // The overlay service is separate from the app task; some Android builds
+    // also destroy the service during task cleanup, so schedule a restart.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
-        if (prefs.getBoolean("assistant_enabled", false) &&
-            prefs.getBoolean("floating_enabled", false) &&
-            (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
-            try {
-                val restartIntent = Intent(applicationContext, IndianAssistantFloatingService::class.java)
-                val pending = if (Build.VERSION.SDK_INT >= 26) {
-                    PendingIntent.getForegroundService(
-                        this, 7302, restartIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                } else {
-                    PendingIntent.getService(
-                        this, 7302, restartIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                }
-                val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                alarm.setAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    System.currentTimeMillis() + 1500L,
-                    pending
-                )
-            } catch (_: Exception) {
-            }
-        }
         ensureFloatingButton()
+        scheduleServiceRestart()
         super.onTaskRemoved(rootIntent)
+    }
+
+    private fun scheduleServiceRestart() {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false) ||
+            (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) return
+        try {
+            val restartIntent = Intent(applicationContext, IndianAssistantFloatingService::class.java)
+            val pending = if (Build.VERSION.SDK_INT >= 26) {
+                PendingIntent.getForegroundService(
+                    this, 7302, restartIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } else {
+                PendingIntent.getService(
+                    this, 7302, restartIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            }
+            val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            alarm.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                System.currentTimeMillis() + 2000L,
+                pending
+            )
+        } catch (_: Exception) {
+            // Android/OEM battery policies may still block background restarts.
+        }
     }
 
     // Keep the floating shortcut alive if Android reclaims the app process.
@@ -203,6 +207,9 @@ class IndianAssistantFloatingService : Service() {
         }
         floatingView = null
         windowManager = null
+        // If Android stops the service cleanly while the feature is enabled,
+        // make one more restart attempt. Disabling the feature prevents restart.
+        scheduleServiceRestart()
         super.onDestroy()
     }
 

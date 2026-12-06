@@ -912,6 +912,18 @@ class IndianAssistantActivity : Activity() {
                     return@setOnClickListener
                 }
                 val commands = readCustomCommands()
+                val duplicateAlias = commands.keys().asSequence().firstOrNull { savedAlias ->
+                    normalizeCommand(savedAlias) == alias
+                }
+                if (duplicateAlias != null) {
+                    showStatus(
+                        "यह शब्द या अक्षर '$duplicateAlias' पहले से एक Custom Command में लगा है। कृपया दूसरा शब्द या अक्षर लिखें। यह कमांड सेव नहीं हुई है।",
+                        speak = false
+                    )
+                    aliasInput.requestFocus()
+                    aliasInput.selectAll()
+                    return@setOnClickListener
+                }
                 commands.put(alias, "action:$actionCommand")
                 saveCustomCommands(commands)
                 showStatus("आपका Custom Command सेव हो गया है। अब '$alias' बोलकर '$commandLabel' चला सकते हैं।")

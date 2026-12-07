@@ -104,17 +104,6 @@ class IndianAssistantActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_ASSISTANT_ENABLED, false) &&
-            prefs.getBoolean(KEY_FLOATING, false) &&
-            (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this))) {
-            startFloatingForegroundService()
-            refreshVoiceAssistantFloatingButton()
-        }
-    }
-
     private fun initTextToSpeech() {
         textToSpeech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {

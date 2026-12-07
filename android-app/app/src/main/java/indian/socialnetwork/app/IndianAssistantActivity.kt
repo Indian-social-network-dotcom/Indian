@@ -780,8 +780,10 @@ class IndianAssistantActivity : Activity() {
             add(canonical, label, "$labelCommand खोलो", "$labelCommand खोलें")
             if (canonical.startsWith("open ")) {
                 val target = canonical.removePrefix("open ")
-                add(canonical, target, "open the $target", "launch the $target",
-                    "$target kholo", "$target खोलो", "$target खोलें",
+                add(canonical, target, "open the $target", "launch the $target", "launch $target", "start $target",
+                    "$target kholo", "$target khol do", "$target kholna",
+                    "$target खोलो", "$target खोलें", "$target खोल दो", "$target खोलना",
+                    "$target chalao", "$target चला दो", "खोल दो $target", "ओपन $target",
                     "open $target settings", "$target setting open")
             }
         }

@@ -743,10 +743,16 @@ class IndianAssistantActivity : Activity() {
             Regex("^set an alarm for (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(?:सुबह|शाम|रात)\\s+\\d{1,2}(?::\\d{2})?\\s+(?:बजे\\s+)?अलार्म\\s+लगाओ$")
         )
-        // Generic app-opening requests are NOT accepted here. They must match
-        // an exact or near-exact entry generated from the installed-app command
-        // list below. This prevents the word "open" from bypassing the list and
-        // accidentally routing an unknown request to the wrong app.
+        // App names are variable input, not fixed commands. Keep the complete
+        // open request so it reaches openTarget() instead of being rejected by
+        // the master-command whitelist. Specific chat/message patterns above
+        // retain priority; Indian section names are handled by their own router.
+        val genericOpenPatterns = listOf(
+            Regex("^(?:open|launch|start)\\s+(?:the\\s+)?(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(?:khol do|kholna|chalao|ओपन|खोलो|खोल दो|चलाओ)\\s+(.+)$", RegexOption.IGNORE_CASE),
+            Regex("^(.+?)\\s+(?:kholo|khol|kholna|khol do|खोलो|खोलें|खोल दो|खोलना|चलाओ|चला दो)$", RegexOption.IGNORE_CASE)
+        )
+        if (genericOpenPatterns.any { it.matchEntire(input) != null }) return input
         if (variablePatterns.any { it.matchEntire(input) != null }) return input
 
         // The website command is deliberately a placeholder in the command list.

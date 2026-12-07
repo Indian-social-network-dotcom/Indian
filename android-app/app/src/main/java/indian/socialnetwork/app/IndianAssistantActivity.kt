@@ -862,7 +862,13 @@ class IndianAssistantActivity : Activity() {
         if (ranked.isEmpty()) return null
         val best = ranked.first()
         val second = ranked.drop(1).firstOrNull { it.first != best.first }
-        if (second != null && best.second - second.second < 0.045) return null
+        if (second != null && best.second - second.second < 0.045) {
+            val bestLength = best.third.count { it.isLetterOrDigit() }
+            val secondLength = second.third.count { it.isLetterOrDigit() }
+            // If similarity is effectively tied, prefer the longer, more
+            // specific command. Equal-length competing commands stay ambiguous.
+            if (bestLength <= secondLength) return null
+        }
         return best.first
     }
 

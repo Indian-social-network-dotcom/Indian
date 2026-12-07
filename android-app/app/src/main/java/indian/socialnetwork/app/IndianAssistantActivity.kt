@@ -793,8 +793,7 @@ class IndianAssistantActivity : Activity() {
                     "$target kholo", "$target khol do", "$target kholna",
                     "$target खोलो", "$target खोलें", "$target खोल दो", "$target खोलना",
                     "$target chalao", "$target chala do", "$target चला दो",
-                    "खोल दो $target", "चला दो $target", "chala do $target", "ओपन $target",
-                    "open $target settings", "$target setting open")
+                    "खोल दो $target", "चला दो $target", "chala do $target", "ओपन $target")
             }
         }
 

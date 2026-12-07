@@ -390,12 +390,17 @@ class IndianAssistantActivity : Activity() {
         val items = customCommandOptions().map { (label, command) ->
             "$label। बोलें: $command"
         } + listOf(
-            "Call [नाम] या [नाम] को कॉल करो। Contact का नाम English या Hindi लिपि में बोल सकते हैं।",
-            "Send WhatsApp message to [नाम] saying [मैसेज]।",
+            "Call [नाम] या [नाम] को Call करो। उदाहरण: Call Rahul। Contact का नाम English या Hindi लिपि में बोलें।",
+            "[नाम] को Call करो या [नाम] को फोन लगाओ।",
+            "Send WhatsApp message to [नाम] saying [मैसेज]। उदाहरण: Send WhatsApp message to Rahul saying Hello।",
+            "[नाम] को WhatsApp पर message [मैसेज] भेजो।",
             "Send Indian message to [नाम] saying [मैसेज]।",
+            "Indian पर [नाम] को message [मैसेज] भेजो।",
+            "Open [ऐप का नाम] / Launch [ऐप का नाम]। केवल Command List में मौजूद installed apps चलेंगे।",
+            "[ऐप का नाम] खोलो या [ऐप का नाम] खोलें।",
             "Open [website]। उदाहरण: youtube.com।",
             "Set an alarm for [समय]। उदाहरण: Set an alarm for 6 AM।",
-            "Hindi, Hinglish और English में कमांड बोलें।"
+            "हिंदी, Hinglish और English में कमांड बोलें। छोटी spelling गलती की अनुमति है, लेकिन सही कमांड से सबसे नज़दीकी और अधिक specific match चुना जाएगा।"
         )
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -403,7 +408,7 @@ class IndianAssistantActivity : Activity() {
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         val intro = TextView(this).apply {
-            text = "नीचे केवल उपलब्ध कमांड हैं। बोलने में छोटी spelling गलती होने पर सबसे नज़दीकी कमांड पहचानी जाएगी।"
+            text = "Assistant पहले पूरी Command List में exact अक्षर मिलाएगा। Exact match न मिलने पर ही छोटी spelling गलती जाँचेगा। एक से अधिक match होने पर अधिक specific और लंबी कमांड को प्राथमिकता मिलेगी। Unknown command पर कोई ऐप नहीं खोला जाएगा।"
             textSize = 16f
             setPadding(0, 8, 0, 20)
             importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -740,16 +745,10 @@ class IndianAssistantActivity : Activity() {
             Regex("^set an alarm for (.+)$", RegexOption.IGNORE_CASE),
             Regex("^(?:सुबह|शाम|रात)\\s+\\d{1,2}(?::\\d{2})?\\s+(?:बजे\\s+)?अलार्म\\s+लगाओ$")
         )
-        // App names are variable input, not fixed commands. Keep the complete
-        // open request so it reaches openTarget() instead of being rejected by
-        // the master-command whitelist. Specific chat/message patterns above
-        // retain priority; Indian section names are handled by their own router.
-        val genericOpenPatterns = listOf(
-            Regex("^(?:open|launch|start)\\s+(?:the\\s+)?(.+)$", RegexOption.IGNORE_CASE),
-            Regex("^(?:khol do|kholna|chalao|ओपन|खोलो|खोल दो|चलाओ)\\s+(.+)$", RegexOption.IGNORE_CASE),
-            Regex("^(.+?)\\s+(?:kholo|khol|kholna|khol do|खोलो|खोलें|खोल दो|खोलना|चलाओ|चला दो)$", RegexOption.IGNORE_CASE)
-        )
-        if (genericOpenPatterns.any { it.matchEntire(input) != null }) return input
+        // Generic app-opening requests are NOT accepted here. They must match
+        // an exact or near-exact entry generated from the installed-app command
+        // list below. This prevents the word "open" from bypassing the list and
+        // accidentally routing an unknown request to the wrong app.
         if (variablePatterns.any { it.matchEntire(input) != null }) return input
 
         // The website command is deliberately a placeholder in the command list.
@@ -854,7 +853,10 @@ class IndianAssistantActivity : Activity() {
             if (kotlin.math.abs(inputCompact.length - compact.length) > allowedErrors) return@mapNotNull null
             val score = 1.0 - editDistance(inputCompact, compact).toDouble() / longest
             if (score >= 0.86) Triple(entry.value, score, candidate) else null
-        }.sortedByDescending { it.second }
+        }.sortedWith(
+            compareByDescending<Triple<String, Double, String>> { it.second }
+                .thenByDescending { it.third.filter { ch -> ch.isLetterOrDigit() }.length }
+        )
         if (ranked.isEmpty()) return null
         val best = ranked.first()
         val second = ranked.drop(1).firstOrNull { it.first != best.first }

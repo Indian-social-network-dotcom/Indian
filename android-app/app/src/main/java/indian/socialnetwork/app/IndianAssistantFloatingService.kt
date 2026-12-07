@@ -1,12 +1,10 @@
 package indian.socialnetwork.app
 
-import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -28,18 +26,26 @@ class IndianAssistantFloatingService : Service() {
             val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
             if (prefs.getBoolean("assistant_enabled", false) &&
                 prefs.getBoolean("floating_enabled", false)) {
-                if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@IndianAssistantFloatingService)) {
+                if (prefs.getBoolean(KEY_APP_FOREGROUND, false) &&
+                    (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@IndianAssistantFloatingService))) {
                     ensureFloatingButton()
+                } else {
+                    hideFloatingButton()
                 }
-                // Keep checking even if Android temporarily revokes/hides the overlay.
                 healthHandler.postDelayed(this, 5000L)
             } else {
+                hideFloatingButton()
                 stopSelf()
             }
         }
     }
 
     private fun ensureFloatingButton() {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_APP_FOREGROUND, false)) {
+            hideFloatingButton()
+            return
+        }
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return
         if (floatingView?.isAttachedToWindow == true &&
             floatingView?.visibility == android.view.View.VISIBLE) return
@@ -86,6 +92,13 @@ class IndianAssistantFloatingService : Service() {
         }
     }
 
+    private fun hideFloatingButton() {
+        floatingView?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) {}
+        }
+        floatingView = null
+    }
+
     override fun onCreate() {
         super.onCreate()
         val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
@@ -99,46 +112,21 @@ class IndianAssistantFloatingService : Service() {
             stopSelf()
             return
         }
-        ensureFloatingButton()
+        if (getSharedPreferences("indian_assistant", MODE_PRIVATE)
+                .getBoolean(KEY_APP_FOREGROUND, false)) {
+            ensureFloatingButton()
+        } else {
+            hideFloatingButton()
+        }
         healthHandler.postDelayed(floatingHealthCheck, 5000L)
     }
 
-    // Re-arm the foreground service when the app task is swiped away.
-    // The overlay service is separate from the app task; some Android builds
-    // also destroy the service during task cleanup, so schedule a restart.
+    // The overlay is intentionally visible only while Indian's MainActivity is foreground.
     override fun onTaskRemoved(rootIntent: Intent?) {
-        ensureFloatingButton()
-        scheduleServiceRestart()
+        getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+            .putBoolean(KEY_APP_FOREGROUND, false).apply()
+        hideFloatingButton()
         super.onTaskRemoved(rootIntent)
-    }
-
-    private fun scheduleServiceRestart() {
-        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
-        if (!prefs.getBoolean("assistant_enabled", false) ||
-            !prefs.getBoolean("floating_enabled", false) ||
-            (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) return
-        try {
-            val restartIntent = Intent(applicationContext, IndianAssistantFloatingService::class.java)
-            val pending = if (Build.VERSION.SDK_INT >= 26) {
-                PendingIntent.getForegroundService(
-                    this, 7302, restartIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            } else {
-                PendingIntent.getService(
-                    this, 7302, restartIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            }
-            val alarm = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            alarm.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                System.currentTimeMillis() + 2000L,
-                pending
-            )
-        } catch (_: Exception) {
-            // Android/OEM battery policies may still block background restarts.
-        }
     }
 
     // Keep the floating shortcut alive if Android reclaims the app process.
@@ -150,7 +138,17 @@ class IndianAssistantFloatingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        ensureFloatingButton()
+        if (intent?.hasExtra(EXTRA_APP_FOREGROUND) == true) {
+            getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                .putBoolean(KEY_APP_FOREGROUND, intent.getBooleanExtra(EXTRA_APP_FOREGROUND, false))
+                .apply()
+        }
+        if (getSharedPreferences("indian_assistant", MODE_PRIVATE)
+                .getBoolean(KEY_APP_FOREGROUND, false)) {
+            ensureFloatingButton()
+        } else {
+            hideFloatingButton()
+        }
         healthHandler.removeCallbacks(floatingHealthCheck)
         healthHandler.postDelayed(floatingHealthCheck, 5000L)
         return START_STICKY
@@ -207,15 +205,14 @@ class IndianAssistantFloatingService : Service() {
         }
         floatingView = null
         windowManager = null
-        // If Android stops the service cleanly while the feature is enabled,
-        // make one more restart attempt. Disabling the feature prevents restart.
-        scheduleServiceRestart()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        const val EXTRA_APP_FOREGROUND = "indian.assistant.APP_FOREGROUND"
+        private const val KEY_APP_FOREGROUND = "app_foreground"
         private const val CHANNEL_ID = "indian_assistant_floating"
         private const val NOTIFICATION_ID = 7301
     }

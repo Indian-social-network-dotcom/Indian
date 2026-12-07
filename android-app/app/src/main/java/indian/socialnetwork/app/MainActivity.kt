@@ -18,6 +18,7 @@ import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
 import com.onesignal.OneSignal
 import org.json.JSONTokener
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -27,6 +28,9 @@ class MainActivity : Activity() {
     private var pendingGeolocationOrigin: String? = null
     private val authSyncHandler = Handler(Looper.getMainLooper())
     private var lastOneSignalUid: String? = null
+    private var pendingAssistantSection: String? = null
+    private var pendingAssistantChatName: String? = null
+    private var pendingAssistantChatMessage: String? = null
 
     private val oneSignalIdentitySync = object : Runnable {
         override fun run() {
@@ -43,6 +47,11 @@ class MainActivity : Activity() {
 
                 // null means the website auth module has not initialized yet.
                 // An empty string means the website has confirmed the user is signed out.
+                if (uid != null) {
+                    getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                        .putString("assistant_user_uid", uid).apply()
+                }
+
                 if (uid != null && uid != lastOneSignalUid) {
                     if (uid.isNotEmpty()) {
                         OneSignal.login("indian_firebase_$uid")
@@ -63,7 +72,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_WEB_MEDIA_PERMISSIONS = 4101
         private const val REQUEST_NOTIFICATION_PERMISSION = 4102
-        private const val REQUEST_STARTUP_MEDIA_PERMISSIONS = 4103
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
     }
@@ -97,6 +105,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 syncAssistantStateToPage()
+                applyPendingAssistantNavigation()
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -197,8 +206,190 @@ class MainActivity : Activity() {
             webView.loadUrl("https://indian-social-network-dotcom.github.io/Indian/")
         }
 
-        requestStartupMediaPermissionsIfNeeded()
+        requestNotificationPermissionIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
+        captureAssistantNavigation(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureAssistantNavigation(intent)
+    }
+
+    private fun captureAssistantNavigation(incoming: Intent?) {
+        if (incoming?.getBooleanExtra(IndianAssistantActivity.EXTRA_GO_BACK, false) == true) {
+            if (::webView.isInitialized) {
+                if (webView.canGoBack()) webView.goBack()
+                else webView.evaluateJavascript("window.history.back();", null)
+            }
+            return
+        }
+        if (incoming == null || !incoming.hasExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)) return
+        pendingAssistantSection = incoming.getStringExtra(IndianAssistantActivity.EXTRA_OPEN_SECTION)
+        pendingAssistantChatName = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_NAME)
+        pendingAssistantChatMessage = incoming.getStringExtra(IndianAssistantActivity.EXTRA_CHAT_MESSAGE)
+        if (::webView.isInitialized && !webView.url.isNullOrBlank()) applyPendingAssistantNavigation()
+    }
+
+    private fun applyPendingAssistantNavigation() {
+        val section = pendingAssistantSection ?: return
+        if (!::webView.isInitialized || webView.url.isNullOrBlank()) return
+        val currentUri = Uri.parse(webView.url)
+        if (currentUri.host != INDIAN_HOST || currentUri.path.orEmpty().endsWith("/games.html")) {
+            webView.loadUrl("https://indian-social-network-dotcom.github.io/Indian/")
+            return
+        }
+        val chatName = pendingAssistantChatName
+        val chatMessage = pendingAssistantChatMessage
+        pendingAssistantSection = null
+        pendingAssistantChatName = null
+        pendingAssistantChatMessage = null
+
+        if (chatName != null) {
+            val nameJson = JSONObject.quote(chatName)
+            val messageJson = JSONObject.quote(chatMessage ?: "")
+            val script = """
+                (function() {
+                  if (typeof window.openMessages === 'function') window.openMessages();
+                  var wanted = $nameJson;
+                  var message = $messageJson;
+                  function norm(v) {
+                    var consonants = {
+                      'क':'k','ख':'kh','ग':'g','घ':'gh','ङ':'n','च':'ch','छ':'chh','ज':'j','झ':'jh','ञ':'n',
+                      'ट':'t','ठ':'th','ड':'d','ढ':'dh','ण':'n','त':'t','थ':'th','द':'d','ध':'dh','न':'n',
+                      'प':'p','फ':'ph','ब':'b','भ':'bh','म':'m','य':'y','र':'r','ल':'l','व':'v',
+                      'श':'sh','ष':'sh','स':'s','ह':'h','ळ':'l'
+                    };
+                    var vowels = {'अ':'a','आ':'a','इ':'i','ई':'i','उ':'u','ऊ':'u','ऋ':'ri','ए':'e','ऐ':'e','ओ':'o','औ':'o'};
+                    var matras = {'ा':'a','ि':'i','ी':'i','ु':'u','ू':'u','ृ':'ri','े':'e','ै':'e','ो':'o','ौ':'o','ं':'n','ः':'h'};
+                    var chars = Array.from(String(v || '').toLocaleLowerCase());
+                    var out = '';
+                    var trailingInherentA = false;
+                    for (var i = 0; i < chars.length; i++) {
+                      var ch = chars[i];
+                      if (Object.prototype.hasOwnProperty.call(consonants, ch)) {
+                        out += consonants[ch];
+                        var next = chars[i + 1];
+                        if (next && Object.prototype.hasOwnProperty.call(matras, next)) {
+                          out += matras[next]; i++; trailingInherentA = false;
+                        } else if (next === '्') {
+                          i++; trailingInherentA = false;
+                        } else {
+                          out += 'a'; trailingInherentA = true;
+                        }
+                      } else if (Object.prototype.hasOwnProperty.call(vowels, ch)) {
+                        out += vowels[ch]; trailingInherentA = false;
+                      } else if (Object.prototype.hasOwnProperty.call(matras, ch)) {
+                        out += matras[ch]; trailingInherentA = false;
+                      } else if (ch === '़' || ch === '्') {
+                        trailingInherentA = false;
+                      } else if (/^[a-z0-9]$/.test(ch)) {
+                        out += ch; trailingInherentA = false;
+                      }
+                    }
+                    if (trailingInherentA && out.length) out = out.slice(0, -1);
+                    return out.replace(/[^a-z0-9]/g, '');
+                  }
+                  function tryOpenChat(attempt) {
+                    if (Array.isArray(window.indianFirebasePublicProfiles) &&
+                        typeof window.addFirebasePeopleToIndian === 'function') {
+                      window.addFirebasePeopleToIndian(window.indianFirebasePublicProfiles);
+                    }
+                    var people = (typeof peopleData !== 'undefined' && Array.isArray(peopleData))
+                      ? peopleData.filter(function(p) { return !!p.firebaseUid; }) : [];
+                    var key = norm(wanted);
+                    function editDistance(a, b) {
+                      var row = Array.from({length: b.length + 1}, function(_, i) { return i; });
+                      for (var i = 0; i < a.length; i++) {
+                        var next = [i + 1];
+                        for (var j = 0; j < b.length; j++) {
+                          next[j + 1] = Math.min(next[j] + 1, row[j + 1] + 1,
+                            row[j] + (a[i] === b[j] ? 0 : 1));
+                        }
+                        row = next;
+                      }
+                      return row[b.length];
+                    }
+                    function closeName(a, b) {
+                      if (!a || !b || Math.min(a.length, b.length) < 4 ||
+                          Math.abs(a.length - b.length) > 2) return false;
+                      return 1 - editDistance(a, b) / Math.max(a.length, b.length) >= 0.78;
+                    }
+                    var exact = people.filter(function(p) { return norm(p.name) === key; });
+                    var matches = exact.length ? exact : people.filter(function(p) {
+                      var n = norm(p.name);
+                      return n && (n.indexOf(key) === 0 || key.indexOf(n) === 0 || closeName(n, key));
+                    });
+                    if (matches.length === 1 && typeof window.openConversation === 'function') {
+                      window.openConversation(matches[0].id);
+                      window.setTimeout(function() {
+                        var box = document.getElementById('messageText');
+                        if (box && message) {
+                          box.value = message;
+                          box.dispatchEvent(new Event('input', {bubbles:true}));
+                          box.focus();
+                        }
+                      }, 350);
+                      return;
+                    }
+                    if (matches.length > 1 || attempt >= 8) {
+                      var search = document.getElementById('messageUserSearch');
+                      if (search) {
+                        search.value = wanted;
+                        if (typeof window.searchRegisteredUsersForMessages === 'function') {
+                          window.searchRegisteredUsersForMessages();
+                        }
+                      }
+                      var results = document.getElementById('messageUserResults');
+                      if (results && matches.length > 1) {
+                        results.setAttribute('aria-live', 'polite');
+                        results.insertAdjacentText('afterbegin', 'इस नाम से एक से अधिक संपर्क मिले। सही व्यक्ति चुनें। ');
+                      }
+                      if (results && matches.length === 0) {
+                        results.textContent = 'Indian पर यह नाम नहीं मिला। नाम की spelling जाँचें।';
+                      }
+                      return;
+                    }
+                    window.setTimeout(function() { tryOpenChat(attempt + 1); }, 450);
+                  }
+                  tryOpenChat(0);
+                })();
+            """.trimIndent()
+            webView.evaluateJavascript(script, null)
+            return
+        }
+
+        val sectionJson = JSONObject.quote(section)
+        val script = """
+            (function() {
+              var route = $sectionJson;
+              var attempts = 0;
+              var openers = {
+                help: function() { if (typeof window.openHelp === 'function') { window.openHelp(); return true; } },
+                messages: function() { if (typeof window.openMessages === 'function') { window.openMessages(); return true; } },
+                games: function() { if (typeof window.openIndianGames === 'function') { window.openIndianGames(); return true; } },
+                notifications: function() { if (typeof window.openNotifications === 'function') { window.openNotifications(); return true; } },
+                profile: function() { if (typeof window.openProfile === 'function') { window.openProfile(); return true; } },
+                live: function() { if (typeof window.openLiveZone === 'function') { window.openLiveZone(); return true; } },
+                home: function() { if (typeof window.openIndianHome === 'function') { window.openIndianHome(); return true; } }
+              };
+              function tryOpen() {
+                var opener = openers[route] || openers.home;
+                if (opener && opener()) return;
+                var button = document.querySelector('[data-route="' + route + '"]');
+                if (button) { button.click(); return; }
+                if (attempts++ < 15) {
+                  window.setTimeout(tryOpen, 300);
+                  return;
+                }
+                var announcer = document.getElementById('indianRouteAnnouncer');
+                if (announcer) announcer.textContent = 'Indian section could not be opened. Please try again.';
+              }
+              tryOpen();
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     private fun launchAssistantPageAction(enabled: Boolean?) {
@@ -231,30 +422,31 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        setFloatingButtonAppVisibility(true)
         syncAssistantStateToPage()
+    }
+
+    private fun setFloatingButtonAppVisibility(visible: Boolean) {
+        // The floating shortcut is independent of whether Indian is foreground or background.
+        // Starting it from MainActivity on resume also recovers it if Android previously reclaimed it.
+        if (!visible) return
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("assistant_enabled", false) &&
+            prefs.getBoolean("floating_enabled", false)
+        if (!enabled) return
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
+        val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (_: Exception) {
+            // The user-enabled foreground service may be restricted by the device manufacturer.
+        }
     }
 
     private fun hasLocationPermission(): Boolean {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun requestStartupMediaPermissionsIfNeeded() {
-        val missingPermissions = arrayOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO
-        ).filter { permission ->
-            checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
-        }.toTypedArray()
-
-        if (missingPermissions.isNotEmpty()) {
-            requestPermissions(
-                missingPermissions,
-                REQUEST_STARTUP_MEDIA_PERMISSIONS
-            )
-        } else {
-            requestNotificationPermissionIfNeeded()
-        }
     }
 
     private fun allowedWebResources(request: PermissionRequest): Array<String> {
@@ -297,11 +489,6 @@ class MainActivity : Activity() {
                 val allowed = hasLocationPermission()
                 callback.invoke(origin, allowed, allowed)
             }
-            return
-        }
-
-        if (requestCode == REQUEST_STARTUP_MEDIA_PERMISSIONS) {
-            requestNotificationPermissionIfNeeded()
             return
         }
 

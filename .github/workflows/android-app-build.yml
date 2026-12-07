@@ -16,6 +16,10 @@ on:
       - "android-app/**"
       - ".github/workflows/android-app-build.yml"
 
+concurrency:
+  group: android-app-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

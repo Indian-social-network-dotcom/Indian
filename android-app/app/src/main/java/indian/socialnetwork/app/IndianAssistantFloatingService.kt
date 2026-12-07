@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
@@ -18,15 +20,32 @@ import android.widget.TextView
 class IndianAssistantFloatingService : Service() {
     private var windowManager: WindowManager? = null
     private var floatingView: TextView? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        startAssistantForegroundNotification()
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            stopSelf()
-            return
+    private val healthHandler = Handler(Looper.getMainLooper())
+    private val floatingHealthCheck = object : Runnable {
+        override fun run() {
+            val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+            if (prefs.getBoolean("assistant_enabled", false) &&
+                prefs.getBoolean("floating_enabled", false)) {
+                if (Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this@IndianAssistantFloatingService)) {
+                    ensureFloatingButton()
+                } else {
+                    hideFloatingButton()
+                }
+                healthHandler.postDelayed(this, 5000L)
+            } else {
+                hideFloatingButton()
+                stopSelf()
+            }
         }
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+    }
+
+    private fun ensureFloatingButton() {
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) return
+        if (floatingView?.isAttachedToWindow == true &&
+            floatingView?.visibility == android.view.View.VISIBLE) return
+        floatingView?.let { old -> try { windowManager?.removeView(old) } catch (_: Exception) {} }
+        floatingView = null
+        if (windowManager == null) windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val button = TextView(this).apply {
             text = "आ"
             textSize = 24f
@@ -38,14 +57,13 @@ class IndianAssistantFloatingService : Service() {
             setOnClickListener {
                 val launch = Intent(this@IndianAssistantFloatingService, IndianAssistantActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(IndianAssistantActivity.EXTRA_POPUP, true)
                     putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
                 }
                 startActivity(launch)
             }
         }
-        val type = if (Build.VERSION.SDK_INT >= 26) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
+        val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else {
             @Suppress("DEPRECATION")
             WindowManager.LayoutParams.TYPE_PHONE
         }
@@ -60,12 +78,86 @@ class IndianAssistantFloatingService : Service() {
             x = 20
             y = 120
         }
-        floatingView = button
         try {
             windowManager?.addView(button, params)
+            floatingView = button
         } catch (_: Exception) {
-            stopSelf()
+            floatingView = null
         }
+    }
+
+    private fun hideFloatingButton() {
+        floatingView?.let { view ->
+            try { windowManager?.removeView(view) } catch (_: Exception) {}
+        }
+        floatingView = null
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false)) {
+            stopSelf()
+            return
+        }
+        startAssistantForegroundNotification()
+        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        ensureFloatingButton()
+        healthHandler.postDelayed(floatingHealthCheck, 5000L)
+    }
+
+    // If the device removes this service while the task is swiped away, request
+    // a guarded restart. The restart is cancelled automatically when the user turns
+    // Assistant/Floating Button OFF.
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        scheduleServiceRestart()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    private fun scheduleServiceRestart() {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false) ||
+            (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) return
+
+        try {
+            val restartIntent = Intent(this, IndianAssistantRestartReceiver::class.java)
+            val pending = PendingIntent.getBroadcast(
+                this,
+                RESTART_REQUEST_CODE,
+                restartIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val triggerAt = android.os.SystemClock.elapsedRealtime() + 1500L
+            if (Build.VERSION.SDK_INT >= 23) {
+                alarm.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            } else {
+                @Suppress("DEPRECATION")
+                alarm.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            }
+        } catch (_: Exception) {
+            // START_STICKY remains the normal Android process-recovery path.
+        }
+    }
+
+    // Keep the floating shortcut alive if Android reclaims the app process.
+    // Android can recreate this foreground service with a null restart intent.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        ensureFloatingButton()
+        healthHandler.removeCallbacks(floatingHealthCheck)
+        healthHandler.postDelayed(floatingHealthCheck, 5000L)
+        return START_STICKY
     }
 
     private fun startAssistantForegroundNotification() {
@@ -113,11 +205,13 @@ class IndianAssistantFloatingService : Service() {
     }
 
     override fun onDestroy() {
+        healthHandler.removeCallbacks(floatingHealthCheck)
         floatingView?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
         floatingView = null
         windowManager = null
+        scheduleServiceRestart()
         super.onDestroy()
     }
 
@@ -126,5 +220,6 @@ class IndianAssistantFloatingService : Service() {
     companion object {
         private const val CHANNEL_ID = "indian_assistant_floating"
         private const val NOTIFICATION_ID = 7301
+        private const val RESTART_REQUEST_CODE = 7302
     }
 }

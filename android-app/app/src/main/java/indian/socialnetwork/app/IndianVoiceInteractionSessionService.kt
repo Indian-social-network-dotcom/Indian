@@ -23,6 +23,7 @@ class IndianVoiceInteractionSessionService : VoiceInteractionSessionService() {
         override fun onShow(args: Bundle?, showFlags: Int) {
             super.onShow(args, showFlags)
             val launch = Intent(appContext, IndianAssistantActivity::class.java).apply {
+                putExtra(IndianAssistantActivity.EXTRA_POPUP, true)
                 putExtra(IndianAssistantActivity.EXTRA_AUTO_VOICE, true)
             }
             try {

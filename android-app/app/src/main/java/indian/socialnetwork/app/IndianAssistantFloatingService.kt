@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.os.Build
@@ -20,6 +23,15 @@ import android.widget.TextView
 class IndianAssistantFloatingService : Service() {
     private var windowManager: WindowManager? = null
     private var floatingView: TextView? = null
+    private var visibilityReceiverRegistered = false
+    private val appVisibilityReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val visible = intent?.getBooleanExtra(EXTRA_APP_FOREGROUND, false) == true
+            getSharedPreferences("indian_assistant", MODE_PRIVATE).edit()
+                .putBoolean(KEY_APP_FOREGROUND, visible).apply()
+            if (visible) ensureFloatingButton() else hideFloatingButton()
+        }
+    }
     private val healthHandler = Handler(Looper.getMainLooper())
     private val floatingHealthCheck = object : Runnable {
         override fun run() {
@@ -107,6 +119,14 @@ class IndianAssistantFloatingService : Service() {
             stopSelf()
             return
         }
+        val visibilityFilter = IntentFilter(ACTION_APP_VISIBILITY_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(appVisibilityReceiver, visibilityFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(appVisibilityReceiver, visibilityFilter)
+        }
+        visibilityReceiverRegistered = true
         startAssistantForegroundNotification()
         if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             stopSelf()
@@ -200,6 +220,10 @@ class IndianAssistantFloatingService : Service() {
 
     override fun onDestroy() {
         healthHandler.removeCallbacks(floatingHealthCheck)
+        if (visibilityReceiverRegistered) {
+            try { unregisterReceiver(appVisibilityReceiver) } catch (_: Exception) {}
+            visibilityReceiverRegistered = false
+        }
         floatingView?.let { view ->
             try { windowManager?.removeView(view) } catch (_: Exception) { }
         }
@@ -212,6 +236,7 @@ class IndianAssistantFloatingService : Service() {
 
     companion object {
         const val EXTRA_APP_FOREGROUND = "indian.assistant.APP_FOREGROUND"
+        const val ACTION_APP_VISIBILITY_CHANGED = "indian.assistant.APP_VISIBILITY_CHANGED"
         private const val KEY_APP_FOREGROUND = "app_foreground"
         private const val CHANNEL_ID = "indian_assistant_floating"
         private const val NOTIFICATION_ID = 7301

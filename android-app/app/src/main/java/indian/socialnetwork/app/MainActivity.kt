@@ -72,7 +72,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQUEST_WEB_MEDIA_PERMISSIONS = 4101
         private const val REQUEST_NOTIFICATION_PERMISSION = 4102
-        private const val REQUEST_STARTUP_MEDIA_PERMISSIONS = 4103
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
     }
@@ -207,7 +206,7 @@ class MainActivity : Activity() {
             webView.loadUrl("https://indian-social-network-dotcom.github.io/Indian/")
         }
 
-        requestStartupMediaPermissionsIfNeeded()
+        requestNotificationPermissionIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
         captureAssistantNavigation(intent)
     }
@@ -423,30 +422,35 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        setFloatingButtonAppVisibility(true)
         syncAssistantStateToPage()
+    }
+
+    override fun onPause() {
+        setFloatingButtonAppVisibility(false)
+        super.onPause()
+    }
+
+    private fun setFloatingButtonAppVisibility(visible: Boolean) {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("assistant_enabled", false) &&
+            prefs.getBoolean("floating_enabled", false)
+        if (!enabled) return
+        if (visible && Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
+        val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java).apply {
+            putExtra(IndianAssistantFloatingService.EXTRA_APP_FOREGROUND, visible)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+            else startService(serviceIntent)
+        } catch (_: Exception) {
+            // The foreground service may be unavailable under OEM background restrictions.
+        }
     }
 
     private fun hasLocationPermission(): Boolean {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun requestStartupMediaPermissionsIfNeeded() {
-        val missingPermissions = arrayOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO
-        ).filter { permission ->
-            checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
-        }.toTypedArray()
-
-        if (missingPermissions.isNotEmpty()) {
-            requestPermissions(
-                missingPermissions,
-                REQUEST_STARTUP_MEDIA_PERMISSIONS
-            )
-        } else {
-            requestNotificationPermissionIfNeeded()
-        }
     }
 
     private fun allowedWebResources(request: PermissionRequest): Array<String> {
@@ -489,11 +493,6 @@ class MainActivity : Activity() {
                 val allowed = hasLocationPermission()
                 callback.invoke(origin, allowed, allowed)
             }
-            return
-        }
-
-        if (requestCode == REQUEST_STARTUP_MEDIA_PERMISSIONS) {
-            requestNotificationPermissionIfNeeded()
             return
         }
 

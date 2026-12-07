@@ -426,33 +426,21 @@ class MainActivity : Activity() {
         syncAssistantStateToPage()
     }
 
-    override fun onPause() {
-        setFloatingButtonAppVisibility(false)
-        super.onPause()
-    }
-
     private fun setFloatingButtonAppVisibility(visible: Boolean) {
+        // The floating shortcut is independent of whether Indian is foreground or background.
+        // Starting it from MainActivity on resume also recovers it if Android previously reclaimed it.
+        if (!visible) return
         val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
         val enabled = prefs.getBoolean("assistant_enabled", false) &&
             prefs.getBoolean("floating_enabled", false)
         if (!enabled) return
-        if (visible && Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
-        if (!visible) {
-            sendBroadcast(
-                Intent(IndianAssistantFloatingService.ACTION_APP_VISIBILITY_CHANGED)
-                    .setPackage(packageName)
-                    .putExtra(IndianAssistantFloatingService.EXTRA_APP_FOREGROUND, false)
-            )
-            return
-        }
-        val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java).apply {
-            putExtra(IndianAssistantFloatingService.EXTRA_APP_FOREGROUND, true)
-        }
+        if (Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
+        val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
             else startService(serviceIntent)
         } catch (_: Exception) {
-            // The foreground service may be unavailable under OEM background restrictions.
+            // The user-enabled foreground service may be restricted by the device manufacturer.
         }
     }
 

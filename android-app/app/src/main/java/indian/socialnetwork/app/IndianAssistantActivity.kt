@@ -792,7 +792,8 @@ class IndianAssistantActivity : Activity() {
                 add(canonical, target, "open the $target", "launch the $target", "launch $target", "start $target",
                     "$target kholo", "$target khol do", "$target kholna",
                     "$target खोलो", "$target खोलें", "$target खोल दो", "$target खोलना",
-                    "$target chalao", "$target चला दो", "खोल दो $target", "ओपन $target",
+                    "$target chalao", "$target chala do", "$target चला दो",
+                    "खोल दो $target", "चला दो $target", "chala do $target", "ओपन $target",
                     "open $target settings", "$target setting open")
             }
         }

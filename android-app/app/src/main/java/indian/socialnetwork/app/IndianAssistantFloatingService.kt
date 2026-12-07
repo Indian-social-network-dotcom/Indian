@@ -110,10 +110,39 @@ class IndianAssistantFloatingService : Service() {
         healthHandler.postDelayed(floatingHealthCheck, 5000L)
     }
 
-    // Keep the user-enabled floating shortcut alive when the app is swiped from Recents.
-    // stopWithTask=false in the manifest lets this foreground service continue running.
+    // If the device removes this service while the task is swiped away, request
+    // a guarded restart. The restart is cancelled automatically when the user turns
+    // Assistant/Floating Button OFF.
     override fun onTaskRemoved(rootIntent: Intent?) {
+        scheduleServiceRestart()
         super.onTaskRemoved(rootIntent)
+    }
+
+    private fun scheduleServiceRestart() {
+        val prefs = getSharedPreferences("indian_assistant", MODE_PRIVATE)
+        if (!prefs.getBoolean("assistant_enabled", false) ||
+            !prefs.getBoolean("floating_enabled", false) ||
+            (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this))) return
+
+        try {
+            val restartIntent = Intent(this, IndianAssistantRestartReceiver::class.java)
+            val pending = PendingIntent.getBroadcast(
+                this,
+                RESTART_REQUEST_CODE,
+                restartIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = getSystemService(ALARM_SERVICE) as android.app.AlarmManager
+            val triggerAt = android.os.SystemClock.elapsedRealtime() + 1500L
+            if (Build.VERSION.SDK_INT >= 23) {
+                alarm.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            } else {
+                @Suppress("DEPRECATION")
+                alarm.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            }
+        } catch (_: Exception) {
+            // START_STICKY remains the normal Android process-recovery path.
+        }
     }
 
     // Keep the floating shortcut alive if Android reclaims the app process.
@@ -182,6 +211,7 @@ class IndianAssistantFloatingService : Service() {
         }
         floatingView = null
         windowManager = null
+        scheduleServiceRestart()
         super.onDestroy()
     }
 
@@ -190,5 +220,6 @@ class IndianAssistantFloatingService : Service() {
     companion object {
         private const val CHANNEL_ID = "indian_assistant_floating"
         private const val NOTIFICATION_ID = 7301
+        private const val RESTART_REQUEST_CODE = 7302
     }
 }

@@ -437,8 +437,16 @@ class MainActivity : Activity() {
             prefs.getBoolean("floating_enabled", false)
         if (!enabled) return
         if (visible && Build.VERSION.SDK_INT >= 23 && !android.provider.Settings.canDrawOverlays(this)) return
+        if (!visible) {
+            sendBroadcast(
+                Intent(IndianAssistantFloatingService.ACTION_APP_VISIBILITY_CHANGED)
+                    .setPackage(packageName)
+                    .putExtra(IndianAssistantFloatingService.EXTRA_APP_FOREGROUND, false)
+            )
+            return
+        }
         val serviceIntent = Intent(this, IndianAssistantFloatingService::class.java).apply {
-            putExtra(IndianAssistantFloatingService.EXTRA_APP_FOREGROUND, visible)
+            putExtra(IndianAssistantFloatingService.EXTRA_APP_FOREGROUND, true)
         }
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)

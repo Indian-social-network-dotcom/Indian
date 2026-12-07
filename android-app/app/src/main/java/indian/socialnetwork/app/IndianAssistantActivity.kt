@@ -897,7 +897,13 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun extractFuzzyOpenTarget(command: String): String? {
-        val words = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val cleaned = command.trim()
+        // Multi-word prefixes must be removed as a whole; dropping only "khol"
+        // from "khol do YouTube" would incorrectly leave "do YouTube".
+        listOf("khol do", "खोल दो").firstOrNull { cleaned.startsWith("$it ") }?.let { prefix ->
+            return cleaned.removePrefix("$prefix ").trim().takeIf { it.isNotBlank() }
+        }
+        val words = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (words.size < 2) return null
         val first = words.first()
         if (listOf("open", "launch", "start", "khol", "kholo", "kholna", "khol do", "chalao", "ओपन", "खोलो", "खोल दो", "खोलें", "खोलना", "चलाओ")

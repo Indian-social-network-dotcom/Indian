@@ -900,7 +900,7 @@ class IndianAssistantActivity : Activity() {
         val cleaned = command.trim()
         // Multi-word prefixes must be removed as a whole; dropping only "khol"
         // from "khol do YouTube" would incorrectly leave "do YouTube".
-        listOf("khol do", "खोल दो").firstOrNull { cleaned.startsWith("$it ") }?.let { prefix ->
+        listOf("khol do", "खोल दो", "chala do", "चला दो").firstOrNull { cleaned.startsWith("$it ") }?.let { prefix ->
             return cleaned.removePrefix("$prefix ").trim().takeIf { it.isNotBlank() }
         }
         val words = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
@@ -922,7 +922,7 @@ class IndianAssistantActivity : Activity() {
         }
         if (words.size >= 3) {
             val lastTwo = words.takeLast(2).joinToString(" ")
-            if (listOf("khol do", "खोल दो", "open it").any { isCloseMatch(lastTwo, it, 0.72) }) {
+            if (listOf("khol do", "खोल दो", "chala do", "चला दो", "open it").any { isCloseMatch(lastTwo, it, 0.72) }) {
                 return words.dropLast(2).joinToString(" ").takeIf { it.isNotBlank() }
             }
         }

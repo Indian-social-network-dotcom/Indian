@@ -1068,19 +1068,50 @@ class IndianAssistantActivity : Activity() {
 
     private fun showCustomCommandEditor() {
         val options = customCommandOptions()
-        val labels = options.mapIndexed { index, item -> "${index + 1}. ${item.first}" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("पहले कमांड चुनें")
-            .setMessage("लिस्ट में से वह काम चुनें जिसे आपका अपना शब्द या अक्षर बोलने पर चलाना है।")
-            .setItems(labels) { _, which ->
-                val selected = options[which]
-                showCustomCommandAliasEditor(selected.first, selected.second)
-            }
-            .setNeutralButton("मेरी Custom Commands देखें") { _, _ ->
-                showSavedCustomCommands()
-            }
+        if (options.isEmpty()) {
+            showStatus("कमांड की लिस्ट अभी उपलब्ध नहीं है।", speak = false)
+            return
+        }
+
+        // Use a real scrollable list of large buttons instead of AlertDialog.setItems.
+        // This is easier to navigate with TalkBack and clearly exposes every option.
+        val listLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+        }
+        val heading = TextView(this).apply {
+            text = "कुल ${options.size} कमांड उपलब्ध हैं। जिस काम के लिए अपना शब्द बनाना है, उस पर क्लिक करें।"
+            textSize = 16f
+            setPadding(0, 8, 0, 18)
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        listLayout.addView(heading, matchWrap())
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(listLayout)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("अपनी Custom Command चुनें")
+            .setView(scroll)
+            .setNeutralButton("मेरी सेव की गई Commands") { _, _ -> showSavedCustomCommands() }
             .setNegativeButton("बंद करें", null)
-            .show()
+            .create()
+
+        options.forEachIndexed { index, item ->
+            val row = Button(this).apply {
+                text = "${index + 1}. ${item.first}"
+                textSize = 16f
+                contentDescription = "कमांड चुनें: ${item.first}"
+                isAllCaps = false
+                setOnClickListener {
+                    dialog.dismiss()
+                    showCustomCommandAliasEditor(item.first, item.second)
+                }
+                layoutParams = matchWrap()
+            }
+            listLayout.addView(row)
+        }
+        dialog.show()
     }
 
     private fun showCustomCommandAliasEditor(commandLabel: String, actionCommand: String) {

@@ -387,9 +387,14 @@ class IndianAssistantActivity : Activity() {
     }
 
     private fun showCommandList() {
+        val savedCustomCommands = readCustomCommands()
+        val customItems = savedCustomCommands.keys().asSequence()
+            .sortedByDescending { it.length }
+            .map { alias -> "आपकी Custom Command: $alias। चलने वाला command: ${savedCustomCommands.optString(alias)}" }
+            .toList()
         val items = customCommandOptions().map { (label, command) ->
             "$label। बोलें: $command"
-        } + listOf(
+        } + customItems + listOf(
             "Call [नाम] या [नाम] को Call करो। उदाहरण: Call Rahul। Contact का नाम English या Hindi लिपि में बोलें।",
             "[नाम] को Call करो या [नाम] को फोन लगाओ।",
             "Send WhatsApp message to [नाम] saying [मैसेज]। उदाहरण: Send WhatsApp message to Rahul saying Hello।",
@@ -513,10 +518,14 @@ class IndianAssistantActivity : Activity() {
                 "par", "ko", "bhejo", "badhao", "kam", "meri", "mera").any { command.contains(it) }
         if (allowCustomCommands) {
             val customCommands = readCustomCommands()
-            val customTarget = customCommands.keys().asSequence()
+            val aliases = customCommands.keys().asSequence()
                 .sortedByDescending { it.length }
-                .firstOrNull { alias -> customAliasMatches(command, alias) }
-                ?.let { customCommands.optString(it) }
+                .toList()
+            // Exact custom aliases always win. Only then try a small spelling
+            // correction, preferring the longer alias when several are close.
+            val selectedAlias = aliases.firstOrNull { normalizeCommand(it) == command }
+                ?: aliases.firstOrNull { alias -> customAliasMatches(command, alias) }
+            val customTarget = selectedAlias?.let { customCommands.optString(it) }
             if (!customTarget.isNullOrBlank()) {
                 if (customTarget.startsWith("action:")) {
                     runCommand(customTarget.removePrefix("action:"), allowCustomCommands = false)

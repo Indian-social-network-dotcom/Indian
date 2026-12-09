@@ -21,8 +21,27 @@ class NavigationService:Service(),LocationListener,TextToSpeech.OnInitListener{
  override fun onLocationChanged(loc:Location){val r=route?:return;val near=nearest(r.points,loc.latitude,loc.longitude);val off=PedestrianRouteData.distance(RoutePoint(loc.latitude,loc.longitude),r.points[near]);if(off>45&&loc.accuracy<=40)offRoute++ else offRoute=0
   if(offRoute>=3&&!rerouting){rerouting=true;say("आप रास्ते से दूर हो सकते हैं। सुरक्षित जगह पर रुकें। नया रास्ता खोजा जा रहा है।");worker.execute{try{val fresh=PedestrianRouteData.fetch(loc.latitude,loc.longitude,r.destinationLatitude,r.destinationLongitude);route=fresh;maneuverIndex=0;countdown=-1;previous=Double.POSITIVE_INFINITY;spoken=-1;offRoute=0;say("नया पैदल रास्ता मिल गया है। सुरक्षित जगह से आगे बढ़ें।")}catch(e:Exception){say("नया रास्ता नहीं मिल सका। सुरक्षित जगह पर रुकें और सहायता लें।")}finally{rerouting=false}}}
   val dest=PedestrianRouteData.distance(RoutePoint(loc.latitude,loc.longitude),RoutePoint(r.destinationLatitude,r.destinationLongitude));if(dest<12){say("आप मंजिल के पास पहुँच गए हैं। आसपास की स्थिति स्वयं जाँचें।");stopNav();return}
-  while(maneuverIndex<r.maneuvers.size&&r.maneuvers[maneuverIndex].beginIndex<=near+1){if(maneuverIndex>0&&spoken!=maneuverIndex){say(r.maneuvers[maneuverIndex].instruction);spoken=maneuverIndex};maneuverIndex++;countdown=-1;previous=Double.POSITIVE_INFINITY}
-  if(maneuverIndex<r.maneuvers.size){val target=r.maneuvers[maneuverIndex].beginIndex;val remaining=along(r.points,near,target);if(remaining<=50&&remaining>3){if(countdown<0)countdown=(floor(remaining/2)*2).toInt();while(countdown>=2&&previous>countdown&&remaining<=countdown){say(countdown.toString()+" मीटर बाद "+r.maneuvers[maneuverIndex].instruction);countdown-=2}};previous=remaining;if(remaining<=3&&spoken!=maneuverIndex){say(r.maneuvers[maneuverIndex].instruction);spoken=maneuverIndex;maneuverIndex++;countdown=-1;previous=Double.POSITIVE_INFINITY}}
+  while(maneuverIndex<r.maneuvers.size&&r.maneuvers[maneuverIndex].beginIndex<=near){
+   if(maneuverIndex>0&&spoken!=maneuverIndex){say(r.maneuvers[maneuverIndex].instruction);spoken=maneuverIndex}
+   maneuverIndex++;countdown=-1;previous=Double.POSITIVE_INFINITY
+  }
+  if(maneuverIndex<r.maneuvers.size){
+   val target=r.maneuvers[maneuverIndex].beginIndex
+   val remaining=along(r.points,near,target)
+   if(remaining<=50&&remaining>3){
+    if(countdown<0)countdown=(floor(remaining/2)*2).toInt()
+    while(countdown>=2&&remaining<=countdown-2)countdown-=2
+    if(countdown>=2&&previous>countdown&&remaining<=countdown){
+     say(countdown.toString()+" मीटर बाद "+r.maneuvers[maneuverIndex].instruction)
+     countdown-=2
+    }
+   }
+   previous=remaining
+   if(remaining<=3&&spoken!=maneuverIndex){
+    say(r.maneuvers[maneuverIndex].instruction);spoken=maneuverIndex
+    maneuverIndex++;countdown=-1;previous=Double.POSITIVE_INFINITY
+   }
+  }
  }
  private fun nearest(ps:List<RoutePoint>,lat:Double,lon:Double):Int{var best=0;var d=Double.MAX_VALUE;for(i in ps.indices){val x=PedestrianRouteData.distance(RoutePoint(lat,lon),ps[i]);if(x<d){d=x;best=i}};return best}
  private fun along(ps:List<RoutePoint>,a:Int,b:Int):Double{if(b<=a)return 0.0;var d=0.0;for(i in a until b.coerceAtMost(ps.lastIndex))d+=PedestrianRouteData.distance(ps[i],ps[i+1]);return d}

@@ -1,10 +1,18 @@
 package indian.voice.navigator
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Looper
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.widget.Toast
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
@@ -40,6 +48,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedPlace: SavedPlace? = null
     private var searchResults: List<SavedPlace> = emptyList()
     private var ttsReady = false
+    private var pendingCurrentLocation = false
+    private var currentLocation: Location? = null
 
     private val preferences by lazy {
         getSharedPreferences("voice_navigator", MODE_PRIVATE)
@@ -59,7 +69,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         searchExecutor = Executors.newSingleThreadExecutor()
         showHome()
-        speak("Indian Voice Navigator खुल गया है। मंज़िल का नाम या पता लिखें।")
+        speak("Blind Assistant खुल गया है। मंज़िल का नाम या पता लिखें।")
     }
 
     override fun onInit(status: Int) {
@@ -71,13 +81,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts.setLanguage(Locale.US)
                 ttsReady = true
             }
-            speak("Indian Voice Navigator खुल गया है। Type Your Location में मंज़िल का नाम लिखें और Next दबाएँ।")
+            speak("Blind Assistant खुल गया है। Type Your Location में मंज़िल का नाम लिखें और Next दबाएँ।")
         }
     }
 
     private fun showHome() {
         page = Page.HOME
-        val screen = newScreen("Indian Voice Navigator")
+        val screen = newScreen("Blind Assistant")
         destinationInput = EditText(this).apply {
             hint = "Type Your Location"
             contentDescription = "Type Your Location. मंज़िल का नाम या पता लिखें।"
@@ -95,6 +105,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else {
                 searchPlaces(query)
             }
+        })
+
+        screen.addView(actionButton("Save Your Current Location. अभी की जगह सेव करें") {
+            getCurrentLocationForSaving()
         })
 
         screen.addView(actionButton("Your Saved Locations. पहले से सेव जगहें") {
@@ -118,6 +132,113 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return "फोन का नेटवर्क जुड़ा है, लेकिन Android अभी इंटरनेट की उपलब्धता की पुष्टि नहीं कर पाया।"
         }
         return null
+    }
+
+
+    private fun getCurrentLocationForSaving() {
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            pendingCurrentLocation = true
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                4101
+            )
+            return
+        }
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        val providers = manager.getProviders(true).filter {
+            it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER
+        }
+        if (providers.isEmpty()) {
+            announce("फोन की Location सुविधा बंद है। कृपया Location चालू करके फिर कोशिश करें।")
+            return
+        }
+        announce("आपकी अभी की जगह पता की जा रही है। फोन को कुछ समय दें।")
+        var best: Location? = null
+        try {
+            for (provider in providers) {
+                val last = manager.getLastKnownLocation(provider)
+                if (last != null && (best == null || last.accuracy < best!!.accuracy)) best = last
+            }
+        } catch (_: SecurityException) {
+            announce("लोकेशन की अनुमति नहीं मिली।")
+            return
+        }
+        if (best != null && best!!.accuracy <= 100f) {
+            reverseGeocodeAndShow(best!!)
+            return
+        }
+        var received = false
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (received) return
+                received = true
+                try { manager.removeUpdates(this) } catch (_: Exception) {}
+                reverseGeocodeAndShow(location)
+            }
+            @Deprecated("Deprecated by Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        try {
+            for (provider in providers) manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+        } catch (_: SecurityException) {
+            announce("फोन की लोकेशन पढ़ने की अनुमति नहीं मिली।")
+        } catch (_: Exception) {
+            announce("अभी GPS लोकेशन नहीं मिल सकी। खुले स्थान पर जाकर फिर कोशिश करें।")
+        }
+    }
+
+    private fun reverseGeocodeAndShow(location: Location) {
+        currentLocation = location
+        searchExecutor.execute {
+            var address = ""
+            try {
+                if (Geocoder.isPresent()) {
+                    @Suppress("DEPRECATION")
+                    val results = Geocoder(this, Locale.getDefault()).getFromLocation(
+                        location.latitude, location.longitude, 1
+                    )
+                    address = results?.firstOrNull()?.getAddressLine(0).orEmpty()
+                }
+            } catch (_: Exception) {}
+            if (address.isBlank()) {
+                address = "Latitude ${location.latitude}, Longitude ${location.longitude}"
+            }
+            val resolvedAddress = address
+            runOnUiThread {
+                destinationInput.setText(resolvedAddress)
+                val place = SavedPlace("Your Current Location", resolvedAddress, location.latitude, location.longitude)
+                selectedPlace = place
+                showCurrentLocationConfirmation(place, location.accuracy)
+            }
+        }
+    }
+
+    private fun showCurrentLocationConfirmation(place: SavedPlace, accuracy: Float) {
+        page = Page.RESULTS
+        val screen = newScreen("Your Location")
+        screen.addView(textView("आपकी वर्तमान लोकेशन: ${place.address}"))
+        screen.addView(textView("GPS की अनुमानित सटीकता: ${accuracy.toInt()} मीटर।"))
+        screen.addView(actionButton("Save. इस लोकेशन को सेव करें") { savePlace(place) })
+        screen.addView(actionButton("दोबारा लोकेशन पता करें") { getCurrentLocationForSaving() })
+        screen.addView(actionButton("वापस जाएँ") { showHome() })
+        setScreen(screen)
+        speak("आपकी वर्तमान लोकेशन मिली है। ${place.address}। GPS की अनुमानित सटीकता ${accuracy.toInt()} मीटर है। सेव करने से पहले पता सुनकर पुष्टि करें।")
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4101) {
+            pendingCurrentLocation = false
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+                getCurrentLocationForSaving()
+            } else {
+                announce("वर्तमान लोकेशन सेव करने के लिए Location की अनुमति जरूरी है।")
+            }
+        }
     }
 
     private fun searchPlaces(query: String) {

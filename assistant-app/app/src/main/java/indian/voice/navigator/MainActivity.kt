@@ -3,7 +3,6 @@ package indian.voice.navigator
 import android.app.Activity
 import android.os.Bundle
 import android.view.View
-import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -56,7 +55,7 @@ class MainActivity : Activity() {
 
         destinationInput = EditText(this).apply {
             hint = "जैसे: रेलवे स्टेशन"
-            singleLine = true
+            setSingleLine(true)
             textSize = 18f
             contentDescription = "मंज़िल का नाम या पता"
         }
@@ -174,7 +173,7 @@ class MainActivity : Activity() {
 
     private fun announce(message: String) {
         statusText.text = message
-        statusText.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_ANNOUNCEMENT)
+        statusText.announceForAccessibility(message)
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 

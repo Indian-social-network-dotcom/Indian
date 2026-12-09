@@ -1,8 +1,6 @@
 package indian.voice.navigator
 
 import android.app.Activity
-import android.location.Address
-import android.location.Geocoder
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.view.View
@@ -15,6 +13,9 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -96,20 +97,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun searchPlaces(query: String) {
         statusText.text = "जगह खोजी जा रही है। कृपया इंतज़ार करें।"
         speak("$query खोजा जा रहा है।")
-        val geocoder = Geocoder(this, Locale.getDefault())
-        if (!Geocoder.isPresent()) {
-            announce("इस फोन पर जगह खोजने की सुविधा उपलब्ध नहीं है। इंटरनेट चालू करके दोबारा कोशिश करें।")
-            return
-        }
+
+        // Photon uses OpenStreetMap place data and supports fuzzy text matching.
+        // Always show candidates; never silently select or save a result.
         searchExecutor.execute {
+            var connection: HttpURLConnection? = null
             try {
-                @Suppress("DEPRECATION")
-                val addresses = geocoder.getFromLocationName(query, 6)
-                val places = addresses.orEmpty().mapNotNull { it.toSavedPlace(query) }
-                    .distinctBy { "${it.latitude},${it.longitude}" }
+                val encodedQuery = URLEncoder.encode(query, "UTF-8")
+                val endpoint = URL("https://photon.komoot.io/api/?q=$encodedQuery&limit=10&lang=en")
+                connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 12000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "IndianVoiceNavigator/0.1 (Android accessibility navigation app)")
+                }
+                val responseCode = connection.responseCode
+                if (responseCode !in 200..299) {
+                    throw IllegalStateException("Place search returned HTTP $responseCode")
+                }
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val features = JSONObject(body).optJSONArray("features") ?: JSONArray()
+                val places = buildList {
+                    for (index in 0 until features.length()) {
+                        val feature = features.optJSONObject(index) ?: continue
+                        val properties = feature.optJSONObject("properties") ?: continue
+                        val geometry = feature.optJSONObject("geometry") ?: continue
+                        val coordinates = geometry.optJSONArray("coordinates") ?: continue
+                        if (coordinates.length() < 2) continue
+                        val longitude = coordinates.optDouble(0, Double.NaN)
+                        val latitude = coordinates.optDouble(1, Double.NaN)
+                        if (!latitude.isFinite() || !longitude.isFinite()) continue
+
+                        val name = properties.optString("name").takeIf { it.isNotBlank() }
+                            ?: properties.optString("street").takeIf { it.isNotBlank() }
+                            ?: properties.optString("city").takeIf { it.isNotBlank() }
+                            ?: query
+                        val addressParts = listOf(
+                            properties.optString("housenumber"),
+                            properties.optString("street"),
+                            properties.optString("locality"),
+                            properties.optString("district"),
+                            properties.optString("city"),
+                            properties.optString("county"),
+                            properties.optString("state"),
+                            properties.optString("postcode"),
+                            properties.optString("country")
+                        ).filter { it.isNotBlank() }.distinct()
+                        val address = if (addressParts.isNotEmpty()) addressParts.joinToString(", ") else name
+                        add(SavedPlace(name, address, latitude, longitude))
+                    }
+                }.distinctBy {
+                    "${"%.5f".format(Locale.US, it.latitude)},${"%.5f".format(Locale.US, it.longitude)}"
+                }
+
                 runOnUiThread {
                     if (places.isEmpty()) {
-                        announce("इस नाम से कोई पक्की जगह नहीं मिली। स्पेलिंग जाँचें या पूरा पता लिखकर फिर कोशिश करें।")
+                        announce("इस नाम से कोई संभावित जगह नहीं मिली। नाम की स्पेलिंग बदलकर, पास का इलाका या पूरा पता लिखकर फिर कोशिश करें।")
                     } else {
                         searchResults = places
                         showSearchResults(query, places)
@@ -119,21 +163,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runOnUiThread {
                     announce("जगह खोजने में समस्या हुई। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।")
                 }
+            } finally {
+                connection?.disconnect()
             }
         }
-    }
-
-    private fun Address.toSavedPlace(fallbackName: String): SavedPlace? {
-        if (!hasLatitude() || !hasLongitude()) return null
-        val addressLine = getAddressLine(0)
-            ?: listOfNotNull(featureName, subLocality, locality, adminArea)
-                .joinToString(", ")
-        return SavedPlace(
-            name = featureName?.takeIf { it.isNotBlank() } ?: fallbackName,
-            address = addressLine.ifBlank { fallbackName },
-            latitude = latitude,
-            longitude = longitude
-        )
     }
 
     private fun showSearchResults(query: String, places: List<SavedPlace>) {

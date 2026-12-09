@@ -61,6 +61,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 tts.setLanguage(Locale.US)
                 ttsReady = true
             }
+            speak("Indian Voice Navigator खुल गया है। Type Your Location में मंज़िल का नाम लिखें और Next दबाएँ।")
         }
     }
 
@@ -89,7 +90,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         screen.addView(actionButton("Your Saved Locations. पहले से सेव जगहें") {
             showSavedLocations()
         })
-        screen.addView(statusText)
         setScreen(screen)
     }
 

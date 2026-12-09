@@ -17,6 +17,7 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.widget.Toast
 import android.speech.tts.TextToSpeech
+import android.media.AudioAttributes
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
@@ -51,6 +52,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedPlace: SavedPlace? = null
     private var searchResults: List<SavedPlace> = emptyList()
     private var ttsReady = false
+    private val pendingSpeech = ArrayDeque<String>()
     private var pendingCurrentLocation = false
     private var currentLocation: Location? = null
     private var pendingJourneyDestination: SavedPlace? = null
@@ -74,19 +76,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        tts.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
         searchExecutor = Executors.newSingleThreadExecutor()
         showHome()
         speak("Blind Assistant खुल गया है। मंज़िल का नाम या पता लिखें।")
     }
 
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val result = tts.setLanguage(Locale("hi", "IN"))
-            ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
-                result != TextToSpeech.LANG_NOT_SUPPORTED
-            if (!ttsReady) {
-                tts.setLanguage(Locale.US)
-                ttsReady = true
+        if (status != TextToSpeech.SUCCESS) return
+        var result = tts.setLanguage(Locale("hi", "IN"))
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            result = tts.setLanguage(Locale.getDefault())
+        }
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            result = tts.setLanguage(Locale.US)
+        }
+        ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+            result != TextToSpeech.LANG_NOT_SUPPORTED
+        if (ttsReady) {
+            tts.setSpeechRate(0.95f)
+            synchronized(pendingSpeech) {
+                while (pendingSpeech.isNotEmpty()) {
+                    val message = pendingSpeech.removeFirst()
+                    tts.speak(message, TextToSpeech.QUEUE_ADD, null, "navigator-" + System.nanoTime())
+                }
             }
             speak("Blind Assistant खुल गया है। Type Your Location में मंज़िल का नाम लिखें और Next दबाएँ।")
         }
@@ -624,7 +642,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (ttsReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "navigator-${System.nanoTime()}")
+        synchronized(pendingSpeech) {
+            if (ttsReady) {
+                tts.speak(message, TextToSpeech.QUEUE_ADD, null, "navigator-" + System.nanoTime())
+            } else {
+                if (pendingSpeech.size >= 20) pendingSpeech.removeFirst()
+                pendingSpeech.addLast(message)
+            }
+        }
     }
 
     @Suppress("DEPRECATION")

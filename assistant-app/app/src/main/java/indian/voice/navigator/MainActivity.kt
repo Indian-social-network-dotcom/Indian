@@ -260,8 +260,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             array.put(JSONObject().apply {
                 put("name", place.name)
                 put("address", place.address)
-                put("latitude", place.latitude)
-                put("longitude", place.longitude)
+                put("latitude", if (place.latitude.isFinite()) place.latitude else JSONObject.NULL)
+                put("longitude", if (place.longitude.isFinite()) place.longitude else JSONObject.NULL)
             })
         }
         preferences.edit().putString("saved_destination_names", array.toString()).apply()
@@ -276,6 +276,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(textView(heading, 25f))
         statusText = textView("", 16f)
         statusText.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        root.addView(statusText, matchWidth())
         return root
     }
 

@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Handler
 import android.os.Build
 import android.content.Intent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -59,6 +60,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var journeyLocationListener: LocationListener? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var journeyTimeout: Runnable? = null
+
+    private val navigationSpeechReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val message = intent?.getStringExtra(NavigationService.EXTRA_SPEECH) ?: return
+            speak(message)
+        }
+    }
 
     private val preferences by lazy {
         getSharedPreferences("voice_navigator", MODE_PRIVATE)
@@ -505,7 +513,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
                 else startService(serviceIntent)
-                announce("यात्रा शुरू करने का अनुरोध भेज दिया गया है। आवाज़ के निर्देश सुनें और सुरक्षित चलें।")
+                statusText.text = "नेविगेशन सेवा शुरू की गई है। निर्देशों की आवाज़ की प्रतीक्षा करें।"
             } catch (_: Exception) {
                 announce("नेविगेशन सेवा शुरू नहीं हो सकी।")
             }
@@ -658,6 +666,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             Page.HOME -> super.onBackPressed()
             Page.SAVED, Page.RESULTS -> showHome()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = android.content.IntentFilter(NavigationService.ACTION_SPEAK)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(navigationSpeechReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(navigationSpeechReceiver, filter)
+        }
+        NavigationService.activityVisible = true
+    }
+
+    override fun onStop() {
+        NavigationService.activityVisible = false
+        try { unregisterReceiver(navigationSpeechReceiver) } catch (_: Exception) {}
+        super.onStop()
     }
 
     override fun onDestroy() {

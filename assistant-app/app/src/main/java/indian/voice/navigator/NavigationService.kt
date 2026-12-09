@@ -26,6 +26,7 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
     private var announcedStage = 0
     private var firstFixHandled = false
     private var offRouteCount = 0
+    private data class RouteMatch(val segmentIndex: Int, val progressMeters: Double, val distanceMeters: Double)
     private var rerouting = false
     @Volatile private var ready = false
     private val pendingSpeech = ArrayDeque<String>()
@@ -104,16 +105,13 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
         }
 
         val match = nearestRoutePoint(currentRoute.points, cumulativeDistances, location.latitude, location.longitude, location.accuracy)
-        val nearestIndex = match.first
-        val distanceFromRoute = match.second
-
-        if (distanceFromRoute > maxOf(45.0, location.accuracy.toDouble())) {
+        if (match.distanceMeters > maxOf(45.0, location.accuracy.toDouble())) {
             offRouteCount++
         } else {
             offRouteCount = 0
-            if (nearestIndex >= progressIndex) {
-                progressIndex = nearestIndex
-                progressMeters = maxOf(progressMeters, cumulativeDistances[nearestIndex])
+            if (match.progressMeters >= progressMeters - 5.0) {
+                progressIndex = maxOf(progressIndex, match.segmentIndex)
+                progressMeters = maxOf(progressMeters, match.progressMeters)
             }
         }
 
@@ -229,28 +227,44 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
         latitude: Double,
         longitude: Double,
         accuracy: Float
-    ): Pair<Int, Double> {
-        if (points.isEmpty()) return 0 to Double.MAX_VALUE
+    ): RouteMatch {
+        if (points.size < 2 || cumulative.size < 2) return RouteMatch(0, 0.0, Double.MAX_VALUE)
         val lowerMeters = (progressMeters - 15.0).coerceAtLeast(0.0)
         val forwardWindow = maxOf(40.0, minOf(70.0, accuracy.toDouble() * 1.2))
         val upperMeters = progressMeters + forwardWindow
-        var start = progressIndex.coerceIn(0, points.lastIndex)
+        var start = progressIndex.coerceIn(0, points.lastIndex - 1)
         while (start > 0 && cumulative[start] > lowerMeters) start--
-        var end = progressIndex.coerceIn(0, points.lastIndex)
-        while (end < points.lastIndex && cumulative[end] < upperMeters) end++
-        end = maxOf(end, minOf(points.lastIndex, progressIndex + 1))
+        var end = progressIndex.coerceIn(0, points.lastIndex - 1)
+        while (end < points.lastIndex - 1 && cumulative[end + 1] < upperMeters) end++
+        end = maxOf(end, minOf(points.lastIndex - 1, progressIndex + 1))
 
-        val current = RoutePoint(latitude, longitude)
-        var bestIndex = progressIndex.coerceIn(0, points.lastIndex)
+        val latitudeScale = 111320.0
+        val longitudeScale = 111320.0 * cos(Math.toRadians(latitude))
+        var bestIndex = start
+        var bestProgress = progressMeters
         var bestDistance = Double.MAX_VALUE
+
         for (index in start..end) {
-            val distance = PedestrianRouteData.distance(current, points[index])
+            val a = points[index]
+            val b = points[index + 1]
+            val ax = (a.longitude - longitude) * longitudeScale
+            val ay = (a.latitude - latitude) * latitudeScale
+            val bx = (b.longitude - longitude) * longitudeScale
+            val by = (b.latitude - latitude) * latitudeScale
+            val dx = bx - ax
+            val dy = by - ay
+            val lengthSquared = dx * dx + dy * dy
+            val fraction = if (lengthSquared <= 0.0001) 0.0 else ((-(ax * dx + ay * dy)) / lengthSquared).coerceIn(0.0, 1.0)
+            val projectedX = ax + fraction * dx
+            val projectedY = ay + fraction * dy
+            val distance = sqrt(projectedX * projectedX + projectedY * projectedY)
             if (distance < bestDistance) {
                 bestDistance = distance
                 bestIndex = index
+                bestProgress = cumulative[index] + fraction * (cumulative[index + 1] - cumulative[index])
             }
         }
-        return bestIndex to bestDistance
+        return RouteMatch(bestIndex, bestProgress, bestDistance)
     }
 
     private fun say(message: String) {

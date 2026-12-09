@@ -1,6 +1,9 @@
 package indian.voice.navigator
 
 import android.app.Activity
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.view.View
@@ -13,7 +16,11 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.UnknownHostException
+import java.net.SocketTimeoutException
+import javax.net.ssl.SSLException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ExecutorService
@@ -37,6 +44,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val preferences by lazy {
         getSharedPreferences("voice_navigator", MODE_PRIVATE)
     }
+
+    private class PlaceSearchHttpException(val code: Int) : IOException("HTTP $code")
 
     private data class SavedPlace(
         val name: String,
@@ -94,7 +103,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setScreen(screen)
     }
 
+
+    // Distinguish an unavailable internet connection from a place-search service failure.
+    private fun internetUnavailableMessage(): String? {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork
+            ?: return "फोन में अभी Wi-Fi या Mobile Data का नेटवर्क कनेक्शन नहीं है।"
+        val capabilities = manager.getNetworkCapabilities(network)
+            ?: return "फोन का नेटवर्क कनेक्शन उपलब्ध नहीं है। Wi-Fi या Mobile Data जाँचें।"
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return "Wi-Fi या Mobile Data जुड़ा है, लेकिन इंटरनेट सुविधा उपलब्ध नहीं है।"
+        }
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+            return "फोन का नेटवर्क जुड़ा है, लेकिन Android अभी इंटरनेट की उपलब्धता की पुष्टि नहीं कर पाया।"
+        }
+        return null
+    }
+
     private fun searchPlaces(query: String) {
+        val connectivityMessage = internetUnavailableMessage()
+        if (connectivityMessage != null) {
+            announce(connectivityMessage)
+            return
+        }
         statusText.text = "जगह खोजी जा रही है। कृपया इंतज़ार करें।"
         speak("$query खोजा जा रहा है।")
 
@@ -114,7 +145,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 val responseCode = connection.responseCode
                 if (responseCode !in 200..299) {
-                    throw IllegalStateException("Place search returned HTTP $responseCode")
+                    throw PlaceSearchHttpException(responseCode)
                 }
                 val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val features = JSONObject(body).optJSONArray("features") ?: JSONArray()
@@ -159,10 +190,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         showSearchResults(query, places)
                     }
                 }
-            } catch (_: Exception) {
-                runOnUiThread {
-                    announce("जगह खोजने में समस्या हुई। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।")
+            } catch (error: Exception) {
+                val message = when (error) {
+                    is UnknownHostException -> "फोन में इंटरनेट उपलब्ध है, लेकिन जगह खोज सर्वर का पता नहीं मिल रहा। कुछ देर बाद फिर कोशिश करें।"
+                    is SocketTimeoutException -> "जगह खोज सर्वर से जवाब आने में बहुत समय लग रहा है। यह सर्वर या नेटवर्क की देरी हो सकती है। थोड़ी देर बाद फिर कोशिश करें।"
+                    is SSLException -> "जगह खोज सर्वर से सुरक्षित कनेक्शन नहीं बन पाया। यह सर्वर की सुरक्षा कनेक्शन समस्या है।"
+                    is PlaceSearchHttpException -> when (error.code) {
+                        429 -> "जगह खोज सर्वर ने कुछ समय के लिए अनुरोध सीमित कर दिए हैं। थोड़ी देर बाद फिर कोशिश करें।"
+                        in 500..599 -> "जगह खोज सर्वर अभी ठीक से काम नहीं कर रहा। आपका इंटरनेट चालू हो सकता है। थोड़ी देर बाद फिर कोशिश करें।"
+                        else -> "जगह खोज सर्वर ने अनुरोध स्वीकार नहीं किया। त्रुटि कोड ${error.code}।"
+                    }
+                    is IOException -> "इंटरनेट से जुड़ी तकनीकी समस्या के कारण जगह खोज पूरी नहीं हुई। कनेक्शन चालू है या नहीं, और फिर कुछ देर बाद कोशिश करें।"
+                    else -> "जगह खोजते समय तकनीकी समस्या हुई। कृपया दोबारा कोशिश करें।"
                 }
+                runOnUiThread { announce(message) }
             } finally {
                 connection?.disconnect()
             }

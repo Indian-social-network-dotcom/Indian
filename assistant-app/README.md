@@ -28,3 +28,8 @@ This app is an assistive navigation aid, not a replacement for a white cane, gui
 ## Build
 
 The GitHub Actions workflow Build Indian Voice Navigator APK builds the debug APK from this folder.
+
+
+## Current experimental walking guidance
+
+The foreground navigation service tracks progress along the pedestrian route geometry and announces the next maneuver with approximate remaining route distance at about 100 m, 30 m, and near the turn. Arrival is announced only when both destination proximity and remaining route distance are small. GPS and OpenStreetMap data can be inaccurate; this build is experimental and is not safe to rely on for independent road travel. Test only in a controlled safe area with a companion and continue using established mobility aids and independent traffic checks.

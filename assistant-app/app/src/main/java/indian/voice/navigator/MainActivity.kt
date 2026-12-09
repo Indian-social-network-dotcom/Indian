@@ -8,6 +8,9 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
+import android.os.Handler
+import android.os.Build
+import android.content.Intent
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -50,6 +53,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var pendingCurrentLocation = false
     private var currentLocation: Location? = null
+    private var pendingJourneyDestination: SavedPlace? = null
+    private var journeyLocationListener: LocationListener? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var journeyTimeout: Runnable? = null
 
     private val preferences by lazy {
         getSharedPreferences("voice_navigator", MODE_PRIVATE)
@@ -239,6 +246,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 announce("वर्तमान लोकेशन सेव करने के लिए Location की अनुमति जरूरी है।")
             }
         }
+        if (requestCode == 4102) {
+            val destination = pendingJourneyDestination
+            if (grantResults.any { it == PackageManager.PERMISSION_GRANTED } && destination != null) {
+                startPedestrianJourney(destination)
+            } else {
+                pendingJourneyDestination = null
+                announce("पैदल नेविगेशन के लिए Location की अनुमति जरूरी है।")
+            }
+        }
     }
 
     private fun searchPlaces(query: String) {
@@ -370,13 +386,115 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         screen.addView(actionButton("Save Location. जगह सेव करें") {
             savePlace(place)
         })
-        screen.addView(actionButton("Start Journey. यात्रा शुरू करें") {
-            announce("आपने ${place.name} चुना है। वास्तविक GPS नेविगेशन अभी तैयार नहीं है। सुरक्षित यात्रा के लिए अभी इस ऐप से रास्ते पर न चलें।")
+        screen.addView(actionButton("Start Journey. पैदल यात्रा शुरू करें") {
+            startPedestrianJourney(place)
         })
         screen.addView(actionButton("दूसरी जगह चुनें") { showSearchResults(destinationInput.text.toString(), searchResults) })
         screen.addView(actionButton("वापस जाएँ") { showHome() })
         setScreen(screen)
         speak("क्या आप ${place.name}, ${place.address} वाली जगह पर जाना चाहते हैं? जगह सेव करने या यात्रा शुरू करने से पहले पते की पुष्टि करें।")
+    }
+
+    private fun startPedestrianJourney(place: SavedPlace) {
+        val fine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            pendingJourneyDestination = place
+            requestPermissions(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+                4102
+            )
+            return
+        }
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        val provider = when {
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            else -> {
+                announce("फोन की Location बंद है। इसे चालू करके फिर यात्रा शुरू करें।")
+                return
+            }
+        }
+        pendingJourneyDestination = place
+        journeyLocationListener?.let { try { manager.removeUpdates(it) } catch (_: Exception) {} }
+        journeyTimeout?.let { mainHandler.removeCallbacks(it) }
+        announce("यात्रा शुरू करने से पहले आपकी वर्तमान GPS लोकेशन ली जा रही है।")
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                manager.removeUpdates(this)
+                journeyLocationListener = null
+                journeyTimeout?.let { mainHandler.removeCallbacks(it) }
+                journeyTimeout = null
+                val destination = pendingJourneyDestination ?: return
+                pendingJourneyDestination = null
+                if (location.accuracy > 60f) {
+                    announce("GPS की सटीकता अभी कम है। खुले स्थान पर जाकर फिर कोशिश करें।")
+                    return
+                }
+                requestPedestrianRoute(location, destination)
+            }
+            @Deprecated("Deprecated")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        journeyLocationListener = listener
+        journeyTimeout = Runnable {
+            try { manager.removeUpdates(listener) } catch (_: Exception) {}
+            journeyLocationListener = null
+            pendingJourneyDestination = null
+            announce("20 सेकंड में GPS लोकेशन नहीं मिली। खुले स्थान पर जाकर दोबारा कोशिश करें।")
+        }
+        mainHandler.postDelayed(journeyTimeout!!, 20000L)
+        try {
+            manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+        } catch (_: Exception) {
+            journeyTimeout?.let { mainHandler.removeCallbacks(it) }
+            journeyTimeout = null
+            journeyLocationListener = null
+            announce("GPS लोकेशन नहीं मिल सकी।")
+        }
+    }
+
+    private fun requestPedestrianRoute(origin: Location, destination: SavedPlace) {
+        announce("Blind Assistant आपके लिए पैदल रास्ता खोज रहा है।")
+        searchExecutor.execute {
+            try {
+                val route = PedestrianRouteData.fetch(
+                    origin.latitude, origin.longitude,
+                    destination.latitude, destination.longitude
+                )
+                runOnUiThread { showPedestrianRouteReady(destination, route) }
+            } catch (error: Exception) {
+                val reason = error.message ?: "रूट सर्वर से जवाब नहीं मिला"
+                runOnUiThread {
+                    announce("पैदल रास्ता नहीं मिल सका। $reason। अभी यात्रा शुरू न करें।")
+                }
+            }
+        }
+    }
+
+    private fun showPedestrianRouteReady(destination: SavedPlace, route: PedestrianRouteData) {
+        page = Page.RESULTS
+        val screen = newScreen("पैदल रास्ता तैयार")
+        val distance = route.points.zipWithNext().sumOf { (a, b) -> PedestrianRouteData.distance(a, b) }
+        screen.addView(textView("मंजिल: ${destination.name}. ${destination.address}"))
+        screen.addView(textView("पैदल रास्ते की अनुमानित दूरी: ${distance.toInt()} मीटर।"))
+        screen.addView(textView("Blind निर्देश उपलब्ध हैं, लेकिन GPS और OpenStreetMap डेटा में गलती हो सकती है। यह ऐप सड़क, गड्ढे या ट्रैफिक की सुरक्षा की गारंटी नहीं देता।"))
+        screen.addView(actionButton("Confirm and Start. पुष्टि करके यात्रा शुरू करें") {
+            val serviceIntent = Intent(this, NavigationService::class.java)
+                .putExtra(NavigationService.EXTRA_ROUTE, route.toJson())
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
+                announce("यात्रा शुरू करने का अनुरोध भेज दिया गया है। आवाज़ के निर्देश सुनें और सुरक्षित चलें।")
+            } catch (_: Exception) {
+                announce("नेविगेशन सेवा शुरू नहीं हो सकी।")
+            }
+        })
+        screen.addView(actionButton("रद्द करें") { showPlaceConfirmation(destination) })
+        setScreen(screen)
+        speak("पैदल रास्ता तैयार है। अनुमानित दूरी ${distance.toInt()} मीटर है। शुरू करने से पहले सुरक्षा चेतावनी सुनें।")
     }
 
     private fun savePlace(place: SavedPlace) {

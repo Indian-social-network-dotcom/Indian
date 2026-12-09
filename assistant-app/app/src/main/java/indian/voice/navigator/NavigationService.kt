@@ -74,6 +74,19 @@ class NavigationService:Service(),LocationListener,TextToSpeech.OnInitListener{
   for(i in a until b.coerceAtMost(ps.lastIndex))d+=PedestrianRouteData.distance(ps[i],ps[i+1])
   return d
  }
+ private fun say(message:String){
+  synchronized(pendingSpeech){
+   if(ready){speakNow(message)}else{
+    if(pendingSpeech.size>=20)pendingSpeech.removeFirst()
+    pendingSpeech.addLast(message)
+   }
+  }
+ }
+ private fun speakNow(message:String){
+  if(::tts.isInitialized&&ready){
+   tts.speak(message,TextToSpeech.QUEUE_ADD,null,"blind-assistant-"+System.nanoTime())
+  }
+ }
  private fun channel(){if(Build.VERSION.SDK_INT>=26){val c=NotificationChannel(CHANNEL,"पैदल नेविगेशन",NotificationManager.IMPORTANCE_LOW);(getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(c)}}
  private fun notification():Notification{val open=PendingIntent.getActivity(this,1,Intent(this,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);val stop=PendingIntent.getService(this,2,Intent(this,NavigationService::class.java).setAction(ACTION_STOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE);return NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_menu_directions).setContentTitle("Blind Assistant").setContentText("पैदल नेविगेशन चालू है").setContentIntent(open).setOngoing(true).addAction(android.R.drawable.ic_media_pause,"यात्रा रोकें",stop).build()}
  private fun stopNav(){try{lm.removeUpdates(this)}catch(e:Exception){};stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}

@@ -72,7 +72,7 @@ class MainActivity : Activity() {
             text = "अभी यह शुरुआती ढाँचा है। GPS Route और Voice Navigation अगले चरणों में जोड़े जाएँगे।"
             textSize = 16f
             setPadding(0, dp(16), 0, dp(20))
-            liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         root.addView(statusText, matchWidth())
 
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
 
     private fun writeDestinations(destinations: List<String>) {
         val array = JSONArray()
-        destinations.forEach(array::put)
+        destinations.forEach { destination -> array.put(destination) }
         preferences.edit().putString("saved_destination_names", array.toString()).apply()
     }
 

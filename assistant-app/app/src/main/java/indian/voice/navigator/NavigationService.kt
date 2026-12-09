@@ -75,6 +75,10 @@ class NavigationService:Service(),LocationListener,TextToSpeech.OnInitListener{
   return d
  }
  private fun say(message:String){
+  if(activityVisible){
+   sendBroadcast(Intent(ACTION_SPEAK).setPackage(packageName).putExtra(EXTRA_SPEECH,message))
+   return
+  }
   synchronized(pendingSpeech){
    if(ready){speakNow(message)}else{
     if(pendingSpeech.size>=20)pendingSpeech.removeFirst()
@@ -94,5 +98,5 @@ class NavigationService:Service(),LocationListener,TextToSpeech.OnInitListener{
  @Deprecated("Deprecated") override fun onStatusChanged(provider:String?,status:Int,extras:Bundle?){}
  override fun onDestroy(){try{lm.removeUpdates(this)}catch(e:Exception){};if(::tts.isInitialized){tts.stop();tts.shutdown()};worker.shutdownNow();super.onDestroy()}
  override fun onBind(intent:Intent?):IBinder?=null
- companion object{const val EXTRA_ROUTE="route_json";const val ACTION_STOP="indian.voice.navigator.STOP_NAVIGATION";private const val CHANNEL="blind_assistant_nav";private const val NOTIFICATION_ID=7801}
+ companion object{@Volatile var activityVisible=false;const val EXTRA_ROUTE="route_json";const val ACTION_STOP="indian.voice.navigator.STOP_NAVIGATION";const val ACTION_SPEAK="indian.voice.navigator.SPEAK";const val EXTRA_SPEECH="speech_text";private const val CHANNEL="blind_assistant_nav";private const val NOTIFICATION_ID=7801}
 }

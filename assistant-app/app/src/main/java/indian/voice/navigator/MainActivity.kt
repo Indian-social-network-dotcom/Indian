@@ -1,7 +1,10 @@
 package indian.voice.navigator
 
 import android.app.Activity
+import android.location.Address
+import android.location.Geocoder
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
@@ -9,173 +12,322 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
-    private lateinit var destinationInput: EditText
-    private lateinit var savedList: LinearLayout
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private enum class Page { HOME, RESULTS, SAVED }
+
+    private lateinit var root: LinearLayout
     private lateinit var statusText: TextView
+    private lateinit var destinationInput: EditText
+    private lateinit var content: LinearLayout
+    private lateinit var tts: TextToSpeech
+    private lateinit var searchExecutor: ExecutorService
+
+    private var page = Page.HOME
+    private var selectedPlace: SavedPlace? = null
+    private var searchResults: List<SavedPlace> = emptyList()
+    private var ttsReady = false
 
     private val preferences by lazy {
         getSharedPreferences("voice_navigator", MODE_PRIVATE)
     }
 
+    private data class SavedPlace(
+        val name: String,
+        val address: String,
+        val latitude: Double,
+        val longitude: Double
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildAccessibleScreen()
-        renderSavedDestinations()
+        tts = TextToSpeech(this, this)
+        searchExecutor = Executors.newSingleThreadExecutor()
+        showHome()
+        speak("Indian Voice Navigator खुल गया है। मंज़िल का नाम या पता लिखें।")
     }
 
-    private fun buildAccessibleScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(24))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        }
-
-        val title = TextView(this).apply {
-            text = "Indian Voice Navigator"
-            textSize = 26f
-            contentDescription = "Indian Voice Navigator"
-        }
-        root.addView(title, matchWidth())
-
-        val intro = TextView(this).apply {
-            text = "दृष्टिबाधित लोगों के लिए आवाज़ से रास्ता बताने वाला सहायक"
-            textSize = 18f
-            setPadding(0, dp(12), 0, dp(20))
-        }
-        root.addView(intro, matchWidth())
-
-        val destinationLabel = TextView(this).apply {
-            text = "मंज़िल का नाम या पता लिखें"
-            textSize = 18f
-        }
-        root.addView(destinationLabel, matchWidth())
-
-        destinationInput = EditText(this).apply {
-            hint = "जैसे: रेलवे स्टेशन"
-            setSingleLine(true)
-            textSize = 18f
-            contentDescription = "मंज़िल का नाम या पता"
-        }
-        root.addView(destinationInput, matchWidth())
-
-        val saveButton = Button(this).apply {
-            text = "मंज़िल का नाम सेव करें"
-            setOnClickListener { saveDestinationName() }
-        }
-        root.addView(saveButton, matchWidth())
-
-        statusText = TextView(this).apply {
-            text = "अभी यह शुरुआती ढाँचा है। GPS Route और Voice Navigation अगले चरणों में जोड़े जाएँगे।"
-            textSize = 16f
-            setPadding(0, dp(16), 0, dp(20))
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-        }
-        root.addView(statusText, matchWidth())
-
-        val savedTitle = TextView(this).apply {
-            text = "मेरी सेव की गई मंज़िलें"
-            textSize = 20f
-            setPadding(0, dp(8), 0, dp(8))
-        }
-        root.addView(savedTitle, matchWidth())
-
-        savedList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        root.addView(savedList, matchWidth())
-
-        val startButton = Button(this).apply {
-            text = "Start Journey"
-            setOnClickListener {
-                announce("Navigation अभी तैयार किया जा रहा है। अभी यात्रा शुरू नहीं हुई है।")
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts.setLanguage(Locale("hi", "IN"))
+            ttsReady = result != TextToSpeech.LANG_MISSING_DATA &&
+                result != TextToSpeech.LANG_NOT_SUPPORTED
+            if (!ttsReady) {
+                tts.setLanguage(Locale.US)
+                ttsReady = true
             }
         }
-        root.addView(startButton, matchWidth())
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        }
-        setContentView(scroll)
     }
 
-    private fun saveDestinationName() {
-        val name = destinationInput.text.toString().trim()
-        if (name.isEmpty()) {
-            destinationInput.error = "पहले मंज़िल का नाम लिखें"
-            destinationInput.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
-            return
+    private fun showHome() {
+        page = Page.HOME
+        val screen = newScreen("Indian Voice Navigator")
+        destinationInput = EditText(this).apply {
+            hint = "Type Your Location"
+            contentDescription = "Type Your Location. मंज़िल का नाम या पता लिखें।"
+            textSize = 19f
+            setSingleLine(true)
         }
+        screen.addView(destinationInput, matchWidth())
 
-        val destinations = readDestinations()
-        if (destinations.none { it.equals(name, ignoreCase = true) }) {
-            destinations.add(name)
-            writeDestinations(destinations)
-        }
+        screen.addView(actionButton("Next. जगह खोजें") {
+            val query = destinationInput.text.toString().trim()
+            if (query.isBlank()) {
+                destinationInput.error = "पहले जगह का नाम लिखें"
+                speak("पहले मंज़िल का नाम लिखें।")
+                destinationInput.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            } else {
+                searchPlaces(query)
+            }
+        })
 
-        destinationInput.text.clear()
-        renderSavedDestinations()
-        announce("मंज़िल का नाम इस फोन में सेव हो गया है। अभी इसका GPS रास्ता सेव नहीं हुआ है।")
+        screen.addView(actionButton("Your Saved Locations. पहले से सेव जगहें") {
+            showSavedLocations()
+        })
+        screen.addView(statusText)
+        setScreen(screen)
     }
 
-    private fun renderSavedDestinations() {
-        savedList.removeAllViews()
-        val destinations = readDestinations()
-        if (destinations.isEmpty()) {
-            savedList.addView(TextView(this).apply {
-                text = "अभी कोई मंज़िल सेव नहीं है।"
-                textSize = 16f
-            })
+    private fun searchPlaces(query: String) {
+        statusText.text = "जगह खोजी जा रही है। कृपया इंतज़ार करें।"
+        speak("$query खोजा जा रहा है।")
+        val geocoder = Geocoder(this, Locale.getDefault())
+        if (!Geocoder.isPresent()) {
+            announce("इस फोन पर जगह खोजने की सुविधा उपलब्ध नहीं है। इंटरनेट चालू करके दोबारा कोशिश करें।")
             return
         }
-
-        destinations.forEach { destination ->
-            val item = Button(this).apply {
-                text = destination
-                contentDescription = "$destination. चुनने के लिए डबल टैप करें। हटाने के लिए देर तक दबाएँ।"
-                setOnClickListener {
-                    destinationInput.setText(destination)
-                    destinationInput.setSelection(destinationInput.text.length)
-                    announce("$destination चुना गया।")
+        searchExecutor.execute {
+            try {
+                @Suppress("DEPRECATION")
+                val addresses = geocoder.getFromLocationName(query, 6)
+                val places = addresses.orEmpty().mapNotNull { it.toSavedPlace(query) }
+                    .distinctBy { "${it.latitude},${it.longitude}" }
+                runOnUiThread {
+                    if (places.isEmpty()) {
+                        announce("इस नाम से कोई पक्की जगह नहीं मिली। स्पेलिंग जाँचें या पूरा पता लिखकर फिर कोशिश करें।")
+                    } else {
+                        searchResults = places
+                        showSearchResults(query, places)
+                    }
                 }
-                setOnLongClickListener {
-                    val updated = readDestinations().filterNot { it == destination }
-                    writeDestinations(updated)
-                    renderSavedDestinations()
-                    announce("$destination हटाया गया।")
+            } catch (_: Exception) {
+                runOnUiThread {
+                    announce("जगह खोजने में समस्या हुई। इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें।")
+                }
+            }
+        }
+    }
+
+    private fun Address.toSavedPlace(fallbackName: String): SavedPlace? {
+        if (!hasLatitude() || !hasLongitude()) return null
+        val addressLine = getAddressLine(0)
+            ?: listOfNotNull(featureName, subLocality, locality, adminArea)
+                .joinToString(", ")
+        return SavedPlace(
+            name = featureName?.takeIf { it.isNotBlank() } ?: fallbackName,
+            address = addressLine.ifBlank { fallbackName },
+            latitude = latitude,
+            longitude = longitude
+        )
+    }
+
+    private fun showSearchResults(query: String, places: List<SavedPlace>) {
+        page = Page.RESULTS
+        val screen = newScreen("मिली हुई जगह की पुष्टि करें")
+        screen.addView(textView("आपने लिखा: $query"))
+        screen.addView(textView("नीचे मिली जगहें आवाज़ में भी बताई जाएँगी। सही जगह चुनें।"))
+        places.forEachIndexed { index, place ->
+            screen.addView(actionButton("विकल्प ${index + 1}: ${place.name}. ${place.address}") {
+                selectedPlace = place
+                showPlaceConfirmation(place)
+            })
+        }
+        screen.addView(actionButton("वापस जाएँ") { showHome() })
+        setScreen(screen)
+        speakPlaces(places)
+    }
+
+    private fun speakPlaces(places: List<SavedPlace>) {
+        val message = buildString {
+            append("कुल ${places.size} जगहें मिली हैं। ")
+            places.forEachIndexed { index, place ->
+                append("विकल्प ${index + 1}: ${place.name}, ${place.address}. ")
+            }
+            append("सही जगह चुनने के लिए उसके विकल्प पर डबल टैप करें।")
+        }
+        speak(message)
+    }
+
+    private fun showPlaceConfirmation(place: SavedPlace) {
+        page = Page.RESULTS
+        val screen = newScreen("जगह की पुष्टि")
+        screen.addView(textView("चुनी गई जगह: ${place.name}"))
+        screen.addView(textView("पूरा पता: ${place.address}"))
+        screen.addView(textView("क्या यही आपकी मंज़िल है? पहले आवाज़ में पता सुनें, फिर सेव करें या यात्रा शुरू करें।"))
+        screen.addView(actionButton("जगह का पता दोबारा सुनें") {
+            speak("क्या आप ${place.name}, ${place.address} वाली जगह पर जाना चाहते हैं?")
+        })
+        screen.addView(actionButton("Save Location. जगह सेव करें") {
+            savePlace(place)
+        })
+        screen.addView(actionButton("Start Journey. यात्रा शुरू करें") {
+            announce("आपने ${place.name} चुना है। वास्तविक GPS नेविगेशन अभी तैयार नहीं है। सुरक्षित यात्रा के लिए अभी इस ऐप से रास्ते पर न चलें।")
+        })
+        screen.addView(actionButton("दूसरी जगह चुनें") { showSearchResults(destinationInput.text.toString(), searchResults) })
+        screen.addView(actionButton("वापस जाएँ") { showHome() })
+        setScreen(screen)
+        speak("क्या आप ${place.name}, ${place.address} वाली जगह पर जाना चाहते हैं? जगह सेव करने या यात्रा शुरू करने से पहले पते की पुष्टि करें।")
+    }
+
+    private fun savePlace(place: SavedPlace) {
+        val saved = readPlaces().toMutableList()
+        val exists = saved.any {
+            kotlin.math.abs(it.latitude - place.latitude) < 0.00001 &&
+                kotlin.math.abs(it.longitude - place.longitude) < 0.00001
+        }
+        if (!exists) {
+            saved.add(place)
+            writePlaces(saved)
+            announce("${place.name}, ${place.address} आपकी सेव की गई जगहों में जोड़ दी गई है।")
+        } else {
+            announce("यह जगह पहले से सेव है।")
+        }
+    }
+
+    private fun showSavedLocations() {
+        page = Page.SAVED
+        val screen = newScreen("Your Saved Locations")
+        screen.addView(actionButton("Back. वापस जाएँ") { showHome() })
+        val places = readPlaces()
+        if (places.isEmpty()) {
+            screen.addView(textView("अभी कोई जगह सेव नहीं है।"))
+            speak("आपकी सेव की गई जगहों की सूची खाली है।")
+        } else {
+            screen.addView(textView("आपकी सेव की गई जगहें। किसी जगह को चुनने के लिए डबल टैप करें। हटाने के लिए देर तक दबाएँ।"))
+            places.forEach { place ->
+                val item = actionButton("${place.name}. ${place.address}") {
+                    selectedPlace = place
+                    showPlaceConfirmation(place)
+                }
+                item.setOnLongClickListener {
+                    writePlaces(readPlaces().filterNot { it.latitude == place.latitude && it.longitude == place.longitude })
+                    showSavedLocations()
+                    speak("${place.name} सेव की गई जगहों से हटा दी गई है।")
                     true
                 }
+                screen.addView(item)
             }
-            savedList.addView(item, matchWidth())
+        }
+        setScreen(screen)
+        if (places.isNotEmpty()) {
+            speak("आपकी सेव की गई जगहें। " + places.mapIndexed { i, p -> "नंबर ${i + 1}: ${p.name}, ${p.address}." }.joinToString(" "))
         }
     }
 
-    private fun readDestinations(): MutableList<String> {
-        val json = preferences.getString("saved_destination_names", "[]") ?: "[]"
+    private fun readPlaces(): List<SavedPlace> {
+        val raw = preferences.getString("saved_destination_names", "[]") ?: "[]"
         return try {
-            val array = JSONArray(json)
-            MutableList(array.length()) { index -> array.optString(index) }
-                .filter { it.isNotBlank() }
-                .toMutableList()
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val value = array.opt(i)
+                    if (value is JSONObject) {
+                        add(SavedPlace(
+                            value.optString("name"),
+                            value.optString("address"),
+                            value.optDouble("latitude", Double.NaN),
+                            value.optDouble("longitude", Double.NaN)
+                        ))
+                    } else if (value is String && value.isNotBlank()) {
+                        // Keep older name-only saves visible; they need a fresh map search before navigation.
+                        add(SavedPlace(value, "पता दोबारा खोजने की जरूरत है", Double.NaN, Double.NaN))
+                    }
+                }
+            }
         } catch (_: Exception) {
-            mutableListOf()
+            emptyList()
         }
     }
 
-    private fun writeDestinations(destinations: List<String>) {
+    private fun writePlaces(places: List<SavedPlace>) {
         val array = JSONArray()
-        destinations.forEach { destination -> array.put(destination) }
+        places.forEach { place ->
+            array.put(JSONObject().apply {
+                put("name", place.name)
+                put("address", place.address)
+                put("latitude", place.latitude)
+                put("longitude", place.longitude)
+            })
+        }
         preferences.edit().putString("saved_destination_names", array.toString()).apply()
+    }
+
+    private fun newScreen(heading: String): LinearLayout {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(24))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        root.addView(textView(heading, 25f))
+        statusText = textView("", 16f)
+        statusText.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        return root
+    }
+
+    private fun textView(value: String, size: Float = 18f) = TextView(this).apply {
+        text = value
+        textSize = size
+        setPadding(0, dp(10), 0, dp(10))
+    }
+
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        contentDescription = label
+        textSize = 17f
+        setOnClickListener {
+            speak(label)
+            action()
+        }
+    }
+
+    private fun setScreen(screen: LinearLayout) {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(screen)
+        }
+        setContentView(scroll)
     }
 
     private fun announce(message: String) {
         statusText.text = message
         statusText.announceForAccessibility(message)
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        speak(message)
+    }
+
+    private fun speak(message: String) {
+        if (ttsReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "navigator-${System.nanoTime()}")
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        when (page) {
+            Page.HOME -> super.onBackPressed()
+            Page.SAVED, Page.RESULTS -> showHome()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::searchExecutor.isInitialized) searchExecutor.shutdownNow()
+        if (::tts.isInitialized) {
+            tts.stop()
+            tts.shutdown()
+        }
+        super.onDestroy()
     }
 
     private fun matchWidth() = LinearLayout.LayoutParams(

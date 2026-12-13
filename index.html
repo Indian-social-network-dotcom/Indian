@@ -8199,7 +8199,7 @@ import { getFirestore, collection, getDocs, query, where } from "https://www.gst
    var actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
    var share=document.createElement('button');share.type='button';share.className='action';share.textContent='Share video link';share.addEventListener('click',function(){var url=item.mediaUrl||item.videoUrl;if(navigator.share)navigator.share({title:'Indian Uran Video',url:url}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){status('Video link copied.');}).catch(function(){status(url);});else status(url);});actions.appendChild(share);
    var like=document.createElement('button');like.type='button';like.className='action';like.textContent=item.liked?'♥ Liked':'♡ Like';like.setAttribute('aria-pressed',String(!!item.liked));like.addEventListener('click',function(){if(typeof window.indianUranToggleLike!=='function'){status('Sign in karein.');return;}window.indianUranToggleLike(item.id,!item.liked).then(function(){status('Like update ho gaya.');}).catch(function(e){status('Like save nahi hua: '+e.message);});});actions.appendChild(like);
-card.appendChild(actions);feed.appendChild(card);
+   card.appendChild(actions);feed.appendChild(card);
   });
   updateUranPager(allItems.length);
  }

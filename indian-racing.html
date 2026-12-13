@@ -600,9 +600,10 @@ function watchRoom(){
   room=snap.data();updatePlayerCarColors();
   const other=(room.players||[]).find(p=>p.uid!==user.uid);
   const nextOpponentUid=other?.uid||'';
-  if(nextOpponentUid!==opponentListenerUid){
+  const nextOpponentKey=nextOpponentUid?roomId+':'+nextOpponentUid:'';
+  if(nextOpponentKey!==opponentListenerUid){
    if(opponentUnsub){opponentUnsub();opponentUnsub=null;}
-   opponentListenerUid=nextOpponentUid;
+   opponentListenerUid=nextOpponentKey;
    opponentUid=nextOpponentUid;
    opponentState=null;
    opponentRenderDistance=0;

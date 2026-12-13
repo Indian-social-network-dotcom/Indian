@@ -5671,7 +5671,9 @@ function convertFirestoreMessage(docSnap, currentUid, person){
         scheduledNotificationId: typeof data.scheduledNotificationId==="string"?data.scheduledNotificationId:"",
         poll: savedPoll,
         pollVote: savedPollVote,
-        status: data.read ? "read" : "sent",
+        read: data.read === true,
+        hasReadFlag: Object.prototype.hasOwnProperty.call(data, "read"),
+        status: data.read === true ? "read" : "sent",
         edited: data.edited === true,
         reactions: {},
         replyTo: data.replyTo || null,
@@ -5698,25 +5700,66 @@ function applyFirestoreConversation(personId){
     }
 }
 
+const firestoreReadUpdatesInFlight = new Set();
+
 async function markFirestoreIncomingMessagesRead(personId){
-    if(!firebaseDb || !firebaseCurrentUser
-       || String(selectedConversationPersonId) !== String(personId)) return;
+    if(!firebaseDb || !firebaseCurrentUser) return;
+    if(selectedConversationPersonId === null ||
+       String(selectedConversationPersonId) !== String(personId) ||
+       !document.body.classList.contains("indian-chat-open") ||
+       document.visibilityState !== "visible") return;
+
     const bucket = firestoreMessageBuckets.get(String(personId));
-    if(!bucket) return;
+    if(!bucket || !bucket.incoming) return;
     const currentUid = firebaseCurrentUser.uid;
     const updates = [];
-    bucket.incoming.forEach(function(message){
-        if(!message || message.receiverUid !== currentUid
-           || message.status === "read" || !message.firestoreId) return;
+    let changedAny = false;
+
+    bucket.incoming.forEach(function(message, messageId){
+        if(!message || !message.firestoreId ||
+           message.receiverUid !== currentUid ||
+           message.senderUid === currentUid ||
+           message.hasReadFlag !== true ||
+           message.read !== false ||
+           firestoreReadUpdatesInFlight.has(messageId)) return;
+
+        firestoreReadUpdatesInFlight.add(messageId);
         updates.push(
             updateDoc(doc(firebaseDb, "messages", message.firestoreId), {read:true})
+                .then(function(){
+                    message.read = true;
+                    message.status = "read";
+                    changedAny = true;
+                })
                 .catch(function(error){
                     console.warn("Could not mark incoming message as read:", error);
                 })
+                .finally(function(){
+                    firestoreReadUpdatesInFlight.delete(messageId);
+                })
         );
     });
+
     if(updates.length) await Promise.all(updates);
+
+    if(changedAny &&
+       selectedConversationPersonId !== null &&
+       String(selectedConversationPersonId) === String(personId) &&
+       document.body.classList.contains("indian-chat-open") &&
+       document.visibilityState === "visible"){
+        renderChat(selectedConversationPersonId);
+    }
 }
+
+document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible" &&
+       selectedConversationPersonId !== null &&
+       document.body.classList.contains("indian-chat-open")){
+        markFirestoreIncomingMessagesRead(selectedConversationPersonId).catch(function(error){
+            console.warn("Incoming message read receipt check failed after returning to the page.", error);
+        });
+    }
+});
 
 function subscribeFirestoreMessages(personId){
     if(!firebaseDb || !firebaseCurrentUser){

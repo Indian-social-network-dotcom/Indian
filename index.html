@@ -3951,8 +3951,10 @@ function createLikeButton(contextType, contextId){
 
     count.textContent =
         "0";
+    count.style.marginInlineStart = "0.35em";
 
     button.appendChild(count);
+    button.setAttribute("aria-label","Like this "+(contextType==="comment"?"comment":"post")+". 0 likes");
 
 
     let liked = false;
@@ -3991,6 +3993,7 @@ function createLikeButton(contextType, contextId){
 
         count.textContent =
             likes;
+        button.setAttribute("aria-label",(liked?"Unlike":"Like")+" this "+(contextType==="comment"?"comment":"post")+". "+likes+" likes");
     };
 
 
@@ -7708,11 +7711,10 @@ else{
      });
      if(mediaBox.children.length) post.appendChild(mediaBox);
    }
-   const tm=document.createElement("div");tm.className="postTime";tm.textContent="Saved in Firestore";post.appendChild(tm);
    const a=document.createElement("div");a.className="postActions";a.appendChild(window.createLikeButton("post",cid));post.appendChild(a);
    window.addCommentSystem(post,cid);addOwnPostDeleteButton(post,d);if(appendToEnd)box.append(post);else box.prepend(post);queueIndianPostDetails(post,cid,d.id);
  }
- async function loadLikes(el,type,id){try{const s=await getDocs(query(collection(db,"likes"),where("targetType","==",type),where("targetId","==",id))),b=el.querySelector(".likeButton");if(!b)return;const c=b.querySelector(".likeCount");if(c)c.textContent=String(s.size);if(s.docs.some(d=>d.data().uid===currentUser?.uid)){b.classList.add("liked");if(b.firstChild)b.firstChild.textContent="Unlike";}}catch(e){}}
+ async function loadLikes(el,type,id){try{const s=await getDocs(query(collection(db,"likes"),where("targetType","==",type),where("targetId","==",id))),b=el.querySelector(".likeButton");if(!b)return;const c=b.querySelector(".likeCount");if(c)c.textContent=String(s.size);const viewerLiked=s.docs.some(d=>d.data().uid===currentUser?.uid);if(viewerLiked){b.classList.add("liked");if(b.firstChild)b.firstChild.textContent="Unlike";}b.setAttribute("aria-label",(viewerLiked?"Unlike":"Like")+" this "+(type==="comment"?"comment":"post")+". "+s.size+" likes");}catch(e){}}
  async function loadComments(post,postId){
    try{const s=await getDocs(query(collection(db,"comments"),where("postId","==",postId),where("type","==","comment"))),box=post.querySelector(".commentSection")?.querySelector("div:last-child");if(!box)return;
      s.docs.sort((a,b)=>(a.data().createdAtMs||0)-(b.data().createdAtMs||0)).forEach(d=>{const x=d.data(),c=document.createElement("div");c.className="comment";c.id=x.clientId||("comment-"+d.id);c.dataset.firestoreId=d.id;c.tabIndex=-1;const t=document.createElement("div");t.className="commentTitle";t.textContent=clean(x.displayName,60)||"Indian User";c.appendChild(t);const z=document.createElement("div");z.textContent=clean(x.text,3000);c.appendChild(z);box.appendChild(c);loadLikes(c,"comment",c.id);loadReplies(c,d.id);});
@@ -8197,7 +8199,7 @@ import { getFirestore, collection, getDocs, query, where } from "https://www.gst
    var actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
    var share=document.createElement('button');share.type='button';share.className='action';share.textContent='Share video link';share.addEventListener('click',function(){var url=item.mediaUrl||item.videoUrl;if(navigator.share)navigator.share({title:'Indian Uran Video',url:url}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(url).then(function(){status('Video link copied.');}).catch(function(){status(url);});else status(url);});actions.appendChild(share);
    var like=document.createElement('button');like.type='button';like.className='action';like.textContent=item.liked?'♥ Liked':'♡ Like';like.setAttribute('aria-pressed',String(!!item.liked));like.addEventListener('click',function(){if(typeof window.indianUranToggleLike!=='function'){status('Sign in karein.');return;}window.indianUranToggleLike(item.id,!item.liked).then(function(){status('Like update ho gaya.');}).catch(function(e){status('Like save nahi hua: '+e.message);});});actions.appendChild(like);
-   var remove=document.createElement('button');remove.type='button';remove.className='action';remove.textContent='Remove from Uran';remove.dataset.uranRemoveVideo=String(item.id);remove.hidden=!(window.firebaseCurrentUid&&item.addedBy&&String(item.addedBy)===String(window.firebaseCurrentUid));remove.addEventListener('click',function(){if(!window.firebaseCurrentUid||!item.addedBy||String(item.addedBy)!==String(window.firebaseCurrentUid)){remove.hidden=true;status('Sirf video upload karne wala user ise remove kar sakta hai.');return;}if(typeof window.indianUranCloudRemove!=='function'){status('Uran remove service abhi load nahi hui.');return;}remove.disabled=true;window.indianUranCloudRemove(item.id).then(function(){status('Video Uran se remove ho gaya.');}).catch(function(e){status('Remove nahi hua: '+e.message);}).finally(function(){remove.disabled=false;});});actions.appendChild(remove);card.appendChild(actions);feed.appendChild(card);
+card.appendChild(actions);feed.appendChild(card);
   });
   updateUranPager(allItems.length);
  }

@@ -36,18 +36,34 @@ async function seed(path, data) {
   });
 }
 
-test("Uran views: each signed-in viewer can create and update only their UID record", async () => {
-  const viewerView = doc(db("alice"), "uranShorts/video-1/views/alice");
+test("Uran views: each playback creates an immutable event owned by the signed-in viewer", async () => {
   const view = {
     uid: "alice", displayName: "Alice", photoURL: "", viewedAt: serverTimestamp()
   };
-  await assertSucceeds(setDoc(viewerView, view));
-  await assertSucceeds(updateDoc(viewerView, { viewedAt: serverTimestamp() }));
+  const firstEvent = doc(db("alice"), "uranShorts/video-1/views/play-1");
+  const secondEvent = doc(db("alice"), "uranShorts/video-1/views/play-2");
+  await assertSucceeds(setDoc(firstEvent, view));
+  await assertSucceeds(setDoc(secondEvent, view));
   await assertSucceeds(getDocs(collection(db("bob"), "uranShorts/video-1/views")));
-  await assertFails(setDoc(doc(db("alice"), "uranShorts/video-1/views/random-event-id"), view));
-  await assertFails(setDoc(doc(db("bob"), "uranShorts/video-1/views/alice"), view));
-  await assertFails(setDoc(doc(db("alice"), "uranShorts/video-1/views/bob"), {
+  await assertFails(updateDoc(firstEvent, { viewedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(firstEvent));
+  await assertFails(setDoc(doc(db("bob"), "uranShorts/video-1/views/bob-forged"), view));
+  await assertFails(setDoc(doc(db("alice"), "uranShorts/video-1/views/extra-fields"), {
+    ...view, extra: true
+  }));
+  await assertFails(setDoc(doc(db("alice"), "uranShorts/video-1/views/wrong-owner"), {
     ...view, uid: "bob"
+  }));
+});
+
+test("Uran views: legacy per-viewer records remain readable and owner-updatable", async () => {
+  const legacy = doc(db("alice"), "uranShorts/video-1/views/alice");
+  await assertSucceeds(setDoc(legacy, {
+    uid: "alice", displayName: "Alice", photoURL: "", viewedAt: serverTimestamp()
+  }));
+  await assertSucceeds(updateDoc(legacy, { viewedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db("bob"), "uranShorts/video-1/views/alice"), {
+    viewedAt: serverTimestamp()
   }));
 });
 

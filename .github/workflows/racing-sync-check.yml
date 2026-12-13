@@ -25,7 +25,7 @@ jobs:
           const fs = require('node:fs');
           const { spawnSync } = require('node:child_process');
           const html = fs.readFileSync('indian-racing.html', 'utf8');
-          const module = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i);
+          const module = html.match(/<script type="module">([\s\S]*?)<\/script>/i);
           if (!module) throw new Error('Indian Racing module script was not found.');
 
           const syntax = spawnSync(process.execPath, ['--check', '--input-type=module'], {

@@ -5443,7 +5443,7 @@ async function signUpFirebase(){
 
 async function loginFirebase(){
     if(!firebaseAuth){
-        setFirebaseAuthStatus("Firebase is not configured. Add the Firebase config first.");
+        setFirebaseAuthStatus("Account access is temporarily unavailable. Please try again later.");
         return;
     }
     const emailInput = $("firebaseEmail");

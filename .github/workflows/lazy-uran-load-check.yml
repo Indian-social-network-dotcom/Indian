@@ -8,6 +8,8 @@ on:
       - 'index.html'
       - 'uran-editor.js'
       - 'uran-upload-flow.js'
+      - 'uran-social.js'
+      - 'shorts.css'
       - 'OneSignalSDKWorker.js'
       - '.github/workflows/lazy-uran-load-check.yml'
 
@@ -24,12 +26,15 @@ jobs:
           node-version: 24
       - name: Verify Uran scripts are lazy-loaded and routes remain intact
         run: |
+          node --check uran-social.js
           node <<'NODE'
           const fs = require('node:fs');
           const html = fs.readFileSync('index.html', 'utf8');
           const worker = fs.readFileSync('OneSignalSDKWorker.js', 'utf8');
           const editor = fs.readFileSync('uran-editor.js', 'utf8');
           const flow = fs.readFileSync('uran-upload-flow.js', 'utf8');
+          const social = fs.readFileSync('uran-social.js', 'utf8');
+          const styles = fs.readFileSync('shorts.css', 'utf8');
 
           const checks = [
             [!/<script\b[^>]*src=["']uran-editor\.js["']/i.test(html), 'uran-editor.js must not load eagerly from index.html'],
@@ -41,6 +46,11 @@ jobs:
             [worker.includes('"./uran-upload-flow.js"'), 'the upload flow must remain in the offline app-shell cache'],
             [editor.includes('uranEditorValidateBeforeUpload'), 'the editor validation API must remain available'],
             [flow.includes('window.indianOpenUranUploadWizard = openUploadWizard'), 'the upload wizard API must remain available'],
+            [social.includes("button('💬','comments',id)"), 'Home Uran cards have one dedicated comments icon action'],
+            [social.includes('commentsPanel.hidden=true'), 'Home Uran comments are collapsed by default'],
+            [social.includes("if(action==='comments')") && social.includes('commentPanel.hidden=!opening'), 'the comments icon opens and closes the Home comments panel'],
+            [social.includes("commentsToggle.setAttribute('aria-controls',commentsPanel.id)"), 'the comments icon identifies its controlled panel'],
+            [styles.includes('.uran-comments-panel[hidden]{display:none!important}'), 'collapsed Home Uran comments stay visually hidden'],
             [html.includes("'uran-feed': ['shortsSection']"), 'the Uran feed must have its dedicated in-app route'],
             [html.includes("'uran-upload': ['shortsSection']"), 'the Uran upload wizard must have its dedicated in-app route'],
             [html.includes("window.indianNavigate(focusUpload?'uran-upload':'uran-feed')"), 'Uran feed and upload entry points must navigate to their dedicated routes'],

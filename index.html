@@ -5951,19 +5951,7 @@ window.indianVoteInMessagePoll=async function(messageId,optionId,personId){
 async function saveFirestoreMessageReaction(messageId, emoji){
     if(!firebaseDb || !firebaseCurrentUser || !messageId) throw new Error("Sign in to save message reactions.");
     const uid=firebaseCurrentUser.uid;
-    const separated=indianOwnProfileUsesSeparatedSchema(uid);
-    const ref = doc(firebaseDb, "publicProfiles", uid);
     const reactionCreatedAtMs=Date.now();
-    if(!separated){
-        const snap = await getDoc(ref);
-        const data = snap.exists() ? (snap.data() || {}) : {};
-        const reactions = Object.assign({}, data.messageReactions || {});
-        reactions[String(messageId)] = {emoji:String(emoji).slice(0,8),createdAtMs:reactionCreatedAtMs};
-        const entries = Object.entries(reactions).sort((a,b)=>Number((a[1]||{}).createdAtMs||0)-Number((b[1]||{}).createdAtMs||0));
-        const limited = Object.fromEntries(entries.slice(-80));
-        if(snap.exists()) await updateDoc(ref,{messageReactions:limited,updatedAt:serverTimestamp()});
-        else await setDoc(ref,{uid:uid,displayName:sanitizePlainText(firebaseCurrentUser.displayName||"Indian User",60),messageReactions:limited,updatedAt:serverTimestamp()},{merge:true});
-    }
     const reactionDocId=uid+"_"+encodeURIComponent(String(messageId));
     if(reactionDocId.length<=800){
         await setDoc(doc(firebaseDb,"messageReactions",reactionDocId),{
@@ -5979,8 +5967,7 @@ async function cleanupExpiredIndianStories(){
     try {
         if(!firebaseDb || !firebaseCurrentUser) return false;
         const uid=firebaseCurrentUser.uid;
-        const separated=indianOwnProfileUsesSeparatedSchema(uid);
-        const sourceRef=doc(firebaseDb,separated?"userStories":"publicProfiles",uid);
+        const sourceRef=doc(firebaseDb,"userStories",uid);
         const snap = await getDoc(sourceRef);
         if(!snap.exists()) return false;
         const data = snap.data() || {};
@@ -5988,10 +5975,9 @@ async function cleanupExpiredIndianStories(){
         const oldStories = Array.isArray(data.activeStories) ? data.activeStories : [];
         const activeStories = oldStories.filter(item => item && Number(item.expiresAt) > nowMs);
         if(activeStories.length !== oldStories.length){
-            if(!separated) await setDoc(sourceRef, {activeStories: activeStories, updatedAt: serverTimestamp()}, {merge:true});
-            await setDoc(doc(firebaseDb,"userStories",uid),{
+            await setDoc(sourceRef, {
                 uid:uid,activeStories:activeStories,lastStoryAtMs:Number(data.lastStoryAtMs)||0
-            },{merge:true}).catch(function(error){console.warn("Separated story cleanup is waiting for migration Rules:",error);});
+            },{merge:true});
         }
         return true;
     } catch(error) {
@@ -6008,9 +5994,7 @@ async function saveIndianStoryRecord(story){
     if(mediaType==="video" && !mediaUrl) throw new Error("Story video upload link is missing. Please upload the video again.");
     if(mediaType!=="video" && !imageData) throw new Error("The compressed story photo is missing or too large. Choose a smaller photo.");
     const uid=firebaseCurrentUser.uid;
-    const separated=indianOwnProfileUsesSeparatedSchema(uid);
-    const ref=doc(firebaseDb,"publicProfiles",uid);
-    const sourceRef=doc(firebaseDb,separated?"userStories":"publicProfiles",uid);
+    const sourceRef=doc(firebaseDb,"userStories",uid);
     const snap=await getDoc(sourceRef);
     const data=snap.exists()?(snap.data()||{}):{};
     const nowMs=Date.now();
@@ -6023,12 +6007,9 @@ async function saveIndianStoryRecord(story){
     if(mediaUrl)record.mediaUrl=mediaUrl;
     active.push(record);
     const finalStories=active.slice(-3);
-    if(!separated){
-        await setDoc(ref,{uid:uid,displayName:sanitizePlainText(firebaseCurrentUser.displayName||firebaseCurrentUser.email||"Indian User",60),activeStories:finalStories,lastStoryAtMs:nowMs,updatedAt:serverTimestamp()},{merge:true});
-    }
-    await setDoc(doc(firebaseDb,"userStories",uid),{
+    await setDoc(sourceRef,{
         uid:uid,activeStories:finalStories,lastStoryAtMs:nowMs
-    },{merge:true}).catch(function(error){console.warn("Separated story write is waiting for migration Rules:",error);});
+    },{merge:true});
     return true;
 }
 
@@ -6036,16 +6017,9 @@ async function setIndianFirestoreLiveStatus(isLiveNow, startedAtMs, liveTitle){
     if(!firebaseDb || !firebaseCurrentUser) throw new Error("Sign in to share your live status.");
     const liveSession={isLive:!!isLiveNow,startedAtMs:isLiveNow?(Number(startedAtMs)||Date.now()):0,title:isLiveNow?sanitizePlainText(liveTitle||"",100):"",updatedAtMs:Date.now()};
     const uid=firebaseCurrentUser.uid;
-    if(!indianOwnProfileUsesSeparatedSchema(uid)){
-        await setDoc(doc(firebaseDb, "publicProfiles", uid),{
-          uid:uid,
-          displayName:sanitizePlainText(firebaseCurrentUser.displayName||firebaseCurrentUser.email||"Indian User",60),
-          liveSession:liveSession,updatedAt:serverTimestamp()
-        },{merge:true});
-    }
     await setDoc(doc(firebaseDb,"userLiveStatus",uid),{
         uid:firebaseCurrentUser.uid,liveSession:liveSession
-    },{merge:true}).catch(function(error){console.warn("Separated live-status write is waiting for migration Rules:",error);});
+    },{merge:true});
     return true;
 }
 
@@ -6066,9 +6040,9 @@ let indianPresenceDisplayTimer=null;
 let indianTypingExpiry=null;
 let indianLastTypingWriteAt=0;
 function indianOwnProfileUsesSeparatedSchema(uid){
-    if(firebaseCurrentUser&&firebaseCurrentUser.uid===uid&&indianCurrentUserProfileSchemaVersion>=2)return true;
-    const own=(window.indianFirebaseAllProfiles||[]).find(function(profile){return profile.uid===uid;});
-    return !!(own&&Number(own.profileSchemaVersion)>=2);
+    // All activity writes now go only to their dedicated collections, including
+    // while this account's legacy profile migration is still pending.
+    return !!(firebaseCurrentUser && firebaseCurrentUser.uid === uid);
 }
 async function writeIndianPresence(isOnline,lastSeenAtMs){
     if(!firebaseDb||!firebaseCurrentUser)return;
@@ -6076,11 +6050,7 @@ async function writeIndianPresence(isOnline,lastSeenAtMs){
     const now=Date.now();
     const patch={uid:uid,presenceOnline:!!isOnline,presenceAtMs:now};
     if(!isOnline)patch.lastSeenAtMs=Number(lastSeenAtMs)||now;
-    if(!indianOwnProfileUsesSeparatedSchema(uid)){
-        await setDoc(doc(firebaseDb,"publicProfiles",uid),patch,{merge:true});
-    }
-    await setDoc(doc(firebaseDb,"userPresence",uid),patch,{merge:true})
-        .catch(function(error){console.warn("Separated presence write is waiting for migration Rules:",error);});
+    await setDoc(doc(firebaseDb,"userPresence",uid),patch,{merge:true});
 }
 function startIndianPresence(){
     if(!firebaseDb||!firebaseCurrentUser)return;
@@ -6108,26 +6078,16 @@ window.indianSetMessageTyping=async function(personId,isTyping){
     if(isTyping){
         indianTypingExpiry=setTimeout(function(){
             if(firebaseDb&&firebaseCurrentUser&&firebaseCurrentUser.uid===uid){
-                if(!indianOwnProfileUsesSeparatedSchema(uid)){
-                    setDoc(doc(firebaseDb,"publicProfiles",uid),{typingToUid:"",typingAtMs:0},{merge:true}).catch(function(){});
-                }
-                deleteDoc(doc(firebaseDb,"userTyping",uid)).catch(function(error){console.warn("Separated typing clear is waiting for migration Rules:",error);});
+                deleteDoc(doc(firebaseDb,"userTyping",uid)).catch(function(error){console.warn("Typing clear failed:",error);});
             }
         },6500);
         if(now-indianLastTypingWriteAt<1800)return;
     }
     indianLastTypingWriteAt=now;
-    if(!indianOwnProfileUsesSeparatedSchema(uid)){
-        await setDoc(doc(firebaseDb,"publicProfiles",uid),{
-            uid:uid,typingToUid:isTyping?peerUid:"",typingAtMs:isTyping?now:0
-        },{merge:true});
-    }
     if(isTyping){
-        await setDoc(doc(firebaseDb,"userTyping",uid),{uid:uid,typingToUid:peerUid,typingAtMs:now},{merge:true})
-            .catch(function(error){console.warn("Separated typing write is waiting for migration Rules:",error);});
+        await setDoc(doc(firebaseDb,"userTyping",uid),{uid:uid,typingToUid:peerUid,typingAtMs:now},{merge:true});
     }else{
-        await deleteDoc(doc(firebaseDb,"userTyping",uid))
-            .catch(function(error){console.warn("Separated typing clear is waiting for migration Rules:",error);});
+        await deleteDoc(doc(firebaseDb,"userTyping",uid));
     }
 };
 let indianTypingWatchTimer=null;
@@ -6167,12 +6127,6 @@ window.addEventListener("pagehide",function(){
     if(firebaseDb&&firebaseCurrentUser){
         const uid=firebaseCurrentUser.uid;
         const now=Date.now();
-        const legacyOfflinePatch={uid:uid,presenceOnline:false,presenceAtMs:now,lastSeenAtMs:now};
-        if(!indianOwnProfileUsesSeparatedSchema(uid)){
-            legacyOfflinePatch.typingToUid="";
-            legacyOfflinePatch.typingAtMs=0;
-            setDoc(doc(firebaseDb,"publicProfiles",uid),legacyOfflinePatch,{merge:true}).catch(function(){});
-        }
         setDoc(doc(firebaseDb,"userPresence",uid),{
             uid:uid,presenceOnline:false,presenceAtMs:now,lastSeenAtMs:now
         },{merge:true}).catch(function(){});
@@ -6370,7 +6324,10 @@ async function loadFirebasePublicProfiles(){
         separatedStoriesByUid.clear();separatedPresenceByUid.clear();separatedLiveByUid.clear();separatedReactionsById.clear();
         let latestLegacyProfiles=[];
         function refreshCombined(){publishIndianCombinedProfiles(latestLegacyProfiles);}
-        publicProfilesUnsubscribe=onSnapshot(collection(firebaseDb,"publicProfiles"),function(snapshot){
+        publicProfilesUnsubscribe=onSnapshot(query(
+            collection(firebaseDb,"publicProfiles"),
+            where("profileSchemaVersion","==",2)
+        ),function(snapshot){
             latestLegacyProfiles=snapshot.docs.map(function(d){return Object.assign({uid:d.id},d.data()||{});});
             refreshCombined();
         },function(error){
@@ -6455,7 +6412,20 @@ else{
                 indianCurrentUserProfileSchemaVersion=0;
                 const authName=sanitizePlainText(user.displayName || (user.email ? user.email.split("@")[0] : "Indian User"),60)||"Indian User";
                 if(typeof window.applyIndianIdentity==="function")window.applyIndianIdentity(authName,window.profileBio||"",window.profilePhotoURL||"",{preserveActiveEdit:true});
-                ensureCurrentUserPublicProfile().then(function(){
+                ensureCurrentUserPublicProfile().then(async function(){
+                    // Migrate and remove legacy activity fields before this profile
+                    // is exposed to other signed-in users through the v2-only query.
+                    const migrationModule=await import("./public-profile-migration.js");
+                    if(typeof window.runIndianPublicProfileMigration!=="function"){
+                        throw new Error("Public profile migration module did not initialize.");
+                    }
+                    const migrationReport=await window.runIndianPublicProfileMigration();
+                    indianCurrentUserProfileSchemaVersion=2;
+                    console.info("Indian public profile migration:",migrationReport);
+                    return loadFirebasePublicProfiles();
+                }).catch(function(error){
+                    console.warn("Indian public profile migration is pending; this profile stays hidden from public discovery until it completes.",error);
+                    setFirebaseMessageStatus("Profile privacy migration pending. Please refresh after a successful retry.");
                     return loadFirebasePublicProfiles();
                 }).then(function(){
                     startIndianPresence();

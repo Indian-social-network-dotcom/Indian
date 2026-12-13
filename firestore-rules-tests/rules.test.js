@@ -8,7 +8,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection, doc, getDoc, getDocs, query, where,
-  setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch
+  setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, writeBatch
 } from "firebase/firestore";
 
 const projectId = "demo-indian-public-profile-migration";
@@ -73,6 +73,40 @@ test("publicProfiles: signed-in read, owner-only validated writes", async () => 
   await assertFails(getDoc(doc(anon(), "publicProfiles/alice")));
   await assertSucceeds(updateDoc(doc(db("alice"), "publicProfiles/alice"), { displayName: "Alice A" }));
   await assertFails(updateDoc(doc(db("bob"), "publicProfiles/alice"), { displayName: "Mallory" }));
+});
+
+test("publicProfiles: owner can atomically remove legacy activity fields after migration", async () => {
+  await seed("publicProfiles/alice", {
+    uid: "alice",
+    displayName: "Alice",
+    bio: "Hello",
+    photoURL: "https://example.test/alice.webp",
+    activeStories: [{ id: "story-1" }],
+    lastStoryAtMs: 10,
+    presenceOnline: true,
+    presenceAtMs: 11,
+    lastSeenAtMs: 9,
+    typingToUid: "bob",
+    typingAtMs: 12,
+    liveSession: { isLive: true },
+    messageReactions: { "message-1": { emoji: "❤️", createdAtMs: 13 } }
+  });
+  const profileRef = doc(db("alice"), "publicProfiles/alice");
+  const patch = { profileSchemaVersion: 2 };
+  for (const field of [
+    "activeStories", "lastStoryAtMs", "presenceOnline", "presenceAtMs",
+    "lastSeenAtMs", "typingToUid", "typingAtMs", "liveSession", "messageReactions"
+  ]) patch[field] = deleteField();
+  await assertSucceeds(updateDoc(profileRef, patch));
+
+  const visible = await getDoc(doc(db("bob"), "publicProfiles/alice"));
+  const data = visible.data();
+  assert.equal(data.profileSchemaVersion, 2);
+  assert.equal(data.displayName, "Alice");
+  for (const field of [
+    "activeStories", "lastStoryAtMs", "presenceOnline", "presenceAtMs",
+    "lastSeenAtMs", "typingToUid", "typingAtMs", "liveSession", "messageReactions"
+  ]) assert.equal(Object.prototype.hasOwnProperty.call(data, field), false);
 });
 
 for (const collectionName of ["userStories", "userPresence", "userLiveStatus"]) {

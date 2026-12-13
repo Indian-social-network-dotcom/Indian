@@ -67,14 +67,34 @@ service cloud.firestore {
     }
 
     match /publicProfiles/{userId} {
-      allow read: if signedIn();
+      // Owners can read their own legacy profile to complete the migration.
+      // Other signed-in users can read only profiles whose activity data has
+      // been removed and whose schema version is explicitly marked as v2.
+      allow get: if signedIn()
+                 && (
+                   request.auth.uid == userId
+                   || resource.data.profileSchemaVersion == 2
+                 );
+      allow list: if signedIn()
+                  && resource.data.profileSchemaVersion == 2;
 
       allow create, update: if signedIn()
                             && request.auth.uid == userId
                             && request.resource.data.uid == userId
                             && request.resource.data.displayName is string
                             && request.resource.data.displayName.size() >= 2
-                            && request.resource.data.displayName.size() <= 60;
+                            && request.resource.data.displayName.size() <= 60
+                            && !request.resource.data.keys().hasAny([
+                              'activeStories',
+                              'lastStoryAtMs',
+                              'presenceOnline',
+                              'presenceAtMs',
+                              'lastSeenAtMs',
+                              'typingToUid',
+                              'typingAtMs',
+                              'liveSession',
+                              'messageReactions'
+                            ]);
 
       allow delete: if signedIn()
                     && request.auth.uid == userId;

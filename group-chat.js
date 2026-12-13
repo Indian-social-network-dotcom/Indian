@@ -491,7 +491,10 @@ import {
     }
 
     try {
-      const snapshot = await getDocs(collection(db, "publicProfiles"));
+      const snapshot = await getDocs(query(
+        collection(db, "publicProfiles"),
+        where("profileSchemaVersion", "==", 2)
+      ));
       const matches = snapshot.docs.map(item => ({ uid: item.id, ...item.data() }))
         .filter(profile => profile.uid !== currentUser.uid &&
           !(activeGroup.members || []).includes(profile.uid) &&

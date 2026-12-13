@@ -8,7 +8,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection, doc, getDoc, getDocs, query, where,
-  setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch
+  setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, writeBatch
 } from "firebase/firestore";
 
 const projectId = "demo-indian-public-profile-migration";
@@ -67,12 +67,60 @@ test("Uran views: legacy per-viewer records remain readable and owner-updatable"
   }));
 });
 
-test("publicProfiles: signed-in read, owner-only validated writes", async () => {
+test("publicProfiles: only migrated profiles are visible to other signed-in users", async () => {
   await seed("publicProfiles/alice", { uid: "alice", displayName: "Alice" });
-  await assertSucceeds(getDoc(doc(db("bob"), "publicProfiles/alice")));
-  await assertFails(getDoc(doc(anon(), "publicProfiles/alice")));
+  await seed("publicProfiles/carol", { uid: "carol", displayName: "Carol", profileSchemaVersion: 2 });
+
+  await assertSucceeds(getDoc(doc(db("alice"), "publicProfiles/alice")));
+  await assertFails(getDoc(doc(db("bob"), "publicProfiles/alice")));
+  await assertSucceeds(getDoc(doc(db("bob"), "publicProfiles/carol")));
+  await assertFails(getDoc(doc(anon(), "publicProfiles/carol")));
+
+  const visible = await getDocs(query(
+    collection(db("bob"), "publicProfiles"),
+    where("profileSchemaVersion", "==", 2)
+  ));
+  assert.deepEqual(visible.docs.map(item => item.id), ["carol"]);
+  await assertFails(getDocs(collection(db("bob"), "publicProfiles")));
+
   await assertSucceeds(updateDoc(doc(db("alice"), "publicProfiles/alice"), { displayName: "Alice A" }));
   await assertFails(updateDoc(doc(db("bob"), "publicProfiles/alice"), { displayName: "Mallory" }));
+});
+
+test("publicProfiles: owner can atomically remove legacy activity fields after migration", async () => {
+  await seed("publicProfiles/alice", {
+    uid: "alice",
+    displayName: "Alice",
+    bio: "Hello",
+    photoURL: "https://example.test/alice.webp",
+    activeStories: [{ id: "story-1" }],
+    lastStoryAtMs: 10,
+    presenceOnline: true,
+    presenceAtMs: 11,
+    lastSeenAtMs: 9,
+    typingToUid: "bob",
+    typingAtMs: 12,
+    liveSession: { isLive: true },
+    messageReactions: { "message-1": { emoji: "❤️", createdAtMs: 13 } }
+  });
+  const profileRef = doc(db("alice"), "publicProfiles/alice");
+  const patch = { profileSchemaVersion: 2 };
+  for (const field of [
+    "activeStories", "lastStoryAtMs", "presenceOnline", "presenceAtMs",
+    "lastSeenAtMs", "typingToUid", "typingAtMs", "liveSession", "messageReactions"
+  ]) patch[field] = deleteField();
+  await assertSucceeds(updateDoc(profileRef, patch));
+
+  const visible = await getDoc(doc(db("bob"), "publicProfiles/alice"));
+  const data = visible.data();
+  assert.equal(data.profileSchemaVersion, 2);
+  assert.equal(data.displayName, "Alice");
+  for (const field of [
+    "activeStories", "lastStoryAtMs", "presenceOnline", "presenceAtMs",
+    "lastSeenAtMs", "typingToUid", "typingAtMs", "liveSession", "messageReactions"
+  ]) assert.equal(Object.prototype.hasOwnProperty.call(data, field), false);
+
+  await assertFails(updateDoc(profileRef, { activeStories: [{ id: "reintroduced" }] }));
 });
 
 for (const collectionName of ["userStories", "userPresence", "userLiveStatus"]) {

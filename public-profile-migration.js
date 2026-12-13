@@ -1,18 +1,56 @@
-// Indian public profile migration — copy-only, per signed-in owner.
-// This file is intentionally not loaded by index.html yet. Integrate only after
-// the new Firestore Rules are reviewed and explicitly approved for publication.
-// It never deletes or clears legacy publicProfiles data.
+// Indian public profile migration — per signed-in owner.
+// Copies and verifies activity records in their dedicated collections, then
+// removes the legacy activity fields from the owner's publicProfiles document.
+// Other users cannot read that profile until profileSchemaVersion is set to 2.
 
 import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, serverTimestamp
+  getFirestore, doc, getDoc, setDoc, updateDoc, deleteField, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 function cleanStoryList(value, nowMs) {
   return (Array.isArray(value) ? value : [])
     .filter(item => item && Number(item.expiresAt) > nowMs)
     .slice(-3);
+}
+
+const legacyActivityFields = [
+  "activeStories",
+  "lastStoryAtMs",
+  "presenceOnline",
+  "presenceAtMs",
+  "lastSeenAtMs",
+  "typingToUid",
+  "typingAtMs",
+  "liveSession",
+  "messageReactions"
+];
+
+async function removeLegacyActivityFields(profileRef) {
+  const before = await getDoc(profileRef);
+  if (!before.exists()) throw new Error("Public profile disappeared before legacy cleanup.");
+  const beforeData = before.data() || {};
+  const removedFields = legacyActivityFields.filter(key =>
+    Object.prototype.hasOwnProperty.call(beforeData, key)
+  );
+  const patch = {
+    profileSchemaVersion: 2,
+    updatedAt: serverTimestamp()
+  };
+  for (const key of legacyActivityFields) patch[key] = deleteField();
+  await updateDoc(profileRef, patch);
+
+  const after = await getDoc(profileRef);
+  if (!after.exists()) throw new Error("Public profile disappeared during legacy cleanup.");
+  const afterData = after.data() || {};
+  const remaining = legacyActivityFields.filter(key =>
+    Object.prototype.hasOwnProperty.call(afterData, key)
+  );
+  if (remaining.length) {
+    throw new Error("Legacy activity cleanup could not be verified. Remaining fields: " + remaining.join(", "));
+  }
+  return removedFields;
 }
 
 function safeDocPart(value) {
@@ -37,16 +75,49 @@ window.runIndianPublicProfileMigration = async function () {
   const uid = user.uid;
   const markerRef = doc(db, "publicProfileMigrations", uid);
   const markerSnap = await getDoc(markerRef);
-  if (markerSnap.exists() && markerSnap.data()?.status === "complete") {
-    return { status: "already-migrated", uid };
-  }
-
-  const legacySnap = await getDoc(doc(db, "publicProfiles", uid));
+  const legacyProfileRef = doc(db, "publicProfiles", uid);
+  const legacySnap = await getDoc(legacyProfileRef);
   if (!legacySnap.exists()) {
     throw new Error("Aapka purana public profile document nahi mila. Koi data change nahi hua.");
   }
 
   const legacy = legacySnap.data() || {};
+  if (markerSnap.exists() && markerSnap.data()?.status === "complete") {
+    const removedFields = await removeLegacyActivityFields(legacyProfileRef);
+    return {
+      status: removedFields.length ? "legacy-fields-removed" : "already-migrated",
+      uid,
+      removedLegacyFields: removedFields
+    };
+  }
+
+  // A previous attempt may have completed the atomic profile cleanup but failed
+  // before writing the private completion marker. If no legacy activity fields
+  // remain, do not try to copy empty legacy values over already-migrated records.
+  const hasLegacyActivityData = legacyActivityFields.some(key =>
+    Object.prototype.hasOwnProperty.call(legacy, key)
+  );
+  if (!hasLegacyActivityData) {
+    const removedLegacyFields = await removeLegacyActivityFields(legacyProfileRef);
+    const report = {
+      uid,
+      status: "complete",
+      stories: 0,
+      reactions: 0,
+      presenceCopied: false,
+      typingCopied: false,
+      liveCopied: false,
+      removedLegacyFields
+    };
+    await setDoc(markerRef, {
+      uid,
+      status: "complete",
+      report,
+      completedAt: serverTimestamp()
+    }, { merge: true });
+    return report;
+  }
+
   const nowMs = Date.now();
   const stories = cleanStoryList(legacy.activeStories, nowMs);
   const live = legacy.liveSession && typeof legacy.liveSession === "object"
@@ -72,26 +143,47 @@ window.runIndianPublicProfileMigration = async function () {
     }
     return value;
   };
-  const ensureCopied = async (ref, data) => {
+  const ensureCopied = async (ref, data, mergeExisting) => {
     const existing = await getDoc(ref);
-    if (!existing.exists()) {
-      await setDoc(ref, data);
-    } else {
+    let finalData = data;
+    if (existing.exists()) {
       const current = existing.data() || {};
-      const matches = Object.keys(data).every(key =>
-        JSON.stringify(stableValue(current[key])) === JSON.stringify(stableValue(data[key]))
+      finalData = typeof mergeExisting === "function"
+        ? mergeExisting(current, data)
+        : Object.assign({}, data, current);
+      const matches = Object.keys(finalData).every(key =>
+        JSON.stringify(stableValue(current[key])) === JSON.stringify(stableValue(finalData[key]))
       );
-      if (!matches) {
-        throw new Error("Naya record pehle se maujood hai lekin purane data se match nahi karta: " + ref.path + ". Koi purana record overwrite nahi kiya gaya.");
-      }
+      if (!matches) await setDoc(ref, finalData, { merge: true });
+    } else {
+      await setDoc(ref, finalData);
     }
-    expectedRecords.push({ ref, data });
+    expectedRecords.push({ ref, data: finalData });
   };
 
   await ensureCopied(targets.stories, {
     uid,
     activeStories: stories,
     lastStoryAtMs: Number(legacy.lastStoryAtMs) || 0
+  }, (current, incoming) => {
+    const combined = new Map();
+    [...(Array.isArray(incoming.activeStories) ? incoming.activeStories : []),
+     ...(Array.isArray(current.activeStories) ? current.activeStories : [])].forEach(story => {
+      if (!story || typeof story !== "object") return;
+      const key = String(story.id || story.storyId || JSON.stringify(stableValue(story)));
+      combined.set(key, story);
+    });
+    const mergedStories = [...combined.values()]
+      .sort((a, b) => (Number(a.createdAtMs) || Number(a.expiresAt) || 0) -
+                      (Number(b.createdAtMs) || Number(b.expiresAt) || 0))
+      .slice(-3);
+    return {
+      ...incoming,
+      ...current,
+      uid,
+      activeStories: mergedStories,
+      lastStoryAtMs: Math.max(Number(incoming.lastStoryAtMs) || 0, Number(current.lastStoryAtMs) || 0)
+    };
   });
 
   if (legacy.presenceOnline !== undefined ||
@@ -102,6 +194,18 @@ window.runIndianPublicProfileMigration = async function () {
       presenceOnline: legacy.presenceOnline === true,
       presenceAtMs: Number(legacy.presenceAtMs) || 0,
       lastSeenAtMs: Number(legacy.lastSeenAtMs) || 0
+    }, (current, incoming) => {
+      const currentAt = Number(current.presenceAtMs) || 0;
+      const incomingAt = Number(incoming.presenceAtMs) || 0;
+      const latest = currentAt >= incomingAt ? current : incoming;
+      return {
+        ...incoming,
+        ...current,
+        uid,
+        presenceOnline: latest.presenceOnline === true,
+        presenceAtMs: Math.max(currentAt, incomingAt),
+        lastSeenAtMs: Math.max(Number(current.lastSeenAtMs) || 0, Number(incoming.lastSeenAtMs) || 0)
+      };
     });
   }
 
@@ -112,11 +216,27 @@ window.runIndianPublicProfileMigration = async function () {
       uid,
       typingToUid: typingIsFresh ? String(legacy.typingToUid) : "",
       typingAtMs: typingIsFresh ? typingAtMs : 0
+    }, (current, incoming) => {
+      const currentAt = Number(current.typingAtMs) || 0;
+      const incomingAt = Number(incoming.typingAtMs) || 0;
+      const latest = currentAt >= incomingAt ? current : incoming;
+      const latestAt = Number(latest.typingAtMs) || 0;
+      const fresh = latestAt > 0 && latestAt <= nowMs && nowMs - latestAt < 7000;
+      return { ...incoming, ...current, uid,
+        typingToUid: fresh ? String(latest.typingToUid || "") : "",
+        typingAtMs: fresh ? latestAt : 0
+      };
     });
   }
 
   if (live) {
-    await ensureCopied(targets.live, { uid, liveSession: live });
+    await ensureCopied(targets.live, { uid, liveSession: live }, (current, incoming) => {
+      const currentLive = current.liveSession && typeof current.liveSession === "object" ? current.liveSession : null;
+      const incomingLive = incoming.liveSession && typeof incoming.liveSession === "object" ? incoming.liveSession : null;
+      const chosen = currentLive && Number(currentLive.updatedAtMs) >= Number(incomingLive?.updatedAtMs || 0)
+        ? currentLive : incomingLive;
+      return { ...incoming, ...current, uid, liveSession: chosen };
+    });
   }
 
   let reactionCount = 0;
@@ -140,6 +260,12 @@ window.runIndianPublicProfileMigration = async function () {
       // Stable fallback: retries must produce the same record, not a new Date.now().
       // Legacy string reactions have no timestamp; zero is a stable retry-safe fallback.
       createdAtMs: Number(value?.createdAtMs) || 0
+    }, (current, incoming) => {
+      // Separated reactions are already written by the current app. Preserve the
+      // newer record; on equal timestamps keep the separated record as canonical.
+      return Number(current.createdAtMs || 0) >= Number(incoming.createdAtMs || 0)
+        ? { ...incoming, ...current }
+        : { ...current, ...incoming };
     });
     reactionCount++;
   }
@@ -157,14 +283,10 @@ window.runIndianPublicProfileMigration = async function () {
     }
   }
 
-  // Publish a non-sensitive version flag only after every separated record verifies.
-  // Clients can read this flag from the public identity document and avoid exposing
-  // partially copied records while the private migration marker remains owner-only.
-  await setDoc(doc(db, "publicProfiles", uid), {
-    uid,
-    profileSchemaVersion: 2,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
+  // Only after every separated record verifies, remove activity fields from the
+  // publicly readable profile document. The cleanup is one atomic owner update.
+  // A failed cleanup leaves the migration marker incomplete so the owner can retry.
+  const removedLegacyFields = await removeLegacyActivityFields(legacyProfileRef);
 
   const report = {
     uid,
@@ -174,7 +296,8 @@ window.runIndianPublicProfileMigration = async function () {
     presenceCopied: !!(legacy.presenceOnline !== undefined ||
       legacy.presenceAtMs !== undefined || legacy.lastSeenAtMs !== undefined),
     typingCopied: legacy.typingToUid !== undefined || legacy.typingAtMs !== undefined,
-    liveCopied: !!live
+    liveCopied: !!live,
+    removedLegacyFields: removedLegacyFields
   };
 
   await setDoc(markerRef, {
@@ -184,6 +307,5 @@ window.runIndianPublicProfileMigration = async function () {
     completedAt: serverTimestamp()
   }, { merge: true });
 
-  // Legacy publicProfiles fields are deliberately left untouched.
   return report;
 };

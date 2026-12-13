@@ -509,12 +509,12 @@ Firebase is not configured yet. Add your Firebase Web App config in the code com
 <input id="firebasePassword" class="firebaseInput" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Password, at least 8 characters">
 
 <div class="firebaseButtonRow">
-<button type="button" class="action" id="firebaseSignupButton" aria-label="Create your Indian account">Create Indian Account</button>
-<button type="button" class="action" id="firebaseLoginButton" aria-label="Sign in to Indian">Sign In to Indian</button>
+<button type="button" class="action" id="firebaseSignupButton">Create Indian Account</button>
+<button type="button" class="action" id="firebaseLoginButton">Sign In to Indian</button>
 
 </div>
 
-<button type="button" id="authModeToggle" aria-label="Switch to sign in">Already have an account? Sign in</button>
+<button type="button" id="authModeToggle">Already have an account? Sign in</button>
 <div id="firebaseAuthStatus" class="firebaseStatus indian-auth-status" role="status" aria-live="polite" aria-atomic="true">Enter your details to create your Indian account.</div>
 </div>
 
@@ -5305,7 +5305,6 @@ function setIndianAuthMode(mode, moveFocus){
     if(toggle) {
         toggle.style.display = loggedIn ? "none" : "inline-block";
         toggle.textContent = indianAuthMode === "signup" ? "Already have an account? Sign in" : "New to Indian? Create an account";
-        toggle.setAttribute("aria-label", indianAuthMode === "signup" ? "Switch to sign in" : "Switch to create an account");
     }
     if(title) title.textContent = loggedIn ? "Your Indian Account" : (indianAuthMode === "signup" ? "Create Indian Account" : "Welcome back to Indian");
     if(intro) intro.textContent = loggedIn

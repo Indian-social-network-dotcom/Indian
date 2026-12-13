@@ -1,0 +1,53 @@
+name: Indian Racing Sync Check
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'indian-racing.html'
+      - '.github/workflows/racing-sync-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  racing-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check racing module syntax and stable opponent listener
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { spawnSync } = require('node:child_process');
+          const html = fs.readFileSync('indian-racing.html', 'utf8');
+          const module = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/i);
+          if (!module) throw new Error('Indian Racing module script was not found.');
+
+          const syntax = spawnSync(process.execPath, ['--check', '--input-type=module'], {
+            input: module[1], encoding: 'utf8'
+          });
+          if (syntax.status !== 0) {
+            process.stderr.write(syntax.stderr || syntax.stdout);
+            process.exit(syntax.status || 1);
+          }
+          console.log('PASS: Indian Racing module syntax');
+
+          const watchStart = html.indexOf('function watchRoom(){');
+          const inviteStart = html.indexOf('async function inviteFriend(){', watchStart);
+          if (watchStart < 0 || inviteStart < 0) throw new Error('watchRoom function boundaries were not found.');
+          const watch = html.slice(watchStart, inviteStart);
+          const checks = [
+            [html.includes("opponentListenerUid=''"), 'opponent listener identity is tracked'],
+            [watch.includes("const nextOpponentKey=nextOpponentUid?roomId+':'+nextOpponentUid:'';"), 'listener key includes room and opponent'],
+            [watch.includes('if(nextOpponentKey!==opponentListenerUid){'), 'listener is rebound only when room/player changes'],
+            [watch.includes('opponentUnsub=onSnapshot(raceRef(roomId,opponentUid)'), 'opponent state listener is attached'],
+            [html.includes("opponentUid='';opponentListenerUid='';opponentState=null;opponentRenderDistance=0;opponentRenderLane=0;"), 'leaving a room clears listener identity and interpolation state']
+          ];
+          for (const [ok, message] of checks) console.log((ok ? 'PASS: ' : 'FAIL: ') + message);
+          if (checks.some(([ok]) => !ok)) process.exit(1);
+          NODE

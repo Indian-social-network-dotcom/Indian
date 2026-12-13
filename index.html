@@ -313,6 +313,32 @@ body.indian-chat-group .chatHeaderMore .messageConversationTools{display:none!im
 body.indian-chat-open .messageCallActions button:disabled{opacity:.45;cursor:not-allowed}
 body.indian-chat-open button:focus-visible,body.indian-chat-open input:focus-visible,body.indian-chat-open textarea:focus-visible,body.indian-chat-open summary:focus-visible{outline:3px solid #ff9f43!important;outline-offset:2px!important}
 </style>
+<style id="indianAccountWelcomeDesign">
+body.auth-required{background:radial-gradient(ellipse at 12% 8%,rgba(255,153,51,.16),transparent 34%),radial-gradient(ellipse at 88% 88%,rgba(19,136,8,.14),transparent 38%),linear-gradient(135deg,#f7fbf8 0%,#fffaf3 52%,#f3f8f4 100%)!important}
+body.auth-required header#indianTopHeader{background:rgba(255,255,255,.94)!important;border-bottom:1px solid #e5ece7!important;box-shadow:0 4px 18px rgba(18,59,42,.07)!important}
+body.auth-required main#mainContent{width:min(100% - 28px,760px)!important;max-width:760px!important;min-height:calc(100vh - 115px)!important;margin:24px auto!important;padding:0 0 34px!important;display:flex;align-items:flex-start;justify-content:center;box-sizing:border-box}
+body.auth-required #firebaseSection{position:relative;width:100%;max-width:660px;box-sizing:border-box;margin:12px auto!important;padding:clamp(22px,5vw,42px)!important;overflow:hidden;border:1px solid rgba(30,91,59,.13)!important;border-top:0!important;border-bottom:0!important;border-radius:26px!important;background:rgba(255,255,255,.96)!important;box-shadow:0 20px 60px rgba(20,62,42,.12)!important}
+body.auth-required #firebaseSection::before{content:"";position:absolute;inset:0 0 auto;height:7px;background:linear-gradient(90deg,#e87518 0 33.33%,#fff 33.33% 66.66%,#138808 66.66% 100%)}
+body.auth-required #firebaseSection .indian-auth-kicker{margin:2px 0 12px;color:#47745b;font-size:.76rem;font-weight:800;letter-spacing:.16em;text-align:center}
+body.auth-required #firebaseSection>h2{margin:0 auto 10px!important;color:#123b2a!important;font-size:clamp(1.8rem,5vw,2.45rem)!important;line-height:1.15;text-align:center;letter-spacing:-.035em}
+body.auth-required #firebaseSection>.auth-intro{max-width:48ch;margin:0 auto 9px!important;color:#334b3d!important;font-size:1.04rem!important;line-height:1.65;text-align:center}
+body.auth-required #firebaseSection .indian-auth-promise{max-width:48ch;margin:0 auto 24px;color:#64756a;font-size:.94rem;line-height:1.65;text-align:center}
+body.auth-required #firebaseSection .firebaseCard{margin:0!important;padding:clamp(18px,4vw,28px)!important;border:1px solid #e1ebe4!important;border-radius:19px!important;background:linear-gradient(160deg,#fff 0%,#fbfefc 100%)!important;box-shadow:0 8px 26px rgba(18,59,42,.07)!important}
+body.auth-required #firebaseSection .indian-auth-form-title{margin:0 0 20px;color:#174b32;font-size:1.15rem;font-weight:750}
+body.auth-required #firebaseSection label{display:block;margin:13px 0 6px;color:#253e31;font-size:.94rem;font-weight:700}
+body.auth-required #firebaseSection .firebaseInput{width:100%;min-height:52px;margin:0 0 5px!important;padding:12px 14px!important;box-sizing:border-box;border:1px solid #cbd9cf!important;border-radius:12px!important;background:#fff!important;color:#172b24!important;font:inherit;font-size:1rem!important;transition:border-color .15s ease,box-shadow .15s ease}
+body.auth-required #firebaseSection .firebaseInput::placeholder{color:#89968d;opacity:1}
+body.auth-required #firebaseSection .firebaseInput:focus{border-color:#24784b!important;outline:0!important;box-shadow:0 0 0 4px rgba(36,120,75,.13)!important}
+body.auth-required #firebaseSection .firebaseButtonRow{display:grid!important;grid-template-columns:1fr;gap:10px;margin-top:20px}
+body.auth-required #firebaseSection #firebaseSignupButton,body.auth-required #firebaseSection #firebaseLoginButton{width:100%;min-height:52px;margin:0;border:0!important;border-radius:13px!important;background:linear-gradient(110deg,#176b43,#238653)!important;color:#fff!important;font-size:1rem;font-weight:750;box-shadow:0 7px 16px rgba(23,107,67,.19)}
+body.auth-required #firebaseSection #firebaseSignupButton:hover,body.auth-required #firebaseSection #firebaseLoginButton:hover{filter:brightness(1.06)}
+body.auth-required #firebaseSection #authModeToggle{display:block;width:100%;min-height:48px;margin:10px auto 0;padding:10px 12px;border:1px solid #d7e5db;border-radius:12px;background:#f4faf6;color:#17623d;font:inherit;font-weight:700;cursor:pointer}
+body.auth-required #firebaseSection .indian-auth-status{min-height:24px;margin:14px 0 0;padding:10px 12px;border:1px solid #e2ebe5;border-radius:11px;background:#f7faf8;color:#43584a;font-size:.9rem}
+body.auth-required #firebaseSection button:focus-visible,body.auth-required #firebaseSection input:focus-visible{outline:3px solid #e87518!important;outline-offset:3px!important}
+body.auth-required #firebaseSection #firebaseSetupStatus[hidden]{display:none!important}
+@media(max-width:600px){body.auth-required main#mainContent{width:min(100% - 18px,760px)!important;margin:12px auto!important}body.auth-required #firebaseSection{margin:4px auto!important;padding:24px 17px!important;border-radius:20px!important}body.auth-required #firebaseSection .indian-auth-promise{margin-bottom:19px}}
+@media(prefers-reduced-motion:reduce){body.auth-required #firebaseSection .firebaseInput{transition:none}}
+</style>
 </head>
 
 <body class="auth-required auth-initializing">
@@ -461,53 +487,55 @@ Cancel
 
 <!-- FIREBASE ACCOUNT + SECURE MEDIA UPLOAD -->
 <section id="firebaseSection" style="display:none;" tabindex="-1" aria-labelledby="firebaseSectionTitle">
-<h2 id="firebaseSectionTitle">Welcome to Indian</h2>
-<p class="auth-intro" id="authIntroText">Create an account to join Indian.</p>
+<p class="indian-auth-kicker">CONNECT • HELP • SHARE • LIVE</p>
+<h2 id="firebaseSectionTitle">Create Indian Account</h2>
+<p class="auth-intro" id="authIntroText">Join a community where people connect, share moments and help one another.</p>
+<p class="indian-auth-promise" id="indianAuthPromise">Your Indian journey starts here. Create your account and start connecting with the community.</p>
 
-<div id="firebaseSetupStatus" class="firebaseStatus" aria-live="polite">
+<div id="firebaseSetupStatus" class="firebaseStatus" aria-live="polite" hidden aria-hidden="true">
 Firebase is not configured yet. Add your Firebase Web App config in the code comments marked FIREBASE CONFIG.
 </div>
 
 <div class="firebaseCard">
-<h3>Account</h3>
+<h3 class="indian-auth-form-title">Your account details</h3>
 
-<label id="firebaseDisplayNameLabel" for="firebaseDisplayName">Name</label>
-<input id="firebaseDisplayName" class="firebaseInput" type="text" maxlength="60" autocomplete="name" aria-label="Display name for signup">
+<label id="firebaseDisplayNameLabel" for="firebaseDisplayName">Your name</label>
+<input id="firebaseDisplayName" class="firebaseInput" type="text" maxlength="60" autocomplete="name" placeholder="Enter your name" aria-label="Your name for your Indian account">
 
-<label for="firebaseEmail">Email address:</label>
-<input id="firebaseEmail" class="firebaseInput" type="email" maxlength="254" autocomplete="email" aria-label="Firebase email address">
+<label for="firebaseEmail">Email address</label>
+<input id="firebaseEmail" class="firebaseInput" type="email" maxlength="254" autocomplete="email" placeholder="Enter your email address" aria-label="Your email address">
 
-<label for="firebasePassword">Password:</label>
-<input id="firebasePassword" class="firebaseInput" type="password" minlength="8" maxlength="128" autocomplete="current-password" aria-label="Firebase password">
+<label for="firebasePassword">Password</label>
+<input id="firebasePassword" class="firebaseInput" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters" aria-label="Password, at least 8 characters">
 
 <div class="firebaseButtonRow">
-<button type="button" class="action" id="firebaseSignupButton" aria-label="Create Firebase account">Create Account</button>
-<button type="button" class="action" id="firebaseLoginButton" aria-label="Sign in to Firebase account">Sign In</button>
+<button type="button" class="action" id="firebaseSignupButton" aria-label="Create your Indian account">Create Indian Account</button>
+<button type="button" class="action" id="firebaseLoginButton" aria-label="Sign in to Indian">Sign In to Indian</button>
 
 </div>
 
-<button type="button" id="authModeToggle" aria-label="Switch between creating an account and signing in">Already have an account? Sign in</button>
-<div id="firebaseAuthStatus" class="firebaseStatus" aria-live="polite">Enter your details to continue.</div>
+<button type="button" id="authModeToggle" aria-label="Switch to sign in">Already have an account? Sign in</button>
+<div id="firebaseAuthStatus" class="firebaseStatus indian-auth-status" role="status" aria-live="polite" aria-atomic="true">Enter your details to create your Indian account.</div>
 </div>
 
 <div class="firebaseCard" id="firebaseSecureUploadCard">
 <h3>Secure Media Upload</h3>
 <p class="mediaHelp">Allowed images: .jpg, .png, .webp up to 10 MB. Allowed videos: .mp4, .webm up to 50 MB. Images are compressed to WebP before upload.</p>
 
-<label for="firebaseMediaInput">Choose a photo or video:</label>
+<label for="firebaseMediaInput">Choose a photo or video</label>
 <input
   id="firebaseMediaInput"
   class="mediaInput"
   type="file"
   accept=".jpg,.png,.webp,.mp4,.webm,image/jpeg,image/png,image/webp,video/mp4,video/webm"
-  aria-label="Choose a secure photo or video for Firebase Storage upload"
+  aria-label="Choose a photo or video to upload to Indian"
 >
 
 <div id="firebaseSelectedMedia" class="messageSelectedFile" aria-live="polite">No file selected.</div>
 
 <div id="firebaseCompressionStatus" class="firebaseStatus" aria-live="polite"></div>
 
-<button type="button" class="action" id="firebaseUploadButton" aria-label="Upload validated media to Firebase Storage" disabled>Upload to Firebase Storage</button>
+<button type="button" class="action" id="firebaseUploadButton" aria-label="Upload your photo or video to Indian" disabled>Upload to Indian</button>
 
 <div id="firebaseUploadArea" class="firebaseUploadStatus" aria-live="polite" aria-atomic="true">
 <span id="firebaseUploadSpinner" class="uploadSpinner" aria-hidden="true" style="display:none;"></span>
@@ -518,7 +546,7 @@ Firebase is not configured yet. Add your Firebase Web App config in the code com
 </div>
 
 <div class="firebaseSecurityNote" role="note">
-<strong>Security:</strong> Browser-side checks improve user experience but do not replace Firebase Security Rules. The matching rules are provided with this file for authenticated, owner-only Storage access and size/content-type enforcement. Never place a Firebase service-account private key in index.html.
+Your uploads are checked for supported file types and size. Keep your password private and only sign in on devices you trust.
 </div>
 </section>
 
@@ -5279,12 +5307,18 @@ function setIndianAuthMode(mode, moveFocus){
         toggle.textContent = indianAuthMode === "signup" ? "Already have an account? Sign in" : "New to Indian? Create an account";
         toggle.setAttribute("aria-label", indianAuthMode === "signup" ? "Switch to sign in" : "Switch to create an account");
     }
-    if(title) title.textContent = loggedIn ? "Your Indian Account" : (indianAuthMode === "signup" ? "Welcome to Indian" : "Welcome back to Indian");
+    if(title) title.textContent = loggedIn ? "Your Indian Account" : (indianAuthMode === "signup" ? "Create Indian Account" : "Welcome back to Indian");
     if(intro) intro.textContent = loggedIn
-        ? "You are signed in."
+        ? "You're signed in and ready to connect."
         : (indianAuthMode === "signup"
-            ? "Create an account to join Indian."
-            : "Sign in to continue.");
+            ? "Join a community where people connect, share moments and help one another."
+            : "Welcome back. Sign in to reconnect with your Indian community.");
+    const password = $("firebasePassword");
+    if(password && !loggedIn) password.autocomplete = indianAuthMode === "signup" ? "new-password" : "current-password";
+    const promise = $("indianAuthPromise");
+    if(promise) promise.textContent = indianAuthMode === "signup"
+        ? "Your Indian journey starts here. Create your account and start connecting with the community."
+        : "Your community is waiting. Sign in to continue where you left off.";
 
     if(moveFocus && !loggedIn) {
         const target = indianAuthMode === "signup" ? displayName : $("firebaseEmail");
@@ -5337,10 +5371,10 @@ function updateFirebaseAuthUI(){
 
     if(loggedIn){
         const name = firebaseCurrentUser.displayName ? sanitizePlainText(firebaseCurrentUser.displayName, 60) : "";
-        setFirebaseAuthStatus("Signed in as " + (name || firebaseCurrentUser.email || firebaseCurrentUser.uid) + ". UID: " + firebaseCurrentUser.uid);
+        setFirebaseAuthStatus("You're signed in as " + (name || firebaseCurrentUser.email || "an Indian member") + ".");
     }
     else{
-        setFirebaseAuthStatus("Not signed in.");
+        setFirebaseAuthStatus("You are not signed in yet.");
     }
     applyIndianAuthGate(loggedIn);
     updateUploadButtonState();
@@ -5348,7 +5382,7 @@ function updateFirebaseAuthUI(){
 
 async function signUpFirebase(){
     if(!firebaseAuth){
-        setFirebaseAuthStatus("Firebase is not configured. Add the Firebase config first.");
+        setFirebaseAuthStatus("Account creation is temporarily unavailable. Please try again later.");
         return;
     }
     const displayNameInput = $("firebaseDisplayName");
@@ -5375,7 +5409,7 @@ async function signUpFirebase(){
     }
 
     try{
-        setFirebaseAuthStatus("Creating account...", false);
+        setFirebaseAuthStatus("Creating your Indian account…", false);
         const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
         await updateProfile(credential.user, {displayName});
         if(typeof window.applyIndianIdentity === "function") window.applyIndianIdentity(displayName, "", "");
@@ -5399,7 +5433,7 @@ async function signUpFirebase(){
                 console.warn("Public profile is not available until its Firestore Rule is published.", publicProfileError);
             }
         }
-        setFirebaseAuthStatus("Account created and signed in.");
+        setFirebaseAuthStatus("Your Indian account is ready. Welcome to the community!");
         if(passwordInput) passwordInput.value = "";
     }
     catch(error){
@@ -5429,7 +5463,7 @@ async function loginFirebase(){
     }
 
     try{
-        setFirebaseAuthStatus("Signing in...");
+        setFirebaseAuthStatus("Signing in to Indian…");
         const credential = await signInWithEmailAndPassword(firebaseAuth, email, password);
 
         // Verify authenticated Firestore access for this user's own profile.
@@ -5456,9 +5490,9 @@ async function loginFirebase(){
             if(!profileSnapshot.exists()){
                 throw new Error("Firestore profile could not be read after login.");
             }
-            setFirebaseAuthStatus("Signed in successfully. Firestore profile saved and verified.");
+            setFirebaseAuthStatus("Welcome back! You are signed in to Indian.");
         } else {
-            setFirebaseAuthStatus("Signed in successfully.");
+            setFirebaseAuthStatus("Welcome back! You are signed in to Indian.");
         }
 
         if(passwordInput) passwordInput.value = "";
@@ -5502,9 +5536,9 @@ function firebaseAuthErrorMessage(error){
         "auth/wrong-password":"Email or password is incorrect.",
         "auth/too-many-requests":"Too many attempts. Please wait and try again.",
         "auth/network-request-failed":"Network request failed. Check your internet connection.",
-        "auth/operation-not-allowed":"Email/Password sign-in is not enabled in Firebase Authentication."
+        "auth/operation-not-allowed":"Sign-in is temporarily unavailable. Please try again later."
     };
-    return messages[code] || "Firebase error: " + sanitizePlainText((error && error.message) || "Unknown error.", 240);
+    return messages[code] || "We could not complete that request. Please check your details and try again.";
 }
 
 async function uploadPreparedFirebaseMedia(){

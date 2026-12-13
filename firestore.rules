@@ -83,7 +83,18 @@ service cloud.firestore {
                             && request.resource.data.uid == userId
                             && request.resource.data.displayName is string
                             && request.resource.data.displayName.size() >= 2
-                            && request.resource.data.displayName.size() <= 60;
+                            && request.resource.data.displayName.size() <= 60
+                            && !request.resource.data.keys().hasAny([
+                              'activeStories',
+                              'lastStoryAtMs',
+                              'presenceOnline',
+                              'presenceAtMs',
+                              'lastSeenAtMs',
+                              'typingToUid',
+                              'typingAtMs',
+                              'liveSession',
+                              'messageReactions'
+                            ]);
 
       allow delete: if signedIn()
                     && request.auth.uid == userId;

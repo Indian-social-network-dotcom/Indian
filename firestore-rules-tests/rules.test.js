@@ -67,10 +67,22 @@ test("Uran views: legacy per-viewer records remain readable and owner-updatable"
   }));
 });
 
-test("publicProfiles: signed-in read, owner-only validated writes", async () => {
+test("publicProfiles: only migrated profiles are visible to other signed-in users", async () => {
   await seed("publicProfiles/alice", { uid: "alice", displayName: "Alice" });
-  await assertSucceeds(getDoc(doc(db("bob"), "publicProfiles/alice")));
-  await assertFails(getDoc(doc(anon(), "publicProfiles/alice")));
+  await seed("publicProfiles/carol", { uid: "carol", displayName: "Carol", profileSchemaVersion: 2 });
+
+  await assertSucceeds(getDoc(doc(db("alice"), "publicProfiles/alice")));
+  await assertFails(getDoc(doc(db("bob"), "publicProfiles/alice")));
+  await assertSucceeds(getDoc(doc(db("bob"), "publicProfiles/carol")));
+  await assertFails(getDoc(doc(anon(), "publicProfiles/carol")));
+
+  const visible = await getDocs(query(
+    collection(db("bob"), "publicProfiles"),
+    where("profileSchemaVersion", "==", 2)
+  ));
+  assert.deepEqual(visible.docs.map(item => item.id), ["carol"]);
+  await assertFails(getDocs(collection(db("bob"), "publicProfiles")));
+
   await assertSucceeds(updateDoc(doc(db("alice"), "publicProfiles/alice"), { displayName: "Alice A" }));
   await assertFails(updateDoc(doc(db("bob"), "publicProfiles/alice"), { displayName: "Mallory" }));
 });

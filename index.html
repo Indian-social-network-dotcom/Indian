@@ -5956,7 +5956,7 @@ async function saveFirestoreMessageReaction(messageId, emoji){
     if(reactionDocId.length<=800){
         await setDoc(doc(firebaseDb,"messageReactions",reactionDocId),{
             uid:firebaseCurrentUser.uid,messageId:String(messageId),emoji:String(emoji).slice(0,8),createdAtMs:reactionCreatedAtMs
-        },{merge:true}).catch(function(error){console.warn("Separated reaction write is waiting for migration Rules:",error);});
+        },{merge:true});
     }else{
         console.warn("Separated reaction write skipped because the message ID exceeds the migration Rules limit.");
     }

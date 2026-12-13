@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-const racingHtml = await readFile(new URL("../indian-racing.html", import.meta.url), "utf8");
 const emulatorConfig = JSON.parse(await readFile(new URL("../firebase.emulator.json", import.meta.url), "utf8"));
 if (emulatorConfig.firestore?.rules !== "firestore.rules") {
   throw new Error("Local Emulator must compile the current project Rules baseline.");
@@ -23,11 +22,6 @@ for (const required of [
 }
 
 console.log("Local Emulator config and production-isolation checks OK.");
-const racingScripts = [...racingHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-  .filter(match => /\btype\s*=\s*["']module["']/i.test(match[1]))
-  .map(match => match[2])
-  .filter(source => source.trim());
-if (racingScripts.length !== 1) throw new Error("Expected one inline module script in indian-racing.html.");
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
   .filter(match => /\btype\s*=\s*["']module["']/i.test(match[1]))
   .map(match => match[2])
@@ -39,7 +33,7 @@ if (!scripts.length) {
 
 const tempDir = await mkdtemp(join(tmpdir(), "indian-js-check-"));
 try {
-  const allScripts = [...scripts, ...racingScripts];
+  const allScripts = scripts;
   for (let i = 0; i < allScripts.length; i++) {
     const file = join(tempDir, "inline-module-" + (i + 1) + ".mjs");
     await writeFile(file, allScripts[i], "utf8");

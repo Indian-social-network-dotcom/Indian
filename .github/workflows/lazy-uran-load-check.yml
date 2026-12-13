@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify Uran scripts are lazy-loaded and remain offline-cached
+      - name: Verify Uran scripts are lazy-loaded and routes remain intact
         run: |
           node <<'NODE'
           const fs = require('node:fs');
@@ -40,7 +40,13 @@ jobs:
             [worker.includes('"./uran-editor.js"'), 'the editor must remain in the offline app-shell cache'],
             [worker.includes('"./uran-upload-flow.js"'), 'the upload flow must remain in the offline app-shell cache'],
             [editor.includes('uranEditorValidateBeforeUpload'), 'the editor validation API must remain available'],
-            [flow.includes('window.indianOpenUranUploadWizard = openUploadWizard'), 'the upload wizard API must remain available']
+            [flow.includes('window.indianOpenUranUploadWizard = openUploadWizard'), 'the upload wizard API must remain available'],
+            [html.includes("'uran-feed': ['shortsSection']"), 'the Uran feed must have its dedicated in-app route'],
+            [html.includes("'uran-upload': ['shortsSection']"), 'the Uran upload wizard must have its dedicated in-app route'],
+            [html.includes("window.indianNavigate(focusUpload?'uran-upload':'uran-feed')"), 'Uran feed and upload entry points must navigate to their dedicated routes'],
+            [flow.includes("window.indianNavigate('uran-feed')"), 'cancel and successful upload must return to the Uran feed route'],
+            [html.includes("messages: ['messagesSection']") && html.includes("live: ['liveZoneSection']") && html.includes("help: ['helpSection']"), 'existing Messages, Live Zone and Help routes must remain intact'],
+            [html.includes("notifications: ['notificationsSection']") && html.includes("profile: ['profileSection']") && html.includes("stories: ['storiesSection']"), 'existing Notifications, Profile and Story routes must remain intact']
           ];
           const failed = checks.filter(([ok]) => !ok);
           for (const [ok, message] of checks) {

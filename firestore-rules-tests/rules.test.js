@@ -119,6 +119,8 @@ test("publicProfiles: owner can atomically remove legacy activity fields after m
     "activeStories", "lastStoryAtMs", "presenceOnline", "presenceAtMs",
     "lastSeenAtMs", "typingToUid", "typingAtMs", "liveSession", "messageReactions"
   ]) assert.equal(Object.prototype.hasOwnProperty.call(data, field), false);
+
+  await assertFails(updateDoc(profileRef, { activeStories: [{ id: "reintroduced" }] }));
 });
 
 for (const collectionName of ["userStories", "userPresence", "userLiveStatus"]) {

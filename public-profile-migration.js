@@ -6,13 +6,51 @@
 import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, serverTimestamp
+  getFirestore, doc, getDoc, setDoc, updateDoc, deleteField, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 function cleanStoryList(value, nowMs) {
   return (Array.isArray(value) ? value : [])
     .filter(item => item && Number(item.expiresAt) > nowMs)
     .slice(-3);
+}
+
+const legacyActivityFields = [
+  "activeStories",
+  "lastStoryAtMs",
+  "presenceOnline",
+  "presenceAtMs",
+  "lastSeenAtMs",
+  "typingToUid",
+  "typingAtMs",
+  "liveSession",
+  "messageReactions"
+];
+
+async function removeLegacyActivityFields(profileRef) {
+  const before = await getDoc(profileRef);
+  if (!before.exists()) throw new Error("Public profile disappeared before legacy cleanup.");
+  const beforeData = before.data() || {};
+  const removedFields = legacyActivityFields.filter(key =>
+    Object.prototype.hasOwnProperty.call(beforeData, key)
+  );
+  const patch = {
+    profileSchemaVersion: 2,
+    updatedAt: serverTimestamp()
+  };
+  for (const key of legacyActivityFields) patch[key] = deleteField();
+  await updateDoc(profileRef, patch);
+
+  const after = await getDoc(profileRef);
+  if (!after.exists()) throw new Error("Public profile disappeared during legacy cleanup.");
+  const afterData = after.data() || {};
+  const remaining = legacyActivityFields.filter(key =>
+    Object.prototype.hasOwnProperty.call(afterData, key)
+  );
+  if (remaining.length) {
+    throw new Error("Legacy activity cleanup could not be verified. Remaining fields: " + remaining.join(", "));
+  }
+  return removedFields;
 }
 
 function safeDocPart(value) {
@@ -37,16 +75,22 @@ window.runIndianPublicProfileMigration = async function () {
   const uid = user.uid;
   const markerRef = doc(db, "publicProfileMigrations", uid);
   const markerSnap = await getDoc(markerRef);
-  if (markerSnap.exists() && markerSnap.data()?.status === "complete") {
-    return { status: "already-migrated", uid };
-  }
-
-  const legacySnap = await getDoc(doc(db, "publicProfiles", uid));
+  const legacyProfileRef = doc(db, "publicProfiles", uid);
+  const legacySnap = await getDoc(legacyProfileRef);
   if (!legacySnap.exists()) {
     throw new Error("Aapka purana public profile document nahi mila. Koi data change nahi hua.");
   }
 
   const legacy = legacySnap.data() || {};
+  if (markerSnap.exists() && markerSnap.data()?.status === "complete") {
+    const removedFields = await removeLegacyActivityFields(legacyProfileRef);
+    return {
+      status: removedFields.length ? "legacy-fields-removed" : "already-migrated",
+      uid,
+      removedLegacyFields: removedFields
+    };
+  }
+
   const nowMs = Date.now();
   const stories = cleanStoryList(legacy.activeStories, nowMs);
   const live = legacy.liveSession && typeof legacy.liveSession === "object"
@@ -157,14 +201,10 @@ window.runIndianPublicProfileMigration = async function () {
     }
   }
 
-  // Publish a non-sensitive version flag only after every separated record verifies.
-  // Clients can read this flag from the public identity document and avoid exposing
-  // partially copied records while the private migration marker remains owner-only.
-  await setDoc(doc(db, "publicProfiles", uid), {
-    uid,
-    profileSchemaVersion: 2,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
+  // Only after every separated record verifies, remove activity fields from the
+  // publicly readable profile document. The cleanup is one atomic owner update.
+  // A failed cleanup leaves the migration marker incomplete so the owner can retry.
+  const removedLegacyFields = await removeLegacyActivityFields(legacyProfileRef);
 
   const report = {
     uid,
@@ -174,7 +214,8 @@ window.runIndianPublicProfileMigration = async function () {
     presenceCopied: !!(legacy.presenceOnline !== undefined ||
       legacy.presenceAtMs !== undefined || legacy.lastSeenAtMs !== undefined),
     typingCopied: legacy.typingToUid !== undefined || legacy.typingAtMs !== undefined,
-    liveCopied: !!live
+    liveCopied: !!live,
+    removedLegacyFields: removedLegacyFields
   };
 
   await setDoc(markerRef, {

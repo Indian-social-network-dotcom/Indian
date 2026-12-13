@@ -241,7 +241,7 @@ const firebaseConfig={apiKey:'AIzaSyDyXo7dNZXnSZkRKFnLujjiElMIjcuRQUs',authDomai
 const $=id=>document.getElementById(id);
 let auth,db,user=null,roomId='',room=null,roomUnsub=null,opponentUnsub=null,opponentState=null;
 let selectedCarId=(()=>{try{return localStorage.getItem('indianRacingSelectedCar')||'luxury'}catch(e){return 'luxury'}})(),mode='idle',speed=0,distance=0,lane=0,nitro=100,accelerating=false,braking=false,boosting=false,left=false,right=false,reversing=false,direction=1;
-let lastFrame=0,lastSync=0,finished=false,opponentUid='',localWon=false,syncBusy=false,crashCount=0,audioEnabled=true,audioCtx=null,raceStartAtMs=0,countdownKey='',countdownTimers=[],steeringAngle=0,carBodyRoll=0,brakeGlow=0,worldAnimTime=0;
+let lastFrame=0,lastSync=0,finished=false,opponentUid='',opponentListenerUid='',localWon=false,syncBusy=false,crashCount=0,audioEnabled=true,audioCtx=null,raceStartAtMs=0,countdownKey='',countdownTimers=[],steeringAngle=0,carBodyRoll=0,brakeGlow=0,worldAnimTime=0;
 const RACE_START_ENGINE_SRC='assets/racing-engine/chrysalyn-sports-car-acceleration-and-driving-away-562433.mp3';
 const RACE_THROTTLE_ENGINE_SRC='assets/racing-engine/tanweraman-car-throttle-static-337873.mp3';
 let raceStartEngineAudio=null,raceThrottleEngineAudio=null;
@@ -598,10 +598,32 @@ function watchRoom(){
  roomUnsub=onSnapshot(roomRef(roomId),snap=>{
   if(!snap.exists()){raceStatus('Room nahi mila.');return;}
   room=snap.data();updatePlayerCarColors();
-  const other=(room.players||[]).find(p=>p.uid!==user.uid);opponentUid=other?.uid||'';
-  if(opponentUnsub){opponentUnsub();opponentUnsub=null;}
+  const other=(room.players||[]).find(p=>p.uid!==user.uid);
+  const nextOpponentUid=other?.uid||'';
+  if(nextOpponentUid!==opponentListenerUid){
+   if(opponentUnsub){opponentUnsub();opponentUnsub=null;}
+   opponentListenerUid=nextOpponentUid;
+   opponentUid=nextOpponentUid;
+   opponentState=null;
+   opponentRenderDistance=0;
+   opponentRenderLane=0;
+   if(opponentUid){
+    opponentUnsub=onSnapshot(raceRef(roomId,opponentUid),s=>{
+     if(s.exists()){
+      opponentState=s.data();
+      if(opponentState){
+       opponentRenderDistance=Number(opponentState.distance)||0;
+       opponentRenderLane=Number(opponentState.lane)||0;
+      }
+      opponentCar.visible=true;
+     }else{
+      opponentState=null;
+      opponentCar.visible=false;
+     }
+    },err=>raceStatus('Opponent live position error: '+err.message));
+   }
+  }
   if(opponentUid){
-   opponentUnsub=onSnapshot(raceRef(roomId,opponentUid),s=>{if(s.exists()){opponentState=s.data();if(opponentRenderDistance===0&&Number(opponentState.distance||0)>0)opponentRenderDistance=Number(opponentState.distance||0);opponentRenderLane=Number(opponentState.lane||0);}else{opponentState=null;opponentCar.visible=false;}},err=>raceStatus('Opponent sync error: '+err.message));
    hideRoomSetup();$('waitingRoomActions').hidden=true;
    try{sessionStorage.removeItem('indianRacingWaitingRoom');}catch(e){}
    if(room.status==='playing'){
@@ -640,7 +662,7 @@ async function inviteFriend(){
 }
 function startPractice(){startRacingMusic();leaveOnline(false);resetFinishState();mode='practice';distance=0;speed=0;lane=0;nitro=100;direction=1;reversing=false;finished=false;crashCount=0;$('hits').textContent='0 / 3';hitObstacles.clear();room=null;opponentState=null;opponentCar.visible=false;updatePlayerCarColors();showRoomSetup();raceStartAtMs=Date.now()+4000;countdownKey='';startRaceCountdown(raceStartAtMs,'practice-'+Date.now());raceStatus('Solo Practice ready. One, Two, Three, Go!');}
 function leaveOnline(reset=true){
- if(roomUnsub)roomUnsub();if(opponentUnsub)opponentUnsub();roomUnsub=null;opponentUnsub=null;roomId='';room=null;opponentUid='';opponentState=null;
+ if(roomUnsub)roomUnsub();if(opponentUnsub)opponentUnsub();roomUnsub=null;opponentUnsub=null;roomId='';room=null;opponentUid='';opponentListenerUid='';opponentState=null;opponentRenderDistance=0;opponentRenderLane=0;
  if(reset)mode='idle';
 }
 $('createBtn').addEventListener('click',createRace);$('joinBtn').addEventListener('click',()=>joinRace($('roomInput').value));$('inviteBtn').addEventListener('click',inviteFriend);$('practiceBtn').addEventListener('click',startPractice);

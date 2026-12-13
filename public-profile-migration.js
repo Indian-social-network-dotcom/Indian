@@ -91,6 +91,33 @@ window.runIndianPublicProfileMigration = async function () {
     };
   }
 
+  // A previous attempt may have completed the atomic profile cleanup but failed
+  // before writing the private completion marker. If no legacy activity fields
+  // remain, do not try to copy empty legacy values over already-migrated records.
+  const hasLegacyActivityData = legacyActivityFields.some(key =>
+    Object.prototype.hasOwnProperty.call(legacy, key)
+  );
+  if (!hasLegacyActivityData) {
+    const removedLegacyFields = await removeLegacyActivityFields(legacyProfileRef);
+    const report = {
+      uid,
+      status: "complete",
+      stories: 0,
+      reactions: 0,
+      presenceCopied: false,
+      typingCopied: false,
+      liveCopied: false,
+      removedLegacyFields
+    };
+    await setDoc(markerRef, {
+      uid,
+      status: "complete",
+      report,
+      completedAt: serverTimestamp()
+    }, { merge: true });
+    return report;
+  }
+
   const nowMs = Date.now();
   const stories = cleanStoryList(legacy.activeStories, nowMs);
   const live = legacy.liveSession && typeof legacy.liveSession === "object"

@@ -1,0 +1,31 @@
+/* Dedicated Uran comments page */
+body.uran-comments-page-open{overflow:hidden!important}
+.uran-comments-page{position:fixed;inset:0;z-index:10050;display:flex;flex-direction:column;overflow:auto;background:var(--surface,#fff);color:var(--text,#171717);padding:0 0 max(16px,env(safe-area-inset-bottom));}
+.uran-comments-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:16px;padding:14px max(16px,env(safe-area-inset-left));background:inherit;border-bottom:1px solid #8885}
+.uran-comments-header h1{font-size:1.25rem;margin:0}
+.uran-comments-back{min-height:42px;padding:8px 14px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:700}
+.uran-comments-list{width:min(100%,820px);margin:0 auto;padding:12px 18px 24px;display:grid;gap:4px}
+.uran-comments-item,.uran-comments-reply{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid #8885}
+.uran-comments-avatar{width:42px;height:42px;min-width:42px;border-radius:50%;object-fit:cover}
+.uran-comments-fallback{display:inline-flex;align-items:center;justify-content:center;background:#555;color:#fff;font-weight:800}
+.uran-comments-copy{min-width:0;flex:1;overflow-wrap:anywhere}
+.uran-comments-name,.uran-comments-copy strong{font-weight:800}
+.uran-comments-copy p{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.uran-comments-reply-button{margin-top:8px;padding:6px 12px;border:1px solid #888;border-radius:8px;background:transparent;color:inherit;font:inherit}
+.uran-comments-replies{margin:8px 0 0 12px;padding-left:12px;border-left:2px solid #8887}
+.uran-comments-reply{padding:8px 0;border:0}
+.uran-comments-reply .uran-comments-avatar{width:30px;height:30px;min-width:30px}
+.uran-comments-composer{position:sticky;bottom:0;width:min(100%,820px);margin:auto auto 0;padding:12px 18px;background:inherit;border-top:1px solid #8888;box-sizing:border-box}
+.uran-comments-input,.uran-comments-reply-form textarea{width:100%;min-height:54px;max-height:160px;resize:vertical;padding:12px;border:1px solid #888;border-radius:12px;background:transparent;color:inherit;font:inherit;box-sizing:border-box}
+.uran-comments-compose-tools{display:flex;justify-content:space-between;gap:10px;margin-top:8px}
+.uran-comments-emoji,.uran-comments-send,.uran-comments-reply-form button{min-height:42px;padding:8px 14px;border-radius:10px;font:inherit;font-weight:700}
+.uran-comments-emoji{background:transparent;color:inherit;border:1px solid #888}
+.uran-comments-send,.uran-comments-reply-form button{background:#ff9800;color:#171717;border:1px solid #ff9800}
+.uran-comments-emoji-picker{display:grid;grid-template-columns:repeat(8,minmax(32px,1fr));gap:5px;max-height:180px;overflow:auto;padding:10px 0}
+.uran-comments-emoji-option{min-height:38px;border:1px solid #8885;border-radius:8px;background:transparent;color:inherit;font-size:21px}
+.uran-comments-empty,.uran-comments-loading,.uran-comments-error{padding:18px 0}
+.uran-comments-status{width:min(100%,820px);margin:0 auto;padding:6px 18px}
+.uran-comments-composer[hidden],.uran-comments-emoji-picker[hidden]{display:none!important}
+.uran-comments-reply-form{display:grid;gap:8px;margin-top:8px}
+@media(min-width:700px){.uran-comments-page{padding-top:10px}.uran-comments-header{padding-left:max(24px,calc((100vw - 820px)/2));padding-right:max(24px,calc((100vw - 820px)/2))}.uran-comments-list{padding-top:20px}}
+@media(max-width:480px){.uran-comments-list{padding-left:14px;padding-right:14px}.uran-comments-header{gap:10px;padding-top:max(12px,env(safe-area-inset-top))}.uran-comments-compose-tools button{flex:1}.uran-comments-emoji-picker{grid-template-columns:repeat(6,minmax(32px,1fr))}}

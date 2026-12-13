@@ -171,6 +171,7 @@
   if(action==='profile'){event.preventDefault();openProfile(uid);return;}
   if(action==='comments'){
    event.preventDefault();
+   if(typeof window.indianOpenUranCommentsPage==='function'){window.indianOpenUranCommentsPage(id,b);return;}
    var commentCard=b.closest('article[data-uran-video-id]');
    var commentPanel=commentCard&&commentCard.querySelector('.uran-comments-panel');
    if(!commentPanel)return;

@@ -289,6 +289,45 @@ test("Group Chat: member-only group/message access and sender-only deletion", as
 });
 
 
+test("Group discovery and join requests: metadata is public, requests are private, creator acceptance adds the member atomically", async () => {
+  await seed("groups/group-join-1", {
+    name: "Study Circle", createdBy: "alice", members: ["alice"], admins: ["alice"],
+    createdAt: new Date(), updatedAt: new Date(), updatedAtMs: 1
+  });
+  await assertSucceeds(setDoc(doc(db("alice"), "publicGroupDirectory/group-join-1"), {
+    groupId: "group-join-1", name: "Study Circle", creatorUid: "alice",
+    photoURL: "", createdAt: serverTimestamp(), updatedAtMs: 1
+  }));
+  await assertSucceeds(getDocs(collection(db("bob"), "publicGroupDirectory")));
+  await assertFails(setDoc(doc(db("bob"), "publicGroupDirectory/forged-group"), {
+    groupId: "forged-group", name: "Fake", creatorUid: "bob",
+    photoURL: "", createdAt: serverTimestamp(), updatedAtMs: 1
+  }));
+
+  const requestId = "join_group-join-1_bob";
+  const requestData = {
+    groupId: "group-join-1", groupName: "Study Circle", creatorUid: "alice",
+    requesterUid: "bob", requesterName: "Bob", requesterPhotoURL: "",
+    status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    createdAtMs: 1, updatedAtMs: 1
+  };
+  await assertSucceeds(setDoc(doc(db("bob"), "groupJoinRequests/" + requestId), requestData));
+  await assertSucceeds(getDoc(doc(db("alice"), "groupJoinRequests/" + requestId)));
+  await assertSucceeds(getDoc(doc(db("bob"), "groupJoinRequests/" + requestId)));
+  await assertFails(getDoc(doc(db("carol"), "groupJoinRequests/" + requestId)));
+
+  const aliceDb = db("alice");
+  const batch = writeBatch(aliceDb);
+  batch.update(doc(aliceDb, "groups/group-join-1"), {
+    members: ["alice", "bob"], updatedAt: serverTimestamp(), updatedAtMs: 2
+  });
+  batch.update(doc(aliceDb, "groupJoinRequests/" + requestId), {
+    status: "accepted", updatedAt: serverTimestamp(), updatedAtMs: 2
+  });
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(db("bob"), "groups/group-join-1")));
+});
+
 test("Indian Racing: only the two room players can read race state; each player writes only their own record", async () => {
   await assertSucceeds(setDoc(doc(db("alice"), "games/race-1"), {
     type: "racing", status: "waiting", createdBy: "alice",
@@ -460,6 +499,9 @@ test("notifications: owner and allowlisted feature notifications only", async ()
     createdAtMs: 123
   };
   await assertSucceeds(setDoc(doc(db("alice"), "notifications/chat-request"), notification));
+  await assertSucceeds(setDoc(doc(db("alice"), "notifications/group-join-request"), {
+    ...notification, type: "group_join_request", targetId: "join_group-1_bob"
+  }));
   await assertSucceeds(setDoc(doc(db("alice"), "notifications/friend-request"), {
     ...notification, type: "friend_request", targetId: "friend-request-1"
   }));

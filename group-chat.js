@@ -794,7 +794,16 @@ import {
       const photoURL = String(result.secure_url);
       const updatedAtMs = Date.now();
       await updateDoc(doc(db, "groups", activeGroupId), { photoURL, updatedAt: serverTimestamp(), updatedAtMs });
-      await updateDoc(doc(db, "publicGroupDirectory", activeGroupId), { photoURL, updatedAtMs });
+      const directoryRef = doc(db, "publicGroupDirectory", activeGroupId);
+      const directorySnap = await getDoc(directoryRef);
+      if (directorySnap.exists()) {
+        await updateDoc(directoryRef, { photoURL, updatedAtMs });
+      } else {
+        await setDoc(directoryRef, {
+          groupId: activeGroupId, name: safe(activeGroup.name || "Group", 60),
+          creatorUid: currentUser.uid, photoURL, createdAt: serverTimestamp(), updatedAtMs
+        });
+      }
       activeGroup.photoURL = photoURL;
       const cached = groupCache.find(item => item.id === activeGroupId);
       if (cached) cached.photoURL = photoURL;

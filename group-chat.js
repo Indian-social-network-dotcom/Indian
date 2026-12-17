@@ -513,33 +513,49 @@ import {
       wrap.append(who, body);
       if (message.attachment) {
         const attachment = message.attachment;
-        const media = attachment.type === "video" ? document.createElement("video") : document.createElement("img");
-        media.className = attachment.type === "video" ? "messageAttachmentVideo" : "messageAttachmentImage";
-        if (attachment.type === "video") {
-          media.controls = true; media.playsInline = true; media.preload = "metadata";
-          media.setAttribute("aria-label", "Group video attachment: " + safe(attachment.name || "video", 180));
+        const encrypted = attachment.encrypted === true && attachment.crypto;
+        if (attachment.type === "document") {
+          const link = document.createElement("a");
+          link.textContent = "Download document: " + safe(attachment.name || "document", 180);
+          link.setAttribute("download", safe(attachment.name || "indian-document", 180));
+          link.rel = "noopener noreferrer"; link.href = attachment.localBlobUrl || "#";
+          wrap.appendChild(link);
+          if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
+            attachment.decrypting = true;
+            const loading = document.createElement("small"); loading.textContent = "Decrypting secure document…"; wrap.appendChild(loading);
+            window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+              attachment.localBlobUrl = URL.createObjectURL(blob);
+              groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
+              link.href = attachment.localBlobUrl; loading.remove();
+            }).catch(error => { loading.textContent = "Secure document unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+              .finally(() => { attachment.decrypting = false; });
+          }
         } else {
-          media.alt = "Group photo attachment: " + safe(attachment.name || "photo", 180);
-          media.tabIndex = 0; media.style.cursor = "pointer";
-          media.addEventListener("click", () => { if (media.src) window.openIndianPhoto?.(media.src, media.alt); });
-        }
-        if (attachment.localBlobUrl || attachment.encrypted !== true) {
-          media.src = attachment.localBlobUrl || attachment.url;
-        }
-        wrap.appendChild(media);
-        if (attachment.encrypted === true && attachment.crypto && !attachment.localBlobUrl && !attachment.decrypting) {
-          attachment.decrypting = true;
-          const loading = document.createElement("small");
-          loading.textContent = "Decrypting secure attachment…";
-          wrap.appendChild(loading);
-          window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
-            attachment.localBlobUrl = URL.createObjectURL(blob);
-            groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
-            media.src = attachment.localBlobUrl;
-            loading.remove();
-          }).catch(error => {
-            loading.textContent = "Secure attachment unavailable. Restore Recovery Code. " + safe(error?.message || error, 120);
-          }).finally(() => { attachment.decrypting = false; });
+          const media = attachment.type === "audio" ? document.createElement("audio") :
+            attachment.type === "video" ? document.createElement("video") : document.createElement("img");
+          if (attachment.type === "audio") {
+            media.controls = true; media.preload = "none";
+            media.setAttribute("aria-label", "Group audio attachment: " + safe(attachment.name || "audio", 180));
+          } else if (attachment.type === "video") {
+            media.className = "messageAttachmentVideo"; media.controls = true; media.playsInline = true; media.preload = "metadata";
+            media.setAttribute("aria-label", "Group video attachment: " + safe(attachment.name || "video", 180));
+          } else {
+            media.className = "messageAttachmentImage"; media.alt = "Group photo attachment: " + safe(attachment.name || "photo", 180);
+            media.tabIndex = 0; media.style.cursor = "pointer";
+            media.addEventListener("click", () => { if (media.src) window.openIndianPhoto?.(media.src, media.alt); });
+          }
+          if (attachment.localBlobUrl || !encrypted) media.src = attachment.localBlobUrl || attachment.url;
+          wrap.appendChild(media);
+          if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
+            attachment.decrypting = true;
+            const loading = document.createElement("small"); loading.textContent = "Decrypting secure attachment…"; wrap.appendChild(loading);
+            window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+              attachment.localBlobUrl = URL.createObjectURL(blob);
+              groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
+              media.src = attachment.localBlobUrl; loading.remove();
+            }).catch(error => { loading.textContent = "Secure attachment unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+              .finally(() => { attachment.decrypting = false; });
+          }
         }
       }
       const time = document.createElement("small");

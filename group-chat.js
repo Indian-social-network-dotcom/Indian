@@ -269,6 +269,9 @@ import {
         image.src = group.photoURL; image.alt = ""; image.loading = "lazy";
         image.style.cursor = "pointer";
         image.addEventListener("click", event => { event.stopPropagation(); window.openIndianPhoto?.(group.photoURL, (group.name || "Group") + " photo"); });
+        avatar.removeAttribute("aria-hidden");
+        image.setAttribute("role", "button"); image.tabIndex = 0;
+        image.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(group.photoURL, (group.name || "Group") + " photo"); } });
         avatar.appendChild(image);
       } else {
         avatar.textContent = "👥";
@@ -433,7 +436,9 @@ import {
         const photo = document.createElement("img");
         photo.src = senderPhoto; photo.alt = (message.senderName || "Indian User") + " profile photo";
         photo.width = 36; photo.height = 36; photo.style.cssText = "width:36px;height:36px;object-fit:cover;border-radius:50%;cursor:pointer;";
+        photo.setAttribute("role", "button"); photo.tabIndex = 0;
         photo.addEventListener("click", () => window.openIndianPhoto?.(senderPhoto, photo.alt));
+        photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(senderPhoto, photo.alt); } });
         wrap.appendChild(photo);
       }
       const who = document.createElement("strong");

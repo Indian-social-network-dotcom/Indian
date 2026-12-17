@@ -169,7 +169,9 @@ import {
         photo.src = request.requesterPhotoURL;
         photo.alt = request.requesterName ? request.requesterName + " profile photo" : "Requester profile photo";
         photo.width = 40; photo.height = 40; photo.style.cssText = "width:40px;height:40px;object-fit:cover;border-radius:50%;cursor:pointer;";
+        photo.setAttribute("role", "button"); photo.tabIndex = 0;
         photo.addEventListener("click", () => window.openIndianPhoto?.(request.requesterPhotoURL, photo.alt));
+        photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(request.requesterPhotoURL, photo.alt); } });
         row.appendChild(photo);
       }
       row.append(name, message, accept, decline);
@@ -1013,7 +1015,9 @@ import {
           const photo = document.createElement("img");
           photo.src = group.photoURL; photo.alt = (group.name || "Group") + " photo"; photo.width = 44; photo.height = 44;
           photo.style.cssText = "width:44px;height:44px;object-fit:cover;border-radius:50%;cursor:pointer;";
+          photo.setAttribute("role", "button"); photo.tabIndex = 0;
           photo.addEventListener("click", event => { event.stopPropagation(); window.openIndianPhoto?.(group.photoURL, photo.alt); });
+          photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(group.photoURL, photo.alt); } });
           avatar.replaceChildren(photo);
         }
         const isMember = groupCache.some(joined => joined.id === group.id);

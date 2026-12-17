@@ -5664,18 +5664,33 @@ function getFirestoreMessagePersonUid(personId){
     return null;
 }
 
-function convertFirestoreMessage(docSnap, currentUid, person){
+async function convertFirestoreMessage(docSnap, currentUid, person){
     const data = docSnap.data() || {};
+    let decryptedContent = null;
+    if(data.e2ee && window.IndianMessageCrypto){
+        try{
+            decryptedContent = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
+        }catch(decryptError){
+            console.warn("Encrypted message could not be decrypted on this device:", decryptError);
+        }
+    }
     const created = data.createdAt && typeof data.createdAt.toMillis === "function"
         ? data.createdAt.toMillis()
         : (Number(data.createdAtMs) || Date.now());
     const senderIsMe = data.senderId === currentUid;
-    const rawText=typeof data.text==="string"?data.text:"";
+    const rawText=decryptedContent && typeof decryptedContent.text==="string"
+        ? decryptedContent.text
+        : (typeof data.text==="string"?data.text:"");
+    const savedReplyTo = decryptedContent && decryptedContent.replyTo ? decryptedContent.replyTo : data.replyTo;
     const hiddenSystemMessage=data.friendRequestType==="request"||data.friendRequestType==="response"||rawText.indexOf("INDIAN_FRIEND_REQUEST_V1:")===0||rawText.indexOf("INDIAN_FRIEND_RESPONSE_V1:")===0;
     let messageText=rawText;
     let savedPoll=null;
     let savedPollVote=null;
-    if(rawText.indexOf("INDIAN_POLL_V1:")===0){
+    if(decryptedContent && decryptedContent.poll && typeof decryptedContent.poll==="object"){
+        const poll=decryptedContent.poll;
+        const options=Array.isArray(poll.options)?poll.options.slice(0,4).map(value=>sanitizePlainText(value,80)).filter(Boolean):[];
+        if(options.length>=2){savedPoll={question:sanitizePlainText(poll.question,180),options:options};messageText="📊 Poll: "+savedPoll.question;}
+    }else if(rawText.indexOf("INDIAN_POLL_V1:")===0){
         try{
             const parsed=JSON.parse(rawText.slice("INDIAN_POLL_V1:".length));
             const options=Array.isArray(parsed.options)?parsed.options.slice(0,4).map(value=>sanitizePlainText(value,80)).filter(Boolean):[];
@@ -5710,8 +5725,10 @@ function convertFirestoreMessage(docSnap, currentUid, person){
         status: data.read ? "read" : "sent",
         edited: data.edited === true,
         reactions: {},
-        replyTo: data.replyTo || null,
-        attachment: savedAttachment
+        replyTo: savedReplyTo || null,
+        attachment: savedAttachment,
+        e2ee: data.e2ee || null,
+        encryptionError: !!data.e2ee && !decryptedContent
     };
 }
 
@@ -5848,7 +5865,7 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
     const payload = {
         senderId: firebaseCurrentUser.uid,
         receiverId: recipientUid,
-        text: safeText,
+        text: "",
         edited: false,
         read: false,
         createdAt: serverTimestamp(),
@@ -5856,30 +5873,28 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
     };
     const safeSchedule=Number(scheduledAtMs)||0;
     if(safeSchedule>Date.now())payload.scheduledAtMs=safeSchedule;
-    if(poll&&typeof poll==="object"){
-        const safeOptions=Array.isArray(poll.options)?poll.options.slice(0,4).map(value=>sanitizePlainText(value,80)).filter(Boolean):[];
-        const safeQuestion=sanitizePlainText(poll.question,180);
-        if(safeQuestion&&safeOptions.length>=2){
-            payload.text="INDIAN_POLL_V1:"+JSON.stringify({
-                question:safeQuestion,
-                options:safeOptions,
-                createdByUid:firebaseCurrentUser.uid,
-                createdAtMs:Date.now()
-            });
-        }
-    }
-    if(attachment && attachment.url && attachment.url.indexOf("https://res.cloudinary.com/") === 0){
-        payload.attachment = {
-            type: attachment.type === "video" ? "video" : "image",
-            name: sanitizePlainText(attachment.name || (attachment.type === "video" ? "video" : "photo"), 180),
-            url: attachment.url,
-            publicId: sanitizePlainText(attachment.publicId || "", 240)
-        };
-    }
-    if(replyTo) payload.replyTo = {
-        senderName: sanitizePlainText(replyTo.senderName, 60),
-        text: sanitizePlainText(replyTo.text, 500)
+    const safePoll = poll && typeof poll==="object" ? {
+        question:sanitizePlainText(poll.question,180),
+        options:Array.isArray(poll.options)?poll.options.slice(0,4).map(value=>sanitizePlainText(value,80)).filter(Boolean):[]
+    } : null;
+    const content = {
+        text: safeText,
+        replyTo: replyTo ? {
+            senderName:sanitizePlainText(replyTo.senderName,60),
+            text:sanitizePlainText(replyTo.text,500)
+        } : null,
+        poll: safePoll && safePoll.question && safePoll.options.length>=2 ? safePoll : null,
+        attachment: attachment && attachment.url && attachment.url.indexOf("https://res.cloudinary.com/")===0 ? {
+            type:attachment.type==="video"?"video":"image",
+            name:sanitizePlainText(attachment.name||(attachment.type==="video"?"video":"photo"),180),
+            url:attachment.url,
+            publicId:sanitizePlainText(attachment.publicId||"",240)
+        } : null
     };
+    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())){
+        throw new Error("Secure Messages setup zaroori hai. Pehle Recovery Code banayein ya restore karein.");
+    }
+    payload.e2ee = await window.IndianMessageCrypto.encryptForRecipients(content,[recipientUid]);
 
     const ref = await addDoc(collection(firebaseDb, "messages"), payload);
 
@@ -5931,10 +5946,12 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
 
 async function updateFirestoreMessage(message){
     if(!firebaseDb || !message || !message.firestoreId) return false;
-    await updateDoc(doc(firebaseDb, "messages", message.firestoreId), {
-        text: sanitizePlainText(message.text, 2000),
-        edited: true
-    });
+    const peerUid=message.senderUid===firebaseCurrentUser.uid?message.receiverUid:message.senderUid;
+    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup zaroori hai.");
+    const e2ee=await window.IndianMessageCrypto.encryptForRecipients({
+        text:sanitizePlainText(message.text,2000),replyTo:message.replyTo||null,poll:message.poll||null,attachment:message.attachment||null
+    },[peerUid]);
+    await updateDoc(doc(firebaseDb, "messages", message.firestoreId), {text:"",e2ee:e2ee,edited:true});
     return true;
 }
 

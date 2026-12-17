@@ -79,6 +79,7 @@ import {
     if (!recipientUid || recipientUid === currentUser?.uid) return Promise.resolve();
     return addDoc(collection(db, "notifications"), {
       recipientId: recipientUid, actorId: currentUser.uid,
+      actorName: displayName(), actorPhotoURL: currentPhoto(),
       message: safe(message, 500), type: "group_join_request",
       targetId: requestId, read: false,
       createdAt: serverTimestamp(), createdAtMs: Date.now()

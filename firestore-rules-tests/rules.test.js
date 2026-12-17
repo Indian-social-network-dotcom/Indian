@@ -36,6 +36,18 @@ async function seed(path, data) {
   });
 }
 
+const testEncryptedMessage = {
+  version: 1,
+  algorithm: "ECDH-P256-HKDF-SHA256-AES256GCM",
+  senderPublicKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+  payloadIv: "iv",
+  ciphertext: "ciphertext",
+  keyEnvelopes: {
+    alice: { salt: "s", iv: "i", wrappedKey: "k" },
+    bob: { salt: "s", iv: "i", wrappedKey: "k" }
+  }
+};
+
 test("E2EE key material: public keys are signed-in readable and owner writable; recovery backups are owner-only", async () => {
   await assertSucceeds(setDoc(doc(db("alice"), "e2eePublicKeys/alice"), {
     uid: "alice",
@@ -397,10 +409,10 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   await assertSucceeds(batch.commit());
 
   await assertSucceeds(setDoc(doc(db("alice"), "messages/after-accept"), {
-    senderId: "alice", receiverId: "bob", text: "Now we can chat"
+    senderId: "alice", receiverId: "bob", text: "", e2ee: testEncryptedMessage
   }));
   await assertSucceeds(setDoc(doc(db("bob"), "messages/after-accept-reply"), {
-    senderId: "bob", receiverId: "alice", text: "Reply"
+    senderId: "bob", receiverId: "alice", text: "", e2ee: testEncryptedMessage
   }));
   await assertSucceeds(setDoc(doc(db("alice"), "calls/call-after-accept"), {
     callerId: "alice", calleeId: "bob", callType: "audio", status: "preparing", createdAtMs: 2
@@ -444,7 +456,7 @@ test("Chat Connections: a real legacy message can preserve an old conversation",
     legacyMessageId: "old-chat-message", createdAt: serverTimestamp()
   }));
   await assertSucceeds(setDoc(doc(db("bob"), "messages/new-chat-message"), {
-    senderId: "bob", receiverId: "alice", text: "Old chat continues"
+    senderId: "bob", receiverId: "alice", text: "", e2ee: testEncryptedMessage
   }));
 });
 
@@ -481,11 +493,11 @@ test("Help acceptance system messages remain available only for the accepted hel
     requestId: "help-1", requesterUid: "alice", helperUid: "bob", status: "accepted"
   });
   await assertSucceeds(setDoc(doc(db("alice"), "messages/help-system-message"), {
-    senderId: "alice", receiverId: "bob", text: "Help Request Accepted",
+    senderId: "alice", receiverId: "bob", text: "", e2ee: testEncryptedMessage,
     systemType: "help_request_accepted", helpRequestId: "help-1"
   }));
   await assertFails(setDoc(doc(db("alice"), "messages/help-system-message-invalid"), {
-    senderId: "alice", receiverId: "carol", text: "Help Request Accepted",
+    senderId: "alice", receiverId: "carol", text: "", e2ee: testEncryptedMessage,
     systemType: "help_request_accepted", helpRequestId: "help-1"
   }));
 });

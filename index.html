@@ -3262,8 +3262,12 @@ async function sendMessageCore(){
 
     const photoInput = document.getElementById("messagePhotoInput");
     const videoInput = document.getElementById("messageVideoInput");
+    const audioInput = document.getElementById("messageAudioInput");
+    const documentInput = document.getElementById("messageDocumentInput");
     if(photoInput) photoInput.value = "";
     if(videoInput) videoInput.value = "";
+    if(audioInput) audioInput.value = "";
+    if(documentInput) documentInput.value = "";
 
     updateMessageAttachmentLabels();
     renderChat(selectedConversationPersonId);

@@ -2529,6 +2529,7 @@ function renderChat(personId){
                         image.alt = "Decrypting secure photo: " + attachment.name;
                         window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(function(blob){
                             attachment.localBlobUrl = URL.createObjectURL(blob);
+                            if(message.firestoreId) decryptedAttachmentUrls.set(message.firestoreId, attachment.localBlobUrl);
                             image.src = attachment.localBlobUrl;
                             image.alt = "Attached photo: " + attachment.name;
                         }).catch(function(error){
@@ -2555,6 +2556,7 @@ function renderChat(personId){
                         attachmentWrap.appendChild(loading);
                         window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(function(blob){
                             attachment.localBlobUrl = URL.createObjectURL(blob);
+                            if(message.firestoreId) decryptedAttachmentUrls.set(message.firestoreId, attachment.localBlobUrl);
                             video.src = attachment.localBlobUrl;
                             loading.remove();
                         }).catch(function(error){
@@ -2900,6 +2902,9 @@ function revokeSelectedMessageAttachmentURL(attachment){
         [attachment.url, attachment.localBlobUrl].forEach(function(url){
             if(typeof url === "string" && url.indexOf("blob:") === 0){
                 try { URL.revokeObjectURL(url); } catch(e) {}
+                for(const [messageId, cachedUrl] of decryptedAttachmentUrls.entries()){
+                    if(cachedUrl === url) decryptedAttachmentUrls.delete(messageId);
+                }
             }
         });
     }
@@ -2951,13 +2956,13 @@ function deleteMessage(personId, messageIndex){
     if(!messages[messageIndex] || messages[messageIndex].sender !== "me") return;
 
     const deletedMessage = messages[messageIndex];
+    revokeSelectedMessageAttachmentURL(deletedMessage.attachment);
     if(window.firebaseIndianMessages && deletedMessage.firestoreId){
         window.firebaseIndianMessages.remove(deletedMessage).catch(function(error){
             alert("Firebase message could not be deleted: " + (error && error.message ? error.message : "Unknown error"));
         });
         return;
     }
-    revokeSelectedMessageAttachmentURL(deletedMessage.attachment);
     messages.splice(messageIndex, 1);
 
     if(selectedReplyMessageIndex === messageIndex){
@@ -5797,6 +5802,7 @@ window.openFirebaseAccount = openFirebaseAccount;
 ========================================================== */
 const firestoreMessageUnsubs = new Map();
 const firestoreMessageBuckets = new Map();
+const decryptedAttachmentUrls = new Map();
 
 function setFirebaseMessageStatus(message){
     const el = document.getElementById("firebaseMessageStatus");
@@ -5860,7 +5866,8 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
         url: attachmentSource.url,
         publicId: typeof attachmentSource.publicId === "string" ? attachmentSource.publicId : "",
         encrypted: attachmentSource.encrypted === true,
-        crypto: attachmentSource.crypto && typeof attachmentSource.crypto === "object" ? attachmentSource.crypto : null
+        crypto: attachmentSource.crypto && typeof attachmentSource.crypto === "object" ? attachmentSource.crypto : null,
+        localBlobUrl: decryptedAttachmentUrls.get(docSnap.id) || ""
     } : null;
     return {
         firestoreId: docSnap.id,

@@ -144,6 +144,7 @@ import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.
   }
 
   async function ensureReady() {
+    if (!currentUser && auth.currentUser) currentUser = auth.currentUser;
     if (!currentUser) throw new Error("Sign in first.");
     if (privateKey) return true;
     return loadDeviceKey(currentUser.uid);

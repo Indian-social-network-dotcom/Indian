@@ -338,6 +338,21 @@ import {
       : "Request declined. Sender " + (3 - nextCount) + " baar aur request bhej sakta hai.");
   }
 
+  window.indianGetChatRequestRows = function () {
+    if (!currentUser || !requestsReady) return [];
+    const incoming = incomingRequests.filter(item => item.status === "pending" && item.recipientUid === currentUser.uid)
+      .map(item => ({ ...item, direction: "incoming", personName: nameForUid(item.senderUid, item.senderName),
+        personPhotoURL: item.senderPhotoURL || (personForUid(item.senderUid)?.photoURL || ""),
+        activityMs: Number(item.updatedAtMs || item.createdAtMs) || 0 }));
+    const outgoing = outgoingRequests.filter(item => item.status === "pending" && item.senderUid === currentUser.uid)
+      .map(item => ({ ...item, direction: "outgoing", personName: nameForUid(item.recipientUid, item.recipientName),
+        personPhotoURL: item.recipientPhotoURL || (personForUid(item.recipientUid)?.photoURL || ""),
+        activityMs: Number(item.updatedAtMs || item.createdAtMs) || 0 }));
+    return incoming.concat(outgoing);
+  };
+  window.indianAcceptChatRequest = acceptRequest;
+  window.indianDeclineChatRequest = declineRequest;
+
   function displayName() {
     return clean(window.profileName || currentUser && currentUser.displayName || "Indian User", 60) || "Indian User";
   }
@@ -382,24 +397,31 @@ import {
     if (old && old.status === "declined") {
       await updateDoc(doc(db, "chatRequests", id), {
         status: "pending",
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
+        updatedAtMs: Date.now()
       });
-      outgoingRequests = outgoingRequests.map(item => item.id === id ? { ...item, status: "pending" } : item);
+      outgoingRequests = outgoingRequests.map(item => item.id === id ? { ...item, status: "pending", updatedAtMs: Date.now() } : item);
     } else {
       await setDoc(doc(db, "chatRequests", id), {
         senderUid: currentUser.uid,
         recipientUid: targetUid,
         senderName: displayName(),
         recipientName: clean(person.name || "Indian User", 60),
+        senderPhotoURL: clean(currentUser.photoURL || window.profilePhotoURL || "", 2048),
+        recipientPhotoURL: clean(person.photoURL || "", 2048),
         status: "pending",
         declineCount: 0,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now()
       });
       outgoingRequests.push({
         id, senderUid: currentUser.uid, recipientUid: targetUid,
         senderName: displayName(), recipientName: clean(person.name || "Indian User", 60),
-        status: "pending", declineCount: 0
+        senderPhotoURL: clean(currentUser.photoURL || window.profilePhotoURL || "", 2048),
+        recipientPhotoURL: clean(person.photoURL || "", 2048),
+        status: "pending", declineCount: 0, createdAtMs: Date.now(), updatedAtMs: Date.now()
       });
     }
     await notifyUser(targetUid, displayName() + " sent you a Chat Request.", id);

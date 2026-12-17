@@ -1399,6 +1399,56 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // End-to-end encryption public keys: readable by signed-in users, writable only by their owner.
+    match /e2eePublicKeys/{userId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['uid', 'algorithm', 'publicKey', 'version', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+        && request.resource.data.publicKey is map
+        && request.resource.data.version == 1
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicKey', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.publicKey is map
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Private-key backup is encrypted with the user's Recovery Code before upload.
+    // No plaintext private key is stored in Firestore.
+    match /userEncryptionKeys/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'version', 'kdf', 'cipher', 'salt', 'iv',
+          'encryptedPrivateKey', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.version == 1
+        && request.resource.data.kdf == 'PBKDF2-SHA256-310000'
+        && request.resource.data.cipher == 'AES-256-GCM'
+        && request.resource.data.salt is string
+        && request.resource.data.iv is string
+        && request.resource.data.encryptedPrivateKey is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'salt', 'iv', 'encryptedPrivateKey', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // All other collections remain denied by default.
     match /{document=**} {
       allow read, write: if false;

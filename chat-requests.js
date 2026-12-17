@@ -64,6 +64,8 @@ import {
     return addDoc(collection(db, "notifications"), {
       recipientId: recipientUid,
       actorId: currentUser.uid,
+      actorName: displayName(),
+      actorPhotoURL: clean(currentUser.photoURL || window.profilePhotoURL || "", 2048),
       message: clean(message, 500),
       type: "chat_request",
       targetId: requestId,

@@ -3,7 +3,7 @@ import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc, query, where,
-  onSnapshot, getDocs, orderBy, limit, serverTimestamp, arrayUnion, setDoc, writeBatch
+  onSnapshot, getDoc, getDocs, orderBy, limit, serverTimestamp, arrayUnion, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 (function () {
@@ -24,6 +24,7 @@ import {
   let groupCache = [];
   const groupMessageUnsubs = new Map();
   const groupAttachmentUrls = new Map();
+  const publicDirectorySynced = new Set();
   let groupMode = false;
   let groupMessageRows = [];
   let groupMessageSearch = "";
@@ -45,6 +46,31 @@ import {
   const displayName = () => safe(window.profileName || currentUser?.displayName || "Indian User", 60);
   const currentPhoto = () => safe(currentUser?.photoURL || window.profilePhotoURL || "", 2048);
   const groupRequestId = (groupId, uid) => "join_" + groupId + "_" + uid;
+
+  async function syncPublicGroupDirectory(group) {
+    if (!currentUser || !group || group.createdBy !== currentUser.uid || publicDirectorySynced.has(group.id)) return;
+    const directoryRef = doc(db, "publicGroupDirectory", group.id);
+    try {
+      const existing = await getDoc(directoryRef);
+      const name = safe(group.name || "Group", 60);
+      const photoURL = safe(group.photoURL || "", 2048);
+      if (!existing.exists()) {
+        await setDoc(directoryRef, {
+          groupId: group.id, name, creatorUid: currentUser.uid,
+          photoURL, createdAt: serverTimestamp(), updatedAtMs: Date.now()
+        });
+      } else {
+        const data = existing.data() || {};
+        if (data.creatorUid === currentUser.uid &&
+            (data.name !== name || data.photoURL !== photoURL)) {
+          await updateDoc(directoryRef, { name, photoURL, updatedAtMs: Date.now() });
+        }
+      }
+      publicDirectorySynced.add(group.id);
+    } catch (error) {
+      console.warn("Public group directory sync could not complete:", group.id, error);
+    }
+  }
 
   function sendGroupJoinNotification(recipientUid, requestId, message) {
     if (!recipientUid || recipientUid === currentUser?.uid) return Promise.resolve();
@@ -708,6 +734,7 @@ import {
         groupId: ref.id, name, creatorUid: currentUser.uid,
         photoURL: "", createdAt: serverTimestamp(), updatedAtMs: Date.now()
       });
+      publicDirectorySynced.add(ref.id);
       if (input) input.value = "";
       const details = el("indianCreateGroupDetails");
       if (details) details.open = false;
@@ -989,6 +1016,7 @@ import {
         item.data() || {},
         { id: item.id }
       ));
+      groupCache.forEach(group => { syncPublicGroupDirectory(group); });
       syncGroupMessageListeners();
       refreshChatList();
       if (activeGroupId) {

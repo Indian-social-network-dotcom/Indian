@@ -284,9 +284,33 @@ import {
       card.appendChild(header);
       list.appendChild(card);
     });
+    outgoingGroupJoinRequests.filter(request => request.status === "pending").forEach(request => {
+      const card = document.createElement("div");
+      card.className = "conversationCard indianGroupJoinPending";
+      card.dataset.groupJoinOutgoing = request.id;
+      card.dataset.activityMs = String(Number(request.updatedAtMs || request.createdAtMs) || 0);
+      const header = document.createElement("div");
+      header.className = "conversationHeader";
+      const avatar = document.createElement("div");
+      avatar.className = "personAvatar";
+      avatar.textContent = "👥";
+      const info = document.createElement("div");
+      info.className = "conversationInfo";
+      const name = document.createElement("div");
+      name.className = "conversationName";
+      name.textContent = request.groupName || "Group";
+      const state = document.createElement("div");
+      state.className = "conversationPreview";
+      state.textContent = "Not Accepted";
+      info.append(name, state);
+      header.append(avatar, info);
+      card.appendChild(header);
+      list.appendChild(card);
+    });
 
     const cards = Array.from(list.querySelectorAll(".conversationCard"));
     const cardTime = card => {
+      if (card.dataset.groupJoinOutgoing) return Number(card.dataset.activityMs) || 0;
       const groupId = card.dataset.indianGroupId;
       if (groupId) {
         const item = groupCache.find(group => group.id === groupId);

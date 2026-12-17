@@ -2513,23 +2513,54 @@ function renderChat(personId){
                 attachmentName.textContent = (message.attachment.type === "image" ? "Photo: " : "Video: ") + message.attachment.name;
                 attachmentWrap.appendChild(attachmentName);
 
-                if(message.attachment.type === "image"){
+                const attachment = message.attachment;
+                const encryptedAttachment = attachment.encrypted === true && attachment.crypto;
+                if(attachment.type === "image"){
                     const image = document.createElement("img");
                     image.className = "messageAttachmentImage";
-                    image.src = message.attachment.url;
-                    image.alt = "Attached photo: " + message.attachment.name;
+                    image.alt = "Attached photo: " + attachment.name;
                     image.setAttribute("tabindex", "0");
+                    image.style.cursor = "pointer";
+                    if(attachment.localBlobUrl || !encryptedAttachment) image.src = attachment.localBlobUrl || attachment.url;
                     attachmentWrap.appendChild(image);
-                } else if(message.attachment.type === "video"){
+                    image.addEventListener("click", function(){ if(image.src) window.openIndianPhoto?.(image.src, image.alt); });
+                    if(encryptedAttachment && !attachment.localBlobUrl && !attachment.decrypting){
+                        attachment.decrypting = true;
+                        image.alt = "Decrypting secure photo: " + attachment.name;
+                        window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(function(blob){
+                            attachment.localBlobUrl = URL.createObjectURL(blob);
+                            image.src = attachment.localBlobUrl;
+                            image.alt = "Attached photo: " + attachment.name;
+                        }).catch(function(error){
+                            image.alt = "Secure photo could not be decrypted. Restore your Recovery Code.";
+                            const failed = document.createElement("p");
+                            failed.textContent = "Secure photo unavailable: " + String(error && error.message || error).slice(0,140);
+                            attachmentWrap.appendChild(failed);
+                        }).finally(function(){ attachment.decrypting = false; });
+                    }
+                } else if(attachment.type === "video"){
                     const video = document.createElement("video");
                     video.className = "messageAttachmentVideo";
-                    video.src = message.attachment.url;
                     video.controls = true;
                     video.playsInline = true;
                     video.preload = "metadata";
                     video.muted = false;
-                    video.setAttribute("aria-label", "Attached video with sound controls: " + message.attachment.name);
+                    video.setAttribute("aria-label", "Attached video with sound controls: " + attachment.name);
+                    if(attachment.localBlobUrl || !encryptedAttachment) video.src = attachment.localBlobUrl || attachment.url;
                     attachmentWrap.appendChild(video);
+                    if(encryptedAttachment && !attachment.localBlobUrl && !attachment.decrypting){
+                        attachment.decrypting = true;
+                        const loading = document.createElement("p");
+                        loading.textContent = "Decrypting secure video…";
+                        attachmentWrap.appendChild(loading);
+                        window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(function(blob){
+                            attachment.localBlobUrl = URL.createObjectURL(blob);
+                            video.src = attachment.localBlobUrl;
+                            loading.remove();
+                        }).catch(function(error){
+                            loading.textContent = "Secure video unavailable. Restore your Recovery Code. " + String(error && error.message || error).slice(0,120);
+                        }).finally(function(){ attachment.decrypting = false; });
+                    }
                 }
 
                 bubble.appendChild(attachmentWrap);
@@ -2865,8 +2896,12 @@ function handleMessageVideoChange(){
 }
 
 function revokeSelectedMessageAttachmentURL(attachment){
-    if(attachment && attachment.url && attachment.url.indexOf("blob:") === 0){
-        try { URL.revokeObjectURL(attachment.url); } catch(e) {}
+    if(attachment){
+        [attachment.url, attachment.localBlobUrl].forEach(function(url){
+            if(typeof url === "string" && url.indexOf("blob:") === 0){
+                try { URL.revokeObjectURL(url); } catch(e) {}
+            }
+        });
     }
 }
 

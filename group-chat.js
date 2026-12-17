@@ -260,6 +260,15 @@ import {
     const memberArea = document.createElement("div");
     memberArea.id = "indianUnifiedGroupMemberArea";
     memberArea.style.marginTop = "12px";
+    const photoHeading = document.createElement("h4");
+    photoHeading.textContent = "Group photo";
+    const photoInput = document.createElement("input");
+    photoInput.id = "indianUnifiedGroupPhotoInput";
+    photoInput.type = "file";
+    photoInput.accept = "image/jpeg,image/png,image/webp";
+    photoInput.setAttribute("aria-label", "Choose a group photo");
+    const photoButton = createActionButton("Update group photo", uploadGroupPhoto, "Update group photo");
+    memberArea.append(photoHeading, photoInput, photoButton);
     const heading = document.createElement("h4");
     heading.textContent = "Add a member";
     const memberLabel = document.createElement("label");
@@ -591,6 +600,10 @@ import {
       controls.style.marginTop = "0";
       const memberArea = el("indianUnifiedGroupMemberArea");
       if (memberArea) memberArea.hidden = !(activeGroup?.admins || []).includes(currentUser?.uid);
+      const photoInput = el("indianUnifiedGroupPhotoInput");
+      const photoButton = memberArea?.querySelector('button[aria-label="Update group photo"]');
+      if (photoInput) photoInput.hidden = activeGroup?.createdBy !== currentUser?.uid;
+      if (photoButton) photoButton.hidden = activeGroup?.createdBy !== currentUser?.uid;
     }
   }
 
@@ -755,6 +768,42 @@ import {
       setStatus("Group create error: " + (error?.code || "unknown") + " — " + (error?.message || "No details"));
     } finally {
       if (button) button.disabled = false;
+    }
+  }
+
+  async function uploadGroupPhoto() {
+    if (!currentUser || !activeGroup || activeGroup.createdBy !== currentUser.uid) {
+      setStatus("Sirf group creator group photo badal sakta hai.");
+      return;
+    }
+    const input = el("indianUnifiedGroupPhotoInput");
+    const file = input?.files?.[0];
+    if (!file) { setStatus("Pehle group photo choose karein."); return; }
+    if (file.size > 5 * 1024 * 1024) { setStatus("Group photo maximum 5 MB ki ho sakti hai."); return; }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatus("Group photo JPG, PNG ya WebP format mein honi chahiye."); return;
+    }
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("upload_preset", "indian_social_upload");
+      form.append("folder", "indian_social/group-photos");
+      const response = await fetch("https://api.cloudinary.com/v1_1/k4cyxxet/image/upload", { method: "POST", body: form });
+      const result = await response.json();
+      if (!response.ok || !result.secure_url) throw new Error(result.error?.message || "Group photo upload nahi ho saka.");
+      const photoURL = String(result.secure_url);
+      const updatedAtMs = Date.now();
+      await updateDoc(doc(db, "groups", activeGroupId), { photoURL, updatedAt: serverTimestamp(), updatedAtMs });
+      await updateDoc(doc(db, "publicGroupDirectory", activeGroupId), { photoURL, updatedAtMs });
+      activeGroup.photoURL = photoURL;
+      const cached = groupCache.find(item => item.id === activeGroupId);
+      if (cached) cached.photoURL = photoURL;
+      if (input) input.value = "";
+      renderGroupHeader();
+      renderGroupCards();
+      setStatus("Group photo update ho gayi.");
+    } catch (error) {
+      setStatus("Group photo update nahi hui: " + safe(error?.message || error, 180));
     }
   }
 

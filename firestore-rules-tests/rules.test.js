@@ -367,7 +367,10 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   const requestId = "request_alice_bob";
   await assertSucceeds(setDoc(doc(db("alice"), "chatRequests/" + requestId), {
     senderUid: "alice", recipientUid: "bob", senderName: "Alice", recipientName: "Bob",
-    status: "pending", declineCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+    senderPhotoURL: "https://res.cloudinary.com/example/alice.webp",
+    recipientPhotoURL: "https://res.cloudinary.com/example/bob.webp",
+    status: "pending", declineCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    createdAtMs: 1, updatedAtMs: 1
   }));
 
   await assertFails(setDoc(doc(db("alice"), "messages/before-accept"), {

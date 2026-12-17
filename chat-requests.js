@@ -353,6 +353,61 @@ import {
   window.indianAcceptChatRequest = acceptRequest;
   window.indianDeclineChatRequest = declineRequest;
 
+  window.openIndianChatRequestReview = function (request) {
+    if (!request || request.direction !== "incoming" || request.recipientUid !== currentUser?.uid) return;
+    const old = byId("indianChatRequestReviewDialog");
+    if (old) old.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "indianChatRequestReviewDialog";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Chat request from " + nameForUid(request.senderUid, request.senderName));
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;";
+    const panel = document.createElement("section");
+    panel.className = "conversationCard";
+    panel.style.cssText = "width:min(420px,100%);background:#fff;color:#111;padding:18px;border-radius:14px;";
+    const heading = document.createElement("h2");
+    heading.textContent = "Chat Request";
+    const identity = document.createElement("div");
+    identity.className = "conversationHeader";
+    const avatar = document.createElement("div");
+    avatar.className = "personAvatar";
+    const photo = request.personPhotoURL || request.senderPhotoURL || personForUid(request.senderUid)?.photoURL || "";
+    if (photo) {
+      const image = document.createElement("img");
+      image.src = photo; image.alt = nameForUid(request.senderUid, request.senderName) + " profile photo";
+      avatar.appendChild(image);
+      avatar.setAttribute("role", "button"); avatar.tabIndex = 0;
+      avatar.addEventListener("click", () => window.openIndianPhoto?.(photo, image.alt));
+      avatar.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(photo, image.alt); } });
+    } else avatar.textContent = "👤";
+    const name = document.createElement("strong");
+    name.textContent = nameForUid(request.senderUid, request.senderName);
+    identity.append(avatar, name);
+    const accept = document.createElement("button");
+    accept.type = "button"; accept.className = "action"; accept.textContent = "Accept";
+    accept.addEventListener("click", async () => {
+      accept.disabled = true;
+      try { await acceptRequest(request); overlay.remove(); if (typeof window.renderConversationList === "function") window.renderConversationList(); }
+      catch (error) { setStatus("Accept nahi hua: " + clean(error?.message || error, 180)); accept.disabled = false; }
+    });
+    const decline = document.createElement("button");
+    decline.type = "button"; decline.className = "action"; decline.textContent = "Decline";
+    decline.addEventListener("click", async () => {
+      decline.disabled = true;
+      try { await declineRequest(request); overlay.remove(); if (typeof window.renderConversationList === "function") window.renderConversationList(); }
+      catch (error) { setStatus("Decline nahi hua: " + clean(error?.message || error, 180)); decline.disabled = false; }
+    });
+    const close = document.createElement("button");
+    close.type = "button"; close.className = "action"; close.textContent = "Close";
+    close.addEventListener("click", () => overlay.remove());
+    panel.append(heading, identity, accept, decline, close);
+    overlay.appendChild(panel);
+    overlay.addEventListener("click", event => { if (event.target === overlay) overlay.remove(); });
+    document.body.appendChild(overlay);
+    close.focus();
+  };
+
   function displayName() {
     return clean(window.profileName || currentUser && currentUser.displayName || "Indian User", 60) || "Indian User";
   }

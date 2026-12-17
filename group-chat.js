@@ -122,6 +122,7 @@ import {
       const row = document.createElement("div");
       row.className = "messageBubble received";
       row.dataset.groupJoinRequest = request.id;
+      row.dataset.activityMs = String(Number(request.createdAtMs) || 0);
       const name = document.createElement("strong");
       name.textContent = request.requesterName || "Indian User";
       const message = document.createElement("p");
@@ -147,6 +148,9 @@ import {
       row.append(name, message, accept, decline);
       box.appendChild(row);
     });
+    Array.from(box.querySelectorAll(":scope > .messageBubble"))
+      .sort((a,b) => (Number(a.dataset.activityMs)||0) - (Number(b.dataset.activityMs)||0))
+      .forEach(node => box.appendChild(node));
   }
 
   async function startActiveGroupJoinListener(groupId) {
@@ -432,12 +436,15 @@ import {
       empty.className = "chatEmpty";
       empty.textContent = "No messages yet. Send the first message.";
       box.appendChild(empty);
+      renderGroupJoinRequestItems();
       return;
     }
 
     rows.forEach(message => {
       const wrap = document.createElement("div");
       wrap.className = "messageBubble " + (message.senderId === currentUser?.uid ? "sent" : "received");
+      wrap.dataset.activityMs = String(Number(message.createdAtMs) ||
+        (message.createdAt && typeof message.createdAt.toMillis === "function" ? message.createdAt.toMillis() : 0));
       const senderPhoto = message.senderPhotoURL ||
         (window.indianFirebasePublicProfiles || []).find(profile => profile.uid === message.senderId)?.photoURL || "";
       if (senderPhoto) {
@@ -512,7 +519,9 @@ import {
         const image = document.createElement("img");
         image.src = activeGroup.photoURL; image.alt = (activeGroup.name || "Group") + " photo";
         image.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;cursor:pointer;";
+        image.setAttribute("role", "button"); image.tabIndex = 0;
         image.addEventListener("click", () => window.openIndianPhoto?.(activeGroup.photoURL, image.alt));
+        image.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(activeGroup.photoURL, image.alt); } });
         avatar.appendChild(image);
       } else {
         avatar.textContent = "👥";

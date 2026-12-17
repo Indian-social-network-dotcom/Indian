@@ -3061,8 +3061,8 @@ async function validateIndianOfficeDocumentPackage(file,ext){
         names.push(name.toLowerCase());
         pos+=46+nameLength+extraLength+commentLength;
     }
-    if(names.some(name=>/vbaProject\\.bin$|(^|\\/)activeX\\//i.test(name)))return false;
-    if(names.some(name=>/(^|\\/)(embeddings|oleobjects)\\//i.test(name)))return false;
+    if(names.some(name=>/vbaProject\.bin$|(^|\/)activeX\//i.test(name)))return false;
+    if(names.some(name=>/(^|\/)(embeddings|oleobjects)\//i.test(name)))return false;
     if(!names.includes("[content_types].xml"))return false;
     if(ext==="docx")return names.includes("word/document.xml");
     if(ext==="xlsx")return names.includes("xl/workbook.xml");

@@ -206,6 +206,54 @@ import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.
     return JSON.parse(decoder.decode(plain));
   }
 
+  async function encryptAttachment(file, recipientUids) {
+    if (!(await ensureReady())) throw new Error("Is device par secure key nahi hai. Recovery Code restore karein.");
+    if (!file || typeof file.arrayBuffer !== "function") throw new Error("Attachment file nahi mili.");
+    const plainBytes = new Uint8Array(await file.arrayBuffer());
+    const contentKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+    const iv = bytes(12);
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, contentKey, plainBytes);
+    const rawKey = await crypto.subtle.exportKey("raw", contentKey);
+    const uids = Array.from(new Set([currentUser.uid, ...(recipientUids || [])].map(String)));
+    const envelopes = {};
+    for (const uid of uids) {
+      const peerPublic = uid === currentUser.uid ? publicJwk : await getPublicKey(uid);
+      const salt = bytes(16);
+      const wrapIv = bytes(12);
+      const wrapKey = await wrappingKey(peerPublic, salt);
+      const wrapped = await crypto.subtle.encrypt({ name: "AES-GCM", iv: wrapIv }, wrapKey, rawKey);
+      envelopes[uid] = { salt: b64(salt), iv: b64(wrapIv), wrappedKey: b64(wrapped) };
+    }
+    return {
+      ciphertext: new Uint8Array(ciphertext),
+      metadata: {
+        version: 1, algorithm: "ECDH-P256-HKDF-SHA256-AES256GCM",
+        senderPublicKey: publicJwk, iv: b64(iv), keyEnvelopes: envelopes,
+        fileName: clean(file.name, 180), mimeType: clean(file.type || "application/octet-stream", 120),
+        size: Number(file.size) || plainBytes.byteLength
+      }
+    };
+  }
+
+  async function decryptAttachment(metadata, url) {
+    if (!(await ensureReady())) throw new Error("Is device par secure key nahi hai. Recovery Code restore karein.");
+    if (!metadata || metadata.version !== 1 || !url || !/^https:\/\/res\.cloudinary\.com\//.test(String(url))) {
+      throw new Error("Encrypted attachment details valid nahi hain.");
+    }
+    const envelope = metadata.keyEnvelopes && metadata.keyEnvelopes[currentUser.uid];
+    if (!envelope) throw new Error("Is attachment ke liye aapka encryption key envelope nahi mila.");
+    const response = await fetch(url, { credentials: "omit", cache: "no-store" });
+    if (!response.ok) throw new Error("Encrypted attachment download nahi ho saka.");
+    const encryptedBytes = await response.arrayBuffer();
+    const salt = unb64(envelope.salt);
+    const wrapIv = unb64(envelope.iv);
+    const wrapKey = await wrappingKey(metadata.senderPublicKey, salt);
+    const rawKey = await crypto.subtle.decrypt({ name: "AES-GCM", iv: wrapIv }, wrapKey, unb64(envelope.wrappedKey));
+    const contentKey = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(metadata.iv) }, contentKey, encryptedBytes);
+    return new Blob([plain], { type: clean(metadata.mimeType || "application/octet-stream", 120) });
+  }
+
   async function hasBackup() {
     if (!currentUser) return false;
     const snap = await getDoc(doc(db, "userEncryptionKeys", currentUser.uid));
@@ -306,7 +354,8 @@ import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.
   }
 
   window.IndianMessageCrypto = {
-    setup, restore, ensureReady, getPublicKey, encryptForRecipients, decryptMessage, hasBackup,
+    setup, restore, ensureReady, getPublicKey, encryptForRecipients, decryptMessage,
+    encryptAttachment, decryptAttachment, hasBackup,
     get isReady() { return !!privateKey; }
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", installSetupPanel, { once: true });

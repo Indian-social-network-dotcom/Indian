@@ -36,6 +36,55 @@ async function seed(path, data) {
   });
 }
 
+test("E2EE key material: public keys are signed-in readable and owner writable; recovery backups are owner-only", async () => {
+  await assertSucceeds(setDoc(doc(db("alice"), "e2eePublicKeys/alice"), {
+    uid: "alice",
+    algorithm: "ECDH-P256-HKDF-SHA256-AES256GCM",
+    publicKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+    version: 1,
+    updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(db("bob"), "e2eePublicKeys/alice")));
+  await assertFails(updateDoc(doc(db("bob"), "e2eePublicKeys/alice"), {
+    publicKey: { kty: "EC", crv: "P-256", x: "bad", y: "bad" },
+    updatedAt: serverTimestamp()
+  }));
+
+  await assertSucceeds(setDoc(doc(db("alice"), "userEncryptionKeys/alice"), {
+    uid: "alice", version: 1, kdf: "PBKDF2-SHA256-310000",
+    cipher: "AES-256-GCM", salt: "salt", iv: "iv",
+    encryptedPrivateKey: "ciphertext",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }));
+  await assertSucceeds(getDoc(doc(db("alice"), "userEncryptionKeys/alice")));
+  await assertFails(getDoc(doc(db("bob"), "userEncryptionKeys/alice")));
+  await assertFails(getDocs(collection(db("alice"), "userEncryptionKeys")));
+});
+
+test("E2EE group messages: only current group members receive key envelopes", async () => {
+  await seed("groups/secure-group", {
+    name: "Secure", createdBy: "alice", members: ["alice", "bob"],
+    admins: ["alice"], createdAt: new Date(), updatedAt: new Date(), updatedAtMs: 1
+  });
+  const encrypted = {
+    version: 1,
+    algorithm: "ECDH-P256-HKDF-SHA256-AES256GCM",
+    senderPublicKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+    payloadIv: "iv",
+    ciphertext: "ciphertext",
+    keyEnvelopes: { alice: { salt: "s", iv: "i", wrappedKey: "k" }, bob: { salt: "s", iv: "i", wrappedKey: "k" } }
+  };
+  await assertSucceeds(setDoc(doc(db("alice"), "groups/secure-group/messages/secure-1"), {
+    senderId: "alice", senderName: "Alice", text: "", e2ee: encrypted, createdAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(db("alice"), "groups/secure-group/messages/secure-2"), {
+    senderId: "alice", senderName: "Alice", text: "", e2ee: {
+      ...encrypted,
+      keyEnvelopes: { alice: encrypted.keyEnvelopes.alice }
+    }, createdAt: serverTimestamp()
+  }));
+});
+
 test("Uran views: each playback creates an immutable event owned by the signed-in viewer", async () => {
   const view = {
     uid: "alice", displayName: "Alice", photoURL: "", viewedAt: serverTimestamp()

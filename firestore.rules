@@ -1444,14 +1444,19 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
                'senderId',
                'senderName',
+               'senderPhotoURL',
                'text',
                'e2ee',
-               'createdAt'
+               'createdAt',
+               'createdAtMs'
              ])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.senderName is string
           && request.resource.data.senderName.size() >= 1
           && request.resource.data.senderName.size() <= 60
+          && request.resource.data.senderPhotoURL is string
+          && request.resource.data.senderPhotoURL.size() <= 2048
+          && request.resource.data.createdAtMs is number
           && request.resource.data.text is string
           && request.resource.data.e2ee is map
           && request.resource.data.e2ee.version == 1

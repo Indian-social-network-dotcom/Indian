@@ -2941,22 +2941,33 @@ function deleteMessage(personId, messageIndex){
     renderConversationList();
 }
 
-async function uploadIndianMessageAttachment(file, type){
+async function uploadIndianMessageAttachment(file, type, recipientUids){
     if(!file) return null;
     const isVideo = type === "video";
     const maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
     if(file.size > maxBytes) throw new Error(isVideo ? "Video maximum 50 MB ka ho sakta hai." : "Photo maximum 10 MB ka ho sakta hai.");
     if(isVideo && !["video/mp4", "video/webm"].includes(file.type)) throw new Error("Sirf MP4 ya WebM video bhejein.");
     if(!isVideo && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Photo JPG, PNG ya WebP format mein honi chahiye.");
-    const endpoint = "https://api.cloudinary.com/v1_1/k4cyxxet/" + (isVideo ? "video" : "image") + "/upload";
+    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) {
+        throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+    }
+    const encrypted = await window.IndianMessageCrypto.encryptAttachment(file, recipientUids || []);
+    const encryptedBlob = new Blob([encrypted.ciphertext], {type:"application/octet-stream"});
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", encryptedBlob, "indian-message-attachment.enc");
     form.append("upload_preset", "indian_social_upload");
-    form.append("folder", "indian_social/messages");
-    const response = await fetch(endpoint, {method:"POST", body:form});
+    form.append("folder", "indian_social/messages-encrypted");
+    const response = await fetch("https://api.cloudinary.com/v1_1/k4cyxxet/raw/upload", {method:"POST", body:form});
     const result = await response.json();
-    if(!response.ok || !result.secure_url) throw new Error((result.error && result.error.message) || "Photo/video upload nahi ho saka.");
-    return {type:isVideo ? "video" : "image", name:file.name, url:result.secure_url, publicId:result.public_id || ""};
+    if(!response.ok || !result.secure_url) throw new Error((result.error && result.error.message) || "Encrypted photo/video upload nahi ho saka.");
+    return {
+        type:isVideo ? "video" : "image",
+        name:file.name,
+        url:result.secure_url,
+        publicId:result.public_id || "",
+        encrypted:true,
+        crypto:encrypted.metadata
+    };
 }
 
 async function sendMessage(){
@@ -3048,18 +3059,16 @@ async function sendMessageCore(){
     }
 
     if(attachmentFile){
-        alert("Photo/video ke liye encrypted attachment upload abhi taiyar nahi hai. File ko plaintext mein upload nahi kiya jayega. Filhaal text aur polls bhej sakte hain.");
-        textBox.focus();
-        return;
-    }
-
-    if(attachmentFile){
         const sendButton = document.getElementById("sendMessageButton");
         if(sendButton) sendButton.disabled = true;
         try{
             const statusNode = document.getElementById("firebaseMessageStatus");
             if(statusNode) statusNode.textContent = "Photo/video upload ho raha hai. Kripya intezar karein.";
-            attachment = await uploadIndianMessageAttachment(attachmentFile, selectedMessageVideo ? "video" : "image");
+            attachment = await uploadIndianMessageAttachment(
+                attachmentFile,
+                selectedMessageVideo ? "video" : "image",
+                activePeerUid ? [activePeerUid] : []
+            );
         }catch(uploadError){
             alert("Message attachment upload fail hua: " + (uploadError && uploadError.message ? uploadError.message : "Unknown error"));
             if(sendButton) sendButton.disabled = false;
@@ -5795,11 +5804,15 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
         const voteMatch=rawText.match(/^INDIAN_POLL_VOTE_V1:([A-Za-z0-9_-]{10,40}):([0-3])$/);
         if(voteMatch){savedPollVote={pollId:voteMatch[1],optionId:voteMatch[2]};messageText="Voted in a poll";}
     }
-    const savedAttachment = data.attachment && typeof data.attachment.url === "string" ? {
-        type: data.attachment.type === "video" ? "video" : "image",
-        name: sanitizePlainText(data.attachment.name || (data.attachment.type === "video" ? "video" : "photo"), 180),
-        url: data.attachment.url,
-        publicId: typeof data.attachment.publicId === "string" ? data.attachment.publicId : ""
+    const attachmentSource = decryptedContent && decryptedContent.attachment
+        ? decryptedContent.attachment : data.attachment;
+    const savedAttachment = attachmentSource && typeof attachmentSource.url === "string" ? {
+        type: attachmentSource.type === "video" ? "video" : "image",
+        name: sanitizePlainText(attachmentSource.name || (attachmentSource.type === "video" ? "video" : "photo"), 180),
+        url: attachmentSource.url,
+        publicId: typeof attachmentSource.publicId === "string" ? attachmentSource.publicId : "",
+        encrypted: attachmentSource.encrypted === true,
+        crypto: attachmentSource.crypto && typeof attachmentSource.crypto === "object" ? attachmentSource.crypto : null
     } : null;
     return {
         firestoreId: docSnap.id,
@@ -5982,7 +5995,9 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
             type:attachment.type==="video"?"video":"image",
             name:sanitizePlainText(attachment.name||(attachment.type==="video"?"video":"photo"),180),
             url:attachment.url,
-            publicId:sanitizePlainText(attachment.publicId||"",240)
+            publicId:sanitizePlainText(attachment.publicId||"",240),
+            encrypted:attachment.encrypted===true,
+            crypto:attachment.encrypted===true && attachment.crypto ? attachment.crypto : null
         } : null
     };
     if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())){

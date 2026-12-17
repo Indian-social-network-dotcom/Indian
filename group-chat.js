@@ -140,7 +140,8 @@ import {
         const photo = document.createElement("img");
         photo.src = request.requesterPhotoURL;
         photo.alt = request.requesterName ? request.requesterName + " profile photo" : "Requester profile photo";
-        photo.width = 40; photo.height = 40; photo.style.borderRadius = "50%";
+        photo.width = 40; photo.height = 40; photo.style.cssText = "width:40px;height:40px;object-fit:cover;border-radius:50%;cursor:pointer;";
+        photo.addEventListener("click", () => window.openIndianPhoto?.(request.requesterPhotoURL, photo.alt));
         row.appendChild(photo);
       }
       row.append(name, message, accept, decline);
@@ -266,6 +267,8 @@ import {
       if (group.photoURL) {
         const image = document.createElement("img");
         image.src = group.photoURL; image.alt = ""; image.loading = "lazy";
+        image.style.cursor = "pointer";
+        image.addEventListener("click", event => { event.stopPropagation(); window.openIndianPhoto?.(group.photoURL, (group.name || "Group") + " photo"); });
         avatar.appendChild(image);
       } else {
         avatar.textContent = "👥";
@@ -424,6 +427,15 @@ import {
     rows.forEach(message => {
       const wrap = document.createElement("div");
       wrap.className = "messageBubble " + (message.senderId === currentUser?.uid ? "sent" : "received");
+      const senderPhoto = message.senderPhotoURL ||
+        (window.indianFirebasePublicProfiles || []).find(profile => profile.uid === message.senderId)?.photoURL || "";
+      if (senderPhoto) {
+        const photo = document.createElement("img");
+        photo.src = senderPhoto; photo.alt = (message.senderName || "Indian User") + " profile photo";
+        photo.width = 36; photo.height = 36; photo.style.cssText = "width:36px;height:36px;object-fit:cover;border-radius:50%;cursor:pointer;";
+        photo.addEventListener("click", () => window.openIndianPhoto?.(senderPhoto, photo.alt));
+        wrap.appendChild(photo);
+      }
       const who = document.createElement("strong");
       who.textContent = message.senderName || "Indian User";
       const body = document.createElement("p");
@@ -451,7 +463,16 @@ import {
     if (presence) presence.textContent =
       (Array.isArray(activeGroup?.members) ? activeGroup.members.length : 0) + " members";
     if (avatar) {
-      avatar.textContent = "👥";
+      avatar.replaceChildren();
+      if (activeGroup?.photoURL) {
+        const image = document.createElement("img");
+        image.src = activeGroup.photoURL; image.alt = (activeGroup.name || "Group") + " photo";
+        image.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;cursor:pointer;";
+        image.addEventListener("click", () => window.openIndianPhoto?.(activeGroup.photoURL, image.alt));
+        avatar.appendChild(image);
+      } else {
+        avatar.textContent = "👥";
+      }
       avatar.setAttribute("aria-label", "Group conversation");
     }
     if (personalComposer) personalComposer.style.display = "block";
@@ -734,6 +755,7 @@ import {
       await addDoc(collection(db, "groups", activeGroupId, "messages"), {
         senderId: currentUser.uid,
         senderName: safe(currentUser.displayName || currentUser.email || "Indian User", 60),
+        senderPhotoURL: currentPhoto(),
         text: "",
         e2ee,
         createdAt: serverTimestamp()
@@ -806,7 +828,9 @@ import {
         avatar.textContent = "👥";
         if (group.photoURL) {
           const photo = document.createElement("img");
-          photo.src = group.photoURL; photo.alt = ""; photo.width = 44; photo.height = 44;
+          photo.src = group.photoURL; photo.alt = (group.name || "Group") + " photo"; photo.width = 44; photo.height = 44;
+          photo.style.cssText = "width:44px;height:44px;object-fit:cover;border-radius:50%;cursor:pointer;";
+          photo.addEventListener("click", event => { event.stopPropagation(); window.openIndianPhoto?.(group.photoURL, photo.alt); });
           avatar.replaceChildren(photo);
         }
         const isMember = groupCache.some(joined => joined.id === group.id);

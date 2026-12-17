@@ -23,6 +23,7 @@ import {
   let activeGroup = null;
   let groupCache = [];
   const groupMessageUnsubs = new Map();
+  const groupAttachmentUrls = new Map();
   let groupMode = false;
   let groupMessageRows = [];
   let groupMessageSearch = "";
@@ -484,6 +485,7 @@ import {
           wrap.appendChild(loading);
           window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
             attachment.localBlobUrl = URL.createObjectURL(blob);
+            groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
             media.src = attachment.localBlobUrl;
             loading.remove();
           }).catch(error => {
@@ -654,8 +656,12 @@ import {
         if (!data.e2ee) return { id: item.id, ...data };
         try {
           const decoded = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
+          const attachment = decoded?.attachment ? {
+            ...decoded.attachment,
+            localBlobUrl: groupAttachmentUrls.get(groupId + "_" + item.id) || ""
+          } : null;
           return { id: item.id, ...data, text: safe(decoded?.text, 2000),
-            attachment: decoded?.attachment || null, encryptionError: false };
+            attachment, encryptionError: false };
         } catch (error) {
           console.warn("Indian group encrypted message could not be decrypted:", error);
           return { id: item.id, ...data, text: "Encrypted message — restore your Recovery Code on this device.", encryptionError: true };

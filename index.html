@@ -5819,11 +5819,12 @@ function subscribeFirestoreMessages(personId){
         firestoreMessageBuckets.delete(key);
     }
 
-    outUnsub = onSnapshot(outgoingQuery, function(snapshot){
+    outUnsub = onSnapshot(outgoingQuery, async function(snapshot){
         bucket.outgoing.clear();
-        snapshot.docs.forEach(function(docSnap){
-            bucket.outgoing.set(docSnap.id, convertFirestoreMessage(docSnap, currentUid, person));
-        });
+        const converted = await Promise.all(snapshot.docs.map(function(docSnap){
+            return convertFirestoreMessage(docSnap, currentUid, person);
+        }));
+        converted.forEach(function(message){bucket.outgoing.set(message.firestoreId,message);});
         outgoingReady = true;
         applyFirestoreConversation(personId);
         if(outgoingReady && incomingReady) setFirebaseMessageStatus("Chat connected.");
@@ -5832,11 +5833,12 @@ function subscribeFirestoreMessages(personId){
         cleanup();
     });
 
-    inUnsub = onSnapshot(incomingQuery, function(snapshot){
+    inUnsub = onSnapshot(incomingQuery, async function(snapshot){
         bucket.incoming.clear();
-        snapshot.docs.forEach(function(docSnap){
-            bucket.incoming.set(docSnap.id, convertFirestoreMessage(docSnap, currentUid, person));
-        });
+        const converted = await Promise.all(snapshot.docs.map(function(docSnap){
+            return convertFirestoreMessage(docSnap, currentUid, person);
+        }));
+        converted.forEach(function(message){bucket.incoming.set(message.firestoreId,message);});
         incomingReady = true;
         applyFirestoreConversation(personId);
         if(String(selectedConversationPersonId) === key){

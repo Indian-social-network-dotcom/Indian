@@ -11,6 +11,8 @@ on:
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
       - 'chat-requests.js'
+      - 'group-chat.js'
+      - 'message-crypto.js'
       - 'index.html'
       - 'uran-editor.js'
       - 'uran-upload-flow.js'

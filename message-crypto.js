@@ -85,6 +85,8 @@ import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.
   async function setup() {
     if (!currentUser) throw new Error("Sign in first.");
     if (await loadDeviceKey(currentUser.uid)) return { alreadySetUp: true };
+    const existingBackup = await getDoc(doc(db, "userEncryptionKeys", currentUser.uid));
+    if (existingBackup.exists()) throw new Error("Is device par Recovery Code restore karein. Nayi key banane se purana backup overwrite nahi hoga.");
     const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
     const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
     const pub = await crypto.subtle.exportKey("jwk", pair.publicKey);
@@ -203,10 +205,111 @@ import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.
     return JSON.parse(decoder.decode(plain));
   }
 
+  async function hasBackup() {
+    if (!currentUser) return false;
+    const snap = await getDoc(doc(db, "userEncryptionKeys", currentUser.uid));
+    return snap.exists();
+  }
+
+  function installSetupPanel() {
+    const host = document.getElementById("messagesSection") || document.getElementById("messagesLayout");
+    if (!host || document.getElementById("indianE2eeSetupPanel")) return;
+    const panel = document.createElement("section");
+    panel.id = "indianE2eeSetupPanel";
+    panel.className = "conversationCard";
+    panel.setAttribute("aria-labelledby", "indianE2eeSetupTitle");
+    panel.style.margin = "12px 0";
+    const heading = document.createElement("h3");
+    heading.id = "indianE2eeSetupTitle";
+    heading.textContent = "Secure Messages setup";
+    const note = document.createElement("p");
+    note.id = "indianE2eeSetupNote";
+    note.textContent = "Encrypted chat shuru karne se pehle is device par secure key setup karein.";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "action";
+    action.textContent = "Create Recovery Code";
+    const restoreWrap = document.createElement("div");
+    restoreWrap.id = "indianE2eeRestoreWrap";
+    restoreWrap.hidden = true;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "Secret Recovery Code");
+    input.placeholder = "Paste your Recovery Code";
+    const restoreButton = document.createElement("button");
+    restoreButton.type = "button";
+    restoreButton.className = "action";
+    restoreButton.textContent = "Restore secure messages";
+    restoreWrap.append(input, restoreButton);
+    const codeBox = document.createElement("div");
+    codeBox.id = "indianE2eeRecoveryCode";
+    codeBox.hidden = true;
+    codeBox.tabIndex = 0;
+    const savedButton = document.createElement("button");
+    savedButton.type = "button";
+    savedButton.className = "action";
+    savedButton.textContent = "I saved my Recovery Code";
+    savedButton.hidden = true;
+    panel.append(heading, note, action, restoreWrap, codeBox, savedButton);
+    host.insertBefore(panel, host.firstChild);
+
+    async function refresh() {
+      if (!currentUser) { panel.hidden = true; return; }
+      panel.hidden = false;
+      if (await ensureReady()) { panel.hidden = true; return; }
+      const backup = await hasBackup();
+      action.hidden = backup;
+      restoreWrap.hidden = !backup;
+      note.textContent = backup
+        ? "Is account ka encrypted backup mil gaya. Apna purana Recovery Code daal kar restore karein."
+        : "Pehli baar setup karne par Recovery Code milega. Use surakshit jagah save karein.";
+    }
+    action.addEventListener("click", async () => {
+      action.disabled = true;
+      try {
+        const result = await setup();
+        if (result.alreadySetUp) { panel.hidden = true; return; }
+        codeBox.hidden = false;
+        codeBox.textContent = "Aapka Secret Recovery Code: " + result.recoveryCode;
+        note.textContent = "Is code ko abhi copy karke surakshit jagah save karein. Code kho gaya to naye device par purani encrypted chats restore nahi hongi.";
+        savedButton.hidden = false;
+        action.hidden = true;
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "action";
+        copy.textContent = "Copy Recovery Code";
+        copy.addEventListener("click", async () => {
+          await navigator.clipboard.writeText(result.recoveryCode);
+          note.textContent = "Recovery Code copy ho gaya. Ise surakshit jagah save karein.";
+        });
+        codeBox.appendChild(copy);
+      } catch (error) {
+        note.textContent = clean(error && error.message || error, 220);
+      } finally { action.disabled = false; }
+    });
+    restoreButton.addEventListener("click", async () => {
+      restoreButton.disabled = true;
+      try {
+        await restore(input.value);
+        panel.hidden = true;
+        window.dispatchEvent(new CustomEvent("indian-e2ee-state", { detail: { signedIn: true, ready: true } }));
+      } catch (error) {
+        note.textContent = clean(error && error.message || error, 220);
+      } finally { restoreButton.disabled = false; }
+    });
+    savedButton.addEventListener("click", () => { panel.hidden = true; });
+    window.addEventListener("indian-e2ee-state", () => { refresh().catch(error => { note.textContent = clean(error.message, 180); }); });
+    refresh().catch(error => { note.textContent = clean(error.message, 180); });
+  }
+
   window.IndianMessageCrypto = {
-    setup, restore, ensureReady, getPublicKey, encryptForRecipients, decryptMessage,
+    setup, restore, ensureReady, getPublicKey, encryptForRecipients, decryptMessage, hasBackup,
     get isReady() { return !!privateKey; }
   };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", installSetupPanel, { once: true });
+  else installSetupPanel();
   onAuthStateChanged(auth, async user => {
     currentUser = user || null;
     privateKey = null;

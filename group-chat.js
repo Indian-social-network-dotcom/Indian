@@ -3,7 +3,7 @@ import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc, query, where,
-  onSnapshot, getDocs, orderBy, limit, serverTimestamp, arrayUnion
+  onSnapshot, getDocs, orderBy, limit, serverTimestamp, arrayUnion, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 (function () {
@@ -26,6 +26,11 @@ import {
   let groupMode = false;
   let groupMessageRows = [];
   let groupMessageSearch = "";
+  let incomingGroupJoinRequests = [];
+  let outgoingGroupJoinRequests = [];
+  let activeGroupJoinRequests = [];
+  let groupJoinUnsubscribes = [];
+  let activeGroupJoinUnsubscribe = null;
   let originalRenderConversationList = null;
   let originalOpenConversation = null;
 
@@ -36,6 +41,124 @@ import {
     const node = el("indianGroupStatus");
     if (node) node.textContent = message || "";
   };
+  const displayName = () => safe(window.profileName || currentUser?.displayName || "Indian User", 60);
+  const currentPhoto = () => safe(currentUser?.photoURL || window.profilePhotoURL || "", 2048);
+  const groupRequestId = (groupId, uid) => "join_" + groupId + "_" + uid;
+
+  function sendGroupJoinNotification(recipientUid, requestId, message) {
+    if (!recipientUid || recipientUid === currentUser?.uid) return Promise.resolve();
+    return addDoc(collection(db, "notifications"), {
+      recipientId: recipientUid, actorId: currentUser.uid,
+      message: safe(message, 500), type: "group_join_request",
+      targetId: requestId, read: false,
+      createdAt: serverTimestamp(), createdAtMs: Date.now()
+    }).catch(error => console.warn("Group join notification could not be saved:", error));
+  }
+
+  function startGroupJoinListeners(uid) {
+    groupJoinUnsubscribes.forEach(stop => { try { stop(); } catch (error) {} });
+    groupJoinUnsubscribes = [];
+    incomingGroupJoinRequests = [];
+    outgoingGroupJoinRequests = [];
+    const incoming = query(collection(db, "groupJoinRequests"), where("creatorUid", "==", uid));
+    const outgoing = query(collection(db, "groupJoinRequests"), where("requesterUid", "==", uid));
+    groupJoinUnsubscribes.push(onSnapshot(incoming, snapshot => {
+      incomingGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      refreshChatList();
+      if (groupMode) renderGroupJoinRequestItems();
+    }, error => console.warn("Incoming group join requests could not load:", error)));
+    groupJoinUnsubscribes.push(onSnapshot(outgoing, snapshot => {
+      outgoingGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      refreshChatList();
+    }, error => console.warn("Sent group join requests could not load:", error)));
+  }
+
+  async function sendGroupJoinRequest(group) {
+    if (!currentUser || !group?.id || !group.creatorUid) throw new Error("Group request ke liye sign in karein.");
+    if (group.creatorUid === currentUser.uid) throw new Error("Yeh aapka group hai.");
+    if (groupCache.some(item => item.id === group.id)) throw new Error("Aap pehle se group member hain.");
+    const id = groupRequestId(group.id, currentUser.uid);
+    const existing = outgoingGroupJoinRequests.find(item => item.id === id);
+    if (existing?.status === "pending") return;
+    const payload = {
+      groupId: group.id, groupName: safe(group.name || "Group", 60),
+      creatorUid: group.creatorUid, requesterUid: currentUser.uid,
+      requesterName: displayName(), requesterPhotoURL: currentPhoto(),
+      status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      createdAtMs: Date.now(), updatedAtMs: Date.now()
+    };
+    await setDoc(doc(db, "groupJoinRequests", id), payload);
+    await sendGroupJoinNotification(group.creatorUid, id, displayName() + " requested to join " + payload.groupName + ".");
+    setStatus("Group Chat Request bhej di gayi hai. Creator ke Accept karne ka intezar karein.");
+  }
+
+  async function decideGroupJoinRequest(request, accept) {
+    if (!currentUser || request.creatorUid !== currentUser.uid || request.status !== "pending") {
+      throw new Error("Yeh request ab pending nahi hai.");
+    }
+    const batch = writeBatch(db);
+    if (accept) {
+      batch.update(doc(db, "groups", request.groupId), {
+        members: arrayUnion(request.requesterUid),
+        updatedAt: serverTimestamp(), updatedAtMs: Date.now()
+      });
+    }
+    batch.update(doc(db, "groupJoinRequests", request.id), {
+      status: accept ? "accepted" : "declined",
+      updatedAt: serverTimestamp(), updatedAtMs: Date.now()
+    });
+    await batch.commit();
+    await sendGroupJoinNotification(request.requesterUid, request.id,
+      accept ? "Your request to join " + request.groupName + " was accepted." :
+        "Your request to join " + request.groupName + " was declined.");
+    setStatus(accept ? "Group request accept ho gayi." : "Group request decline ho gayi.");
+  }
+
+  function renderGroupJoinRequestItems() {
+    const box = el("chatMessages");
+    if (!box || !activeGroup || activeGroup.createdBy !== currentUser?.uid) return;
+    box.querySelectorAll("[data-group-join-request]").forEach(node => node.remove());
+    activeGroupJoinRequests.filter(item => item.status === "pending").forEach(request => {
+      const row = document.createElement("div");
+      row.className = "messageBubble received";
+      row.dataset.groupJoinRequest = request.id;
+      const name = document.createElement("strong");
+      name.textContent = request.requesterName || "Indian User";
+      const message = document.createElement("p");
+      message.textContent = "wants to join this group.";
+      const accept = createActionButton("Accept", async () => {
+        accept.disabled = true;
+        try { await decideGroupJoinRequest(request, true); }
+        catch(error) { setStatus("Accept nahi hua: " + safe(error?.message || error, 180)); accept.disabled = false; }
+      }, "Accept group request from " + name.textContent);
+      const decline = createActionButton("Decline", async () => {
+        decline.disabled = true;
+        try { await decideGroupJoinRequest(request, false); }
+        catch(error) { setStatus("Decline nahi hua: " + safe(error?.message || error, 180)); decline.disabled = false; }
+      }, "Decline group request from " + name.textContent);
+      if (request.requesterPhotoURL) {
+        const photo = document.createElement("img");
+        photo.src = request.requesterPhotoURL;
+        photo.alt = request.requesterName ? request.requesterName + " profile photo" : "Requester profile photo";
+        photo.width = 40; photo.height = 40; photo.style.borderRadius = "50%";
+        row.appendChild(photo);
+      }
+      row.append(name, message, accept, decline);
+      box.appendChild(row);
+    });
+  }
+
+  async function startActiveGroupJoinListener(groupId) {
+    if (activeGroupJoinUnsubscribe) activeGroupJoinUnsubscribe();
+    activeGroupJoinRequests = [];
+    if (!currentUser || activeGroup?.createdBy !== currentUser.uid) return;
+    const requestQuery = query(collection(db, "groupJoinRequests"),
+      where("groupId", "==", groupId), where("creatorUid", "==", currentUser.uid));
+    activeGroupJoinUnsubscribe = onSnapshot(requestQuery, snapshot => {
+      activeGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      renderGroupJoinRequestItems();
+    }, error => console.warn("Group requests for this chat could not load:", error));
+  }
 
   function createActionButton(label, handler, ariaLabel) {
     const button = document.createElement("button");
@@ -279,6 +402,7 @@ import {
       wrap.append(who, body, time);
       box.appendChild(wrap);
     });
+    renderGroupJoinRequestItems();
     box.scrollTop = box.scrollHeight;
   }
 
@@ -343,6 +467,8 @@ import {
       messagesUnsubscribe();
       messagesUnsubscribe = null;
     }
+    if (activeGroupJoinUnsubscribe) { activeGroupJoinUnsubscribe(); activeGroupJoinUnsubscribe = null; }
+    activeGroupJoinRequests = [];
     activeGroupId = "";
     activeGroup = null;
     groupMessageRows = [];
@@ -415,6 +541,7 @@ import {
       collection(db, "groups", groupId, "messages"),
       orderBy("createdAt", "asc")
     );
+    startActiveGroupJoinListener(groupId);
     messagesUnsubscribe = onSnapshot(messageQuery, async snapshot => {
       const rows = await Promise.all(snapshot.docs.map(async item => {
         const data = item.data() || {};
@@ -463,6 +590,10 @@ import {
         updatedAtMs: Date.now(),
         members: [currentUser.uid],
         admins: [currentUser.uid]
+      });
+      await setDoc(doc(db, "publicGroupDirectory", ref.id), {
+        groupId: ref.id, name, creatorUid: currentUser.uid,
+        photoURL: "", createdAt: serverTimestamp(), updatedAtMs: Date.now()
       });
       if (input) input.value = "";
       const details = el("indianCreateGroupDetails");
@@ -617,37 +748,61 @@ import {
     const term = String(input.value || "").trim().toLowerCase();
     area.replaceChildren();
     if (!term) { area.hidden = true; return; }
-    const matches = groupCache.filter(group =>
-      String(group.name || "").toLowerCase().includes(term)
-    );
     area.hidden = false;
     const heading = document.createElement("h3");
     heading.textContent = "Matching groups";
     area.appendChild(heading);
-    if (!matches.length) {
-      const empty = document.createElement("p");
-      empty.textContent = "No matching groups found.";
-      area.appendChild(empty);
-      return;
-    }
-    matches.forEach(group => {
-      const item = document.createElement("div");
-      item.className = "conversationCard";
-      const name = document.createElement("strong");
-      name.textContent = group.name || "Unnamed group";
-      const count = document.createElement("span");
-      count.textContent = " — " + (Array.isArray(group.members) ? group.members.length : 0) + " members";
-      const button = createActionButton("Open Group Chat", () => {
-        const layout = el("messagesLayout");
-        const results = el("messageUserResults");
-        if (layout) layout.style.display = "";
-        if (results) { results.hidden = true; results.replaceChildren(); }
-        area.hidden = true;
-        input.value = "";
-        openGroup(group.id);
-      }, "Open group chat " + (group.name || "Unnamed group"));
-      item.append(name, count, button);
-      area.appendChild(item);
+    const loading = document.createElement("p");
+    loading.textContent = "Searching group names…";
+    area.appendChild(loading);
+    getDocs(collection(db, "publicGroupDirectory")).then(snapshot => {
+      if (safe(input.value, 80).toLowerCase() !== term) return;
+      area.replaceChildren(heading);
+      const matches = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }))
+        .filter(group => safe(group.name, 60).toLowerCase().includes(term)).slice(0, 20);
+      if (!matches.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "No matching groups found.";
+        area.appendChild(empty);
+        return;
+      }
+      matches.forEach(group => {
+        const item = document.createElement("div");
+        item.className = "conversationCard";
+        const name = document.createElement("strong");
+        name.textContent = group.name || "Unnamed group";
+        const avatar = document.createElement("span");
+        avatar.textContent = "👥";
+        if (group.photoURL) {
+          const photo = document.createElement("img");
+          photo.src = group.photoURL; photo.alt = ""; photo.width = 44; photo.height = 44;
+          avatar.replaceChildren(photo);
+        }
+        const isMember = groupCache.some(joined => joined.id === group.id);
+        const pending = outgoingGroupJoinRequests.find(request =>
+          request.groupId === group.id && request.status === "pending");
+        const button = createActionButton(
+          isMember ? "Open Group Chat" : pending ? "Request Sent" : "Start Group Chat Request",
+          async () => {
+            if (isMember) {
+              const layout = el("messagesLayout"), results = el("messageUserResults");
+              if (layout) layout.style.display = "";
+              if (results) { results.hidden = true; results.replaceChildren(); }
+              area.hidden = true; input.value = ""; openGroup(group.id);
+            } else {
+              button.disabled = true;
+              try { await sendGroupJoinRequest(group); button.textContent = "Request Sent"; }
+              catch(error) { setStatus("Group request nahi bheji gayi: " + safe(error?.message || error, 180)); button.disabled = false; }
+            }
+          },
+          (isMember ? "Open group chat " : "Request to join ") + (group.name || "Unnamed group")
+        );
+        if (pending) button.disabled = true;
+        item.append(avatar, name, button);
+        area.appendChild(item);
+      });
+    }).catch(error => {
+      loading.textContent = "Group search error: " + safe(error?.message || error, 160);
     });
   }
 
@@ -672,6 +827,10 @@ import {
     if (nextUid !== previousUid) {
       if (groupsUnsubscribe) groupsUnsubscribe();
       groupsUnsubscribe = null;
+      groupJoinUnsubscribes.forEach(stop => { try { stop(); } catch (error) {} });
+      groupJoinUnsubscribes = [];
+      incomingGroupJoinRequests = [];
+      outgoingGroupJoinRequests = [];
       clearGroupMessageListeners();
       closeGroupMode();
       groupCache = [];
@@ -687,6 +846,7 @@ import {
       return;
     }
 
+    startGroupJoinListeners(currentUser.uid);
     if (groupsUnsubscribe) groupsUnsubscribe();
     groupsUnsubscribe = null;
     const membershipQuery = query(

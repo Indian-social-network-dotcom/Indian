@@ -7061,10 +7061,13 @@ async function indianSaveCallChatLog(call){
   if(!call || call.role !== "caller" || !firebaseDb || !firebaseCurrentUser || !call.remoteUid) return null;
   try{
     const callText = call.callType === "video" ? "📹 Video call" : "📞 Voice call";
+    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages key is not ready.");
+    const encryptedCallText=await window.IndianMessageCrypto.encryptForRecipients({text:callText},[call.remoteUid]);
     const messageRef = await addDoc(collection(firebaseDb, "messages"), {
       senderId: firebaseCurrentUser.uid,
       receiverId: call.remoteUid,
-      text: callText,
+      text: "",
+      e2ee: encryptedCallText,
       edited: false,
       read: false,
       createdAt: serverTimestamp(),
@@ -7534,10 +7537,13 @@ else{
      "Category: "+category+"\n"+
      "Problem: "+problem+"\n"+
      "Help Request ID: "+clean(requestId,120);
+   if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+   const encryptedHelpText=await window.IndianMessageCrypto.encryptForRecipients({text:messageText.slice(0,2000)},[String(helperUid)]);
    const messageRef=await addDoc(collection(db,"messages"),{
      senderId:currentUser.uid,
      receiverId:String(helperUid),
-     text:messageText.slice(0,2000),
+     text:"",
+     e2ee:encryptedHelpText,
      systemType:"help_request_accepted",
      helpRequestId:String(requestId),
      edited:false,

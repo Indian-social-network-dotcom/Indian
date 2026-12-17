@@ -198,7 +198,15 @@ import {
     input.style.cssText = "display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0;";
     const send = createActionButton("Send", sendGroupMessage, "Send group message");
     send.id = "indianUnifiedGroupSend";
-    input.addEventListener("input", () => { send.hidden = !input.value.trim(); send.style.display = send.hidden ? "none" : "flex"; });
+    const syncGroupSendVisibility = () => {
+      const hasAttachment = !!window.getIndianSelectedMessageAttachment?.();
+      send.hidden = !(input.value.trim() || hasAttachment);
+      send.style.display = send.hidden ? "none" : "flex";
+    };
+    input.addEventListener("input", syncGroupSendVisibility);
+    ["messagePhotoInput", "messageVideoInput"].forEach(id => {
+      el(id)?.addEventListener("change", syncGroupSendVisibility);
+    });
     send.hidden = true;
     input.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
@@ -445,9 +453,40 @@ import {
       who.textContent = message.senderName || "Indian User";
       const body = document.createElement("p");
       body.textContent = message.text || "";
+      wrap.append(who, body);
+      if (message.attachment) {
+        const attachment = message.attachment;
+        const media = attachment.type === "video" ? document.createElement("video") : document.createElement("img");
+        media.className = attachment.type === "video" ? "messageAttachmentVideo" : "messageAttachmentImage";
+        if (attachment.type === "video") {
+          media.controls = true; media.playsInline = true; media.preload = "metadata";
+          media.setAttribute("aria-label", "Group video attachment: " + safe(attachment.name || "video", 180));
+        } else {
+          media.alt = "Group photo attachment: " + safe(attachment.name || "photo", 180);
+          media.tabIndex = 0; media.style.cursor = "pointer";
+          media.addEventListener("click", () => { if (media.src) window.openIndianPhoto?.(media.src, media.alt); });
+        }
+        if (attachment.localBlobUrl || attachment.encrypted !== true) {
+          media.src = attachment.localBlobUrl || attachment.url;
+        }
+        wrap.appendChild(media);
+        if (attachment.encrypted === true && attachment.crypto && !attachment.localBlobUrl && !attachment.decrypting) {
+          attachment.decrypting = true;
+          const loading = document.createElement("small");
+          loading.textContent = "Decrypting secure attachment…";
+          wrap.appendChild(loading);
+          window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+            attachment.localBlobUrl = URL.createObjectURL(blob);
+            media.src = attachment.localBlobUrl;
+            loading.remove();
+          }).catch(error => {
+            loading.textContent = "Secure attachment unavailable. Restore Recovery Code. " + safe(error?.message || error, 120);
+          }).finally(() => { attachment.decrypting = false; });
+        }
+      }
       const time = document.createElement("small");
       time.textContent = message.createdAt?.toDate ? message.createdAt.toDate().toLocaleString() : "";
-      wrap.append(who, body, time);
+      wrap.append(time);
       box.appendChild(wrap);
     });
     renderGroupJoinRequestItems();
@@ -497,7 +536,8 @@ import {
       groupText.style.setProperty("display", "block", "important");
     }
     if (groupSend) {
-      groupSend.hidden = !(groupText && groupText.value.trim());
+      const hasGroupAttachment = !!window.getIndianSelectedMessageAttachment?.();
+      groupSend.hidden = !(groupText && groupText.value.trim()) && !hasGroupAttachment;
       groupSend.style.display = groupSend.hidden ? "none" : "flex";
     }
     const groupLabel = document.querySelector('label[for="indianUnifiedGroupText"]');
@@ -605,7 +645,8 @@ import {
         if (!data.e2ee) return { id: item.id, ...data };
         try {
           const decoded = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
-          return { id: item.id, ...data, text: safe(decoded?.text, 2000), encryptionError: false };
+          return { id: item.id, ...data, text: safe(decoded?.text, 2000),
+            attachment: decoded?.attachment || null, encryptionError: false };
         } catch (error) {
           console.warn("Indian group encrypted message could not be decrypted:", error);
           return { id: item.id, ...data, text: "Encrypted message — restore your Recovery Code on this device.", encryptionError: true };
@@ -747,7 +788,8 @@ import {
     if (!currentUser || !activeGroupId || !groupMode) return;
     const input = el("indianUnifiedGroupText");
     const message = safe(input?.value, 2000);
-    if (!message) return;
+    const selectedAttachment = window.getIndianSelectedMessageAttachment?.() || null;
+    if (!message && !selectedAttachment) return;
     const send = el("indianUnifiedGroupSend");
     if (send) send.disabled = true;
     try {
@@ -756,16 +798,27 @@ import {
       }
       const recipients = Array.from(new Set((activeGroup?.members || []).filter(uid => typeof uid === "string" && uid)));
       if (!recipients.includes(currentUser.uid)) recipients.push(currentUser.uid);
-      const e2ee = await window.IndianMessageCrypto.encryptForRecipients({ text: message }, recipients);
+      const attachment = selectedAttachment
+        ? await window.uploadIndianMessageAttachment(selectedAttachment.file, selectedAttachment.type, recipients)
+        : null;
+      const e2ee = await window.IndianMessageCrypto.encryptForRecipients({
+        text: message,
+        attachment: attachment ? {
+          type: attachment.type, name: attachment.name, url: attachment.url,
+          publicId: attachment.publicId, encrypted: true, crypto: attachment.crypto
+        } : null
+      }, recipients);
       await addDoc(collection(db, "groups", activeGroupId, "messages"), {
         senderId: currentUser.uid,
         senderName: safe(currentUser.displayName || currentUser.email || "Indian User", 60),
         senderPhotoURL: currentPhoto(),
         text: "",
         e2ee,
-        createdAt: serverTimestamp()
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
       });
       if (input) input.value = "";
+      window.clearIndianSelectedMessageAttachment?.();
       if (send) { send.hidden = true; send.style.display = "none"; }
       if (typeof window.indianUpdateChatSendVisibility === "function") window.indianUpdateChatSendVisibility();
       setStatus("");

@@ -579,7 +579,9 @@ service cloud.firestore {
                     && requestId == 'request_' + request.auth.uid + '_' + request.resource.data.recipientUid
                     && request.resource.data.keys().hasAll([
                       'senderUid', 'recipientUid', 'senderName', 'recipientName',
-                      'status', 'declineCount', 'createdAt', 'updatedAt'
+                      'senderPhotoURL', 'recipientPhotoURL',
+                      'status', 'declineCount', 'createdAt', 'updatedAt',
+                      'createdAtMs', 'updatedAtMs'
                     ])
                     && request.resource.data.keys().hasOnly([
                       'senderUid', 'recipientUid', 'senderName', 'recipientName',
@@ -595,6 +597,16 @@ service cloud.firestore {
                     && request.resource.data.recipientName is string
                     && request.resource.data.recipientName.size() >= 1
                     && request.resource.data.recipientName.size() <= 60
+                    && (!('senderPhotoURL' in request.resource.data)
+                        || (request.resource.data.senderPhotoURL is string
+                            && request.resource.data.senderPhotoURL.size() <= 2048))
+                    && (!('recipientPhotoURL' in request.resource.data)
+                        || (request.resource.data.recipientPhotoURL is string
+                            && request.resource.data.recipientPhotoURL.size() <= 2048))
+                    && (!('createdAtMs' in request.resource.data)
+                        || request.resource.data.createdAtMs is number)
+                    && (!('updatedAtMs' in request.resource.data)
+                        || request.resource.data.updatedAtMs is number)
                     && request.resource.data.status == 'pending'
                     && request.resource.data.declineCount == 0
                     && request.resource.data.createdAt == request.time
@@ -605,6 +617,8 @@ service cloud.firestore {
                     && request.resource.data.recipientUid == resource.data.recipientUid
                     && request.resource.data.senderName == resource.data.senderName
                     && request.resource.data.recipientName == resource.data.recipientName
+                    && request.resource.data.get('senderPhotoURL', '') == resource.data.get('senderPhotoURL', '')
+                    && request.resource.data.get('recipientPhotoURL', '') == resource.data.get('recipientPhotoURL', '')
                     && (
                       // Sender may retry only after a decline, and only before the third decline.
                       (

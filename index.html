@@ -3036,6 +3036,40 @@ function deleteMessage(personId, messageIndex){
     renderConversationList();
 }
 
+async function validateIndianOfficeDocumentPackage(file,ext){
+    const tailStart=Math.max(0,file.size-65557);
+    const tail=new Uint8Array(await file.slice(tailStart).arrayBuffer());
+    const view=new DataView(tail.buffer,tail.byteOffset,tail.byteLength);
+    let eocd=-1;
+    for(let i=tail.length-22;i>=Math.max(0,tail.length-65557);i--){
+        if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}
+    }
+    if(eocd<0)return false;
+    const entries=view.getUint16(eocd+10,true);
+    const directorySize=view.getUint32(eocd+12,true);
+    const directoryOffset=view.getUint32(eocd+16,true);
+    if(!entries||entries>20000||directorySize>file.size||directoryOffset+directorySize>file.size)return false;
+    const directory=new Uint8Array(await file.slice(directoryOffset,directoryOffset+directorySize).arrayBuffer());
+    const dv=new DataView(directory.buffer,directory.byteOffset,directory.byteLength);
+    const names=[];
+    let pos=0;
+    for(let i=0;i<entries;i++){
+        if(pos+46>directory.length||dv.getUint32(pos,true)!==0x02014b50)return false;
+        const nameLength=dv.getUint16(pos+28,true),extraLength=dv.getUint16(pos+30,true),commentLength=dv.getUint16(pos+32,true);
+        if(pos+46+nameLength+extraLength+commentLength>directory.length)return false;
+        const name=new TextDecoder("utf-8",{fatal:false}).decode(directory.slice(pos+46,pos+46+nameLength)).replace(/\\/g,"/");
+        names.push(name.toLowerCase());
+        pos+=46+nameLength+extraLength+commentLength;
+    }
+    if(names.some(name=>/vbaProject\\.bin$|(^|\\/)activeX\\//i.test(name)))return false;
+    if(names.some(name=>/(^|\\/)(embeddings|oleobjects)\\//i.test(name)))return false;
+    if(!names.includes("[content_types].xml"))return false;
+    if(ext==="docx")return names.includes("word/document.xml");
+    if(ext==="xlsx")return names.includes("xl/workbook.xml");
+    if(ext==="pptx")return names.includes("ppt/presentation.xml");
+    return false;
+}
+
 async function validateIndianMessageAttachment(file,type){
     const name=String(file.name||"").toLowerCase();
     const ext=(name.match(/\.([a-z0-9]+)$/)||[])[1]||"";
@@ -3059,7 +3093,7 @@ async function validateIndianMessageAttachment(file,type){
         if(!(mp3||wav||ogg))throw new Error("Sirf asli MP3, WAV ya OGG audio allowed hai.");
     }else{
         const pdf=ext==="pdf"&&ascii(0,5)==="%PDF-";
-        const office=starts([80,75,3,4])&&["docx","xlsx","pptx"].includes(ext);
+        const office=["docx","xlsx","pptx"].includes(ext)&&starts([80,75,3,4])&&await validateIndianOfficeDocumentPackage(file,ext);
         let textFile=false;
         if(ext==="txt"||ext==="csv"){
             try{const sample=new Uint8Array(await file.slice(0,4096).arrayBuffer());textFile=!sample.includes(0);new TextDecoder("utf-8",{fatal:true}).decode(sample);}catch(_){textFile=false;}

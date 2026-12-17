@@ -3004,6 +3004,19 @@ async function uploadIndianMessageAttachment(file, type, recipientUids){
         crypto:encrypted.metadata
     };
 }
+window.uploadIndianMessageAttachment = uploadIndianMessageAttachment;
+window.getIndianSelectedMessageAttachment = function(){
+    if(selectedMessageVideo) return {file:selectedMessageVideo,type:"video"};
+    if(selectedMessagePhoto) return {file:selectedMessagePhoto,type:"image"};
+    return null;
+};
+window.clearIndianSelectedMessageAttachment = function(){
+    selectedMessagePhoto = null; selectedMessageVideo = null;
+    const photo = document.getElementById("messagePhotoInput");
+    const video = document.getElementById("messageVideoInput");
+    if(photo) photo.value = ""; if(video) video.value = "";
+    updateMessageAttachmentLabels();
+};
 
 async function sendMessage(){
     // Prevent rapid double-click / Enter+click duplicate sends without changing the existing send flow.
@@ -6092,8 +6105,17 @@ async function updateFirestoreMessage(message){
     if(!firebaseDb || !message || !message.firestoreId) return false;
     const peerUid=message.senderUid===firebaseCurrentUser.uid?message.receiverUid:message.senderUid;
     if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup zaroori hai.");
+    const oldAttachment = message.attachment || null;
+    const safeAttachment = oldAttachment && oldAttachment.url ? {
+        type:oldAttachment.type==="video"?"video":"image",
+        name:sanitizePlainText(oldAttachment.name||"attachment",180),
+        url:oldAttachment.url,
+        publicId:sanitizePlainText(oldAttachment.publicId||"",240),
+        encrypted:oldAttachment.encrypted===true,
+        crypto:oldAttachment.encrypted===true && oldAttachment.crypto ? oldAttachment.crypto : null
+    } : null;
     const e2ee=await window.IndianMessageCrypto.encryptForRecipients({
-        text:sanitizePlainText(message.text,2000),replyTo:message.replyTo||null,poll:message.poll||null,attachment:message.attachment||null
+        text:sanitizePlainText(message.text,2000),replyTo:message.replyTo||null,poll:message.poll||null,attachment:safeAttachment
     },[peerUid]);
     await updateDoc(doc(firebaseDb, "messages", message.firestoreId), {text:"",e2ee:e2ee,edited:true});
     return true;

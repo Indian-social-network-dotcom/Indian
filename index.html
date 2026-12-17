@@ -1932,6 +1932,10 @@ function renderConversationList(){
         const card = document.createElement("div");
         card.className = "conversationCard";
         card.dataset.personId = String(person.id);
+        card.dataset.activityMs = String(Math.max(
+            latest ? Number(latest.timestampValue) || 0 : 0,
+            Number(person.latestMessageAtMs) || 0
+        ));
 
         const header = document.createElement("div");
         header.className = "conversationHeader";
@@ -2053,7 +2057,79 @@ function renderConversationList(){
         container.appendChild(card);
     });
 
-    if(sortedPeople.length === 0){
+    const requestRows = typeof window.indianGetChatRequestRows === "function"
+        ? window.indianGetChatRequestRows() : [];
+    requestRows.forEach(function(request){
+        const card = document.createElement("div");
+        card.className = "conversationCard indianUnifiedChatRequest";
+        card.dataset.activityMs = String(Number(request.activityMs) || 0);
+        const header = document.createElement("div");
+        header.className = "conversationHeader";
+        const avatar = document.createElement("div");
+        avatar.className = "personAvatar";
+        if(request.personPhotoURL){
+            const image = document.createElement("img");
+            image.src = request.personPhotoURL;
+            image.alt = "";
+            image.loading = "lazy";
+            avatar.appendChild(image);
+        }else{
+            avatar.textContent = "👤";
+        }
+        const info = document.createElement("div");
+        info.className = "conversationInfo";
+        const name = document.createElement("div");
+        name.className = "conversationName";
+        name.textContent = request.personName || "Indian User";
+        const preview = document.createElement("div");
+        preview.className = "conversationPreview";
+        preview.textContent = request.direction === "incoming" ? "Chat Request" : "Not Accepted";
+        info.append(name, preview);
+        header.append(avatar, info);
+        if(request.direction === "incoming"){
+            const actions = document.createElement("div");
+            actions.className = "indian-chat-request-row";
+            const accept = document.createElement("button");
+            accept.type = "button";
+            accept.className = "action";
+            accept.textContent = "Accept";
+            accept.setAttribute("aria-label", "Accept chat request from " + (request.personName || "Indian User"));
+            accept.addEventListener("click", async function(){
+                accept.disabled = true;
+                try { await window.indianAcceptChatRequest(request); }
+                catch(error) { const status = document.getElementById("indianChatRequestStatus") || document.getElementById("firebaseMessageStatus"); if(status) status.textContent = "Accept nahi hua: " + String(error && error.message || error).slice(0,180); }
+                finally { if(typeof window.renderConversationList === "function") window.renderConversationList(); }
+            });
+            const decline = document.createElement("button");
+            decline.type = "button";
+            decline.className = "action";
+            decline.textContent = "Decline";
+            decline.setAttribute("aria-label", "Decline chat request from " + (request.personName || "Indian User"));
+            decline.addEventListener("click", async function(){
+                decline.disabled = true;
+                try { await window.indianDeclineChatRequest(request); }
+                catch(error) { const status = document.getElementById("indianChatRequestStatus") || document.getElementById("firebaseMessageStatus"); if(status) status.textContent = "Decline nahi hua: " + String(error && error.message || error).slice(0,180); }
+                finally { if(typeof window.renderConversationList === "function") window.renderConversationList(); }
+            });
+            actions.append(accept, decline);
+            card.append(header, actions);
+        }else{
+            const state = document.createElement("span");
+            state.className = "action";
+            state.textContent = "Not Accepted";
+            state.setAttribute("aria-disabled", "true");
+            state.tabIndex = -1;
+            header.appendChild(state);
+            card.appendChild(header);
+        }
+        container.appendChild(card);
+    });
+
+    Array.from(container.querySelectorAll(":scope > .conversationCard"))
+        .sort(function(a,b){ return (Number(b.dataset.activityMs)||0) - (Number(a.dataset.activityMs)||0); })
+        .forEach(function(card){ container.appendChild(card); });
+
+    if(sortedPeople.length === 0 && requestRows.length === 0){
         const empty = document.createElement("p");
         empty.textContent = "No conversations found.";
         empty.tabIndex = 0;
@@ -8015,17 +8091,18 @@ else{
         window.addFirebasePeopleToIndian([profile]);
         person=findPerson(profile);
       }
-      var row=document.createElement('button');row.type='button';row.className='indian-message-search-result';
-      row.setAttribute('aria-label','Open chat with '+String(profile.displayName||'Indian user'));
+      var row=document.createElement('div');row.className='indian-message-search-result';
       var avatar=document.createElement('span');avatar.className='indian-message-search-avatar';
       if(profile.photoURL){var img=document.createElement('img');img.src=String(profile.photoURL);img.alt='';img.loading='lazy';avatar.appendChild(img);}
       else{avatar.textContent='👤';}
       var name=document.createElement('span');name.className='indian-message-search-name';name.textContent=String(profile.displayName||'Indian user');
       row.append(avatar,name);
-      row.addEventListener('click',function(){
-        if(person && typeof window.openConversation==='function'){window.openConversation(person.id);}
-        else{out.textContent='This user chat is not ready yet. Please try again in a moment.';}
-      });
+      if(person && typeof window.createIndianChatRequestButton==='function'){
+        row.appendChild(window.createIndianChatRequestButton(person));
+      }else{
+        var unavailable=actionButton('Chat unavailable','Chat unavailable for '+name.textContent,function(){});
+        unavailable.disabled=true;row.appendChild(unavailable);
+      }
       out.appendChild(row);
     });
   };

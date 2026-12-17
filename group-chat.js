@@ -263,7 +263,13 @@ import {
       const avatar = document.createElement("div");
       avatar.className = "personAvatar";
       avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = "👥";
+      if (group.photoURL) {
+        const image = document.createElement("img");
+        image.src = group.photoURL; image.alt = ""; image.loading = "lazy";
+        avatar.appendChild(image);
+      } else {
+        avatar.textContent = "👥";
+      }
 
       const info = document.createElement("div");
       info.className = "conversationInfo";
@@ -310,7 +316,8 @@ import {
 
     const cards = Array.from(list.querySelectorAll(".conversationCard"));
     const cardTime = card => {
-      if (card.dataset.groupJoinOutgoing) return Number(card.dataset.activityMs) || 0;
+      if (card.dataset.activityMs && !card.dataset.personId && !card.dataset.indianGroupId)
+        return Number(card.dataset.activityMs) || 0;
       const groupId = card.dataset.indianGroupId;
       if (groupId) {
         const item = groupCache.find(group => group.id === groupId);

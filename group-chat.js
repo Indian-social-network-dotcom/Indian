@@ -31,6 +31,9 @@ import {
   let incomingGroupJoinRequests = [];
   let outgoingGroupJoinRequests = [];
   let activeGroupJoinRequests = [];
+  let incomingGroupJoinReady = false;
+  let outgoingGroupJoinReady = false;
+  let groupJoinRequestsReady = false;
   let groupJoinUnsubscribes = [];
   let activeGroupJoinUnsubscribe = null;
   let originalRenderConversationList = null;
@@ -87,15 +90,22 @@ import {
     groupJoinUnsubscribes = [];
     incomingGroupJoinRequests = [];
     outgoingGroupJoinRequests = [];
+    incomingGroupJoinReady = false;
+    outgoingGroupJoinReady = false;
+    groupJoinRequestsReady = false;
     const incoming = query(collection(db, "groupJoinRequests"), where("creatorUid", "==", uid));
     const outgoing = query(collection(db, "groupJoinRequests"), where("requesterUid", "==", uid));
     groupJoinUnsubscribes.push(onSnapshot(incoming, snapshot => {
       incomingGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      incomingGroupJoinReady = true;
+      groupJoinRequestsReady = incomingGroupJoinReady && outgoingGroupJoinReady;
       refreshChatList();
       if (groupMode) renderGroupJoinRequestItems();
     }, error => console.warn("Incoming group join requests could not load:", error)));
     groupJoinUnsubscribes.push(onSnapshot(outgoing, snapshot => {
       outgoingGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      outgoingGroupJoinReady = true;
+      groupJoinRequestsReady = incomingGroupJoinReady && outgoingGroupJoinReady;
       refreshChatList();
     }, error => console.warn("Sent group join requests could not load:", error)));
   }
@@ -1024,7 +1034,7 @@ import {
         const pending = outgoingGroupJoinRequests.find(request =>
           request.groupId === group.id && request.status === "pending");
         const button = createActionButton(
-          isMember ? "Open Group Chat" : pending ? "Request Sent" : "Start Group Chat Request",
+          isMember ? "Open Group Chat" : !groupJoinRequestsReady ? "Loading Requests…" : pending ? "Request Sent" : "Start Group Chat Request",
           async () => {
             if (isMember) {
               const layout = el("messagesLayout"), results = el("messageUserResults");
@@ -1039,7 +1049,7 @@ import {
           },
           (isMember ? "Open group chat " : "Request to join ") + (group.name || "Unnamed group")
         );
-        if (pending) button.disabled = true;
+        if (pending || !groupJoinRequestsReady) button.disabled = true;
         item.append(avatar, name, button);
         area.appendChild(item);
       });
@@ -1073,6 +1083,9 @@ import {
       groupJoinUnsubscribes = [];
       incomingGroupJoinRequests = [];
       outgoingGroupJoinRequests = [];
+      incomingGroupJoinReady = false;
+      outgoingGroupJoinReady = false;
+      groupJoinRequestsReady = false;
       clearGroupMessageListeners();
       closeGroupMode();
       groupCache = [];

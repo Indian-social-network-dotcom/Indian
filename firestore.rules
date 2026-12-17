@@ -781,8 +781,23 @@ service cloud.firestore {
                     && request.resource.data.senderId == request.auth.uid
                     && request.resource.data.receiverId is string
                     && request.resource.data.receiverId != request.auth.uid
-                    && request.resource.data.text is string
-                    && request.resource.data.text.size() <= 2000
+                    && (
+                      (
+                        request.resource.data.e2ee is map
+                        && request.resource.data.e2ee.version == 1
+                        && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+                        && request.resource.data.e2ee.senderPublicKey is map
+                        && request.resource.data.e2ee.payloadIv is string
+                        && request.resource.data.e2ee.ciphertext is string
+                        && request.resource.data.e2ee.keyEnvelopes is map
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, request.resource.data.receiverId])
+                        && request.resource.data.text == ''
+                      )
+                      || (
+                        request.resource.data.text is string
+                        && request.resource.data.text.size() <= 2000
+                      )
+                    )
                     && (
                       hasAcceptedChatConnection(request.auth.uid, request.resource.data.receiverId)
                       || validFriendRequestMessage()
@@ -804,8 +819,21 @@ service cloud.firestore {
                     && request.resource.data.text is string
                     && request.resource.data.text.size() <= 2000
                     && request.resource.data.edited is bool
+                    && (
+                      !request.resource.data.keys().hasAny(['e2ee'])
+                      || (
+                        request.resource.data.e2ee is map
+                        && request.resource.data.e2ee.version == 1
+                        && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+                        && request.resource.data.e2ee.senderPublicKey is map
+                        && request.resource.data.e2ee.payloadIv is string
+                        && request.resource.data.e2ee.ciphertext is string
+                        && request.resource.data.e2ee.keyEnvelopes is map
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, resource.data.receiverId])
+                      )
+                    )
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['text', 'edited', 'scheduledNotificationId']);
+                         .hasOnly(['text', 'e2ee', 'edited', 'scheduledNotificationId']);
 
       allow delete: if signedIn()
                     && resource.data.senderId == request.auth.uid;

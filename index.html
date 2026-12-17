@@ -2529,7 +2529,7 @@ function renderChat(personId){
 
                 const attachmentName = document.createElement("div");
                 attachmentName.className = "messageAttachmentName";
-                attachmentName.textContent = (message.attachment.type === "image" ? "Photo: " : "Video: ") + message.attachment.name;
+                attachmentName.textContent = ({image:"Photo: ",video:"Video: ",audio:"Audio: ",document:"Document: "}[message.attachment.type] || "Attachment: ") + message.attachment.name;
                 attachmentWrap.appendChild(attachmentName);
 
                 const attachment = message.attachment;
@@ -3169,7 +3169,7 @@ async function sendMessageCore(){
     let attachment = null;
 
     if(!text && !attachmentFile){
-        alert("Please write a message or attach a photo/video first.");
+        alert("Please write a message or attach a supported file first.");
         textBox.focus();
         return;
     }
@@ -6099,7 +6099,7 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
     if(!recipientUid) return null;
 
     const safeText = sanitizePlainText(text, 2000);
-    if(!safeText && !attachment) throw new Error("Write a message or attach a photo/video.");
+    if(!safeText && !attachment) throw new Error("Write a message or attach a supported file.");
 
     const payload = {
         senderId: firebaseCurrentUser.uid,

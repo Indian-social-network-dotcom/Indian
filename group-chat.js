@@ -250,7 +250,7 @@ import {
     const list = el("conversationList");
     if (!list) return;
 
-    list.querySelectorAll("[data-indian-group-id]").forEach(node => node.remove());
+    list.querySelectorAll("[data-indian-group-id], [data-group-join-outgoing]").forEach(node => node.remove());
     groupCache.forEach(group => {
       const card = document.createElement("div");
       card.className = "conversationCard";

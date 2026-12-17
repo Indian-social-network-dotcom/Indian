@@ -1362,6 +1362,13 @@ function handleNotificationClick(notifId) {
         } else {
             openMessages();
         }
+    } else if (notif.targetType === "chat_request") {
+        openMessages();
+    } else if (notif.targetType === "group_join_request") {
+        openMessages();
+        if (notif.targetId && typeof window.openIndianGroupJoinRequest === "function") {
+            window.openIndianGroupJoinRequest(String(notif.targetId));
+        }
     } else {
         scrollToPosts();
     }

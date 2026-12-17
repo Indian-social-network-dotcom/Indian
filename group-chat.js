@@ -876,6 +876,20 @@ import {
     groupMessageSearch = safe(value,120).toLowerCase();
     renderGroupMessages(groupMessageRows);
   };
+  window.openIndianGroupJoinRequest = async function(requestId) {
+    let request = incomingGroupJoinRequests.find(item => item.id === requestId) ||
+      outgoingGroupJoinRequests.find(item => item.id === requestId);
+    if (!request) {
+      try {
+        const snap = await getDoc(doc(db, "groupJoinRequests", requestId));
+        if (snap.exists()) request = { id: snap.id, ...(snap.data() || {}) };
+      } catch (error) { console.warn("Group request notification target could not load:", error); }
+    }
+    if (!request) return;
+    const group = groupCache.find(item => item.id === request.groupId);
+    if (group && request.creatorUid === currentUser?.uid) openGroup(group.id);
+    else if (group && request.requesterUid === currentUser?.uid && request.status === "accepted") openGroup(group.id);
+  };
   window.indianCloseGroupMode = closeGroupMode;
 
   function ensureGroupSearchResults() {

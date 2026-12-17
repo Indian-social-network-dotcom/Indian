@@ -757,11 +757,16 @@ import {
         members: [currentUser.uid],
         admins: [currentUser.uid]
       });
-      await setDoc(doc(db, "publicGroupDirectory", ref.id), {
-        groupId: ref.id, name, creatorUid: currentUser.uid,
-        photoURL: "", createdAt: serverTimestamp(), updatedAtMs: Date.now()
-      });
       publicDirectorySynced.add(ref.id);
+      try {
+        await setDoc(doc(db, "publicGroupDirectory", ref.id), {
+          groupId: ref.id, name, creatorUid: currentUser.uid,
+          photoURL: "", createdAt: serverTimestamp(), updatedAtMs: Date.now()
+        });
+      } catch (directoryError) {
+        publicDirectorySynced.delete(ref.id);
+        throw directoryError;
+      }
       if (input) input.value = "";
       const details = el("indianCreateGroupDetails");
       if (details) details.open = false;

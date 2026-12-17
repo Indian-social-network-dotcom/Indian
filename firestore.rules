@@ -248,8 +248,8 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       function validNotificationCreate() {
         return request.resource.data.keys().hasAll([
-                 'recipientId', 'actorId', 'message', 'type', 'targetId',
-                 'read', 'createdAt', 'createdAtMs'
+                 'recipientId', 'actorId', 'actorName', 'actorPhotoURL',
+                 'message', 'type', 'targetId', 'read', 'createdAt', 'createdAtMs'
                ])
                && request.resource.data.keys().hasOnly([
                  'recipientId', 'actorId', 'message', 'type', 'targetId',
@@ -259,6 +259,12 @@ service cloud.firestore {
                && request.resource.data.recipientId.size() > 0
                && request.resource.data.recipientId.size() <= 128
                && request.resource.data.actorId == request.auth.uid
+               && (!('actorName' in request.resource.data)
+                   || (request.resource.data.actorName is string
+                       && request.resource.data.actorName.size() <= 60))
+               && (!('actorPhotoURL' in request.resource.data)
+                   || (request.resource.data.actorPhotoURL is string
+                       && request.resource.data.actorPhotoURL.size() <= 2048))
                && request.resource.data.message is string
                && request.resource.data.message.size() <= 500
                && request.resource.data.type is string

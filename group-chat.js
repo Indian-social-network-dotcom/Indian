@@ -415,8 +415,19 @@ import {
       collection(db, "groups", groupId, "messages"),
       orderBy("createdAt", "asc")
     );
-    messagesUnsubscribe = onSnapshot(messageQuery, snapshot => {
-      renderGroupMessages(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
+    messagesUnsubscribe = onSnapshot(messageQuery, async snapshot => {
+      const rows = await Promise.all(snapshot.docs.map(async item => {
+        const data = item.data() || {};
+        if (!data.e2ee) return { id: item.id, ...data };
+        try {
+          const decoded = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
+          return { id: item.id, ...data, text: safe(decoded?.text, 2000), encryptionError: false };
+        } catch (error) {
+          console.warn("Indian group encrypted message could not be decrypted:", error);
+          return { id: item.id, ...data, text: "Encrypted message — restore your Recovery Code on this device.", encryptionError: true };
+        }
+      }));
+      renderGroupMessages(rows);
       setStatus("");
     }, error => {
       console.error("Indian group messages read error", error);
@@ -552,10 +563,17 @@ import {
     const send = el("indianUnifiedGroupSend");
     if (send) send.disabled = true;
     try {
+      if (!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) {
+        throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+      }
+      const recipients = Array.from(new Set((activeGroup?.members || []).filter(uid => typeof uid === "string" && uid)));
+      if (!recipients.includes(currentUser.uid)) recipients.push(currentUser.uid);
+      const e2ee = await window.IndianMessageCrypto.encryptForRecipients({ text: message }, recipients);
       await addDoc(collection(db, "groups", activeGroupId, "messages"), {
         senderId: currentUser.uid,
         senderName: safe(currentUser.displayName || currentUser.email || "Indian User", 60),
-        text: message,
+        text: "",
+        e2ee,
         createdAt: serverTimestamp()
       });
       if (input) input.value = "";

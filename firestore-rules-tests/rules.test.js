@@ -425,7 +425,10 @@ test("Chat Requests: sender may retry twice, but the third decline blocks future
   const requestRef = doc(db("alice"), "chatRequests/" + requestId);
   await assertSucceeds(setDoc(requestRef, {
     senderUid: "alice", recipientUid: "bob", senderName: "Alice", recipientName: "Bob",
-    status: "pending", declineCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+    senderPhotoURL: "https://res.cloudinary.com/example/alice.webp",
+    recipientPhotoURL: "https://res.cloudinary.com/example/bob.webp",
+    status: "pending", declineCount: 0, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    createdAtMs: 1, updatedAtMs: 1
   }));
 
   for (let count = 1; count <= 3; count++) {

@@ -592,7 +592,9 @@ service cloud.firestore {
                     ])
                     && request.resource.data.keys().hasOnly([
                       'senderUid', 'recipientUid', 'senderName', 'recipientName',
-                      'status', 'declineCount', 'createdAt', 'updatedAt'
+                      'senderPhotoURL', 'recipientPhotoURL',
+                      'status', 'declineCount', 'createdAt', 'updatedAt',
+                      'createdAtMs', 'updatedAtMs'
                     ])
                     && request.resource.data.senderUid == request.auth.uid
                     && request.resource.data.recipientUid is string

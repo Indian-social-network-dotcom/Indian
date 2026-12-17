@@ -1949,6 +1949,7 @@ function renderConversationList(){
             avatarImage.alt = "";
             avatarImage.loading = "lazy";
             avatar.appendChild(avatarImage);
+            avatar.removeAttribute("aria-hidden");
             avatar.setAttribute("role", "button");
             avatar.setAttribute("tabindex", "0");
             avatar.setAttribute("aria-label", "View profile photo of " + person.name);

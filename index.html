@@ -2965,6 +2965,12 @@ async function sendMessageCore(){
     }
 
     if(attachmentFile){
+        alert("Photo/video ke liye encrypted attachment upload abhi taiyar nahi hai. File ko plaintext mein upload nahi kiya jayega. Filhaal text aur polls bhej sakte hain.");
+        textBox.focus();
+        return;
+    }
+
+    if(attachmentFile){
         const sendButton = document.getElementById("sendMessageButton");
         if(sendButton) sendButton.disabled = true;
         try{
@@ -5699,6 +5705,9 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
                 messageText="📊 Poll: "+savedPoll.question;
             }
         }catch(parsePollError){console.warn("A chat poll could not be decoded.",parsePollError);}
+    }else if(decryptedContent && decryptedContent.pollVote){
+        savedPollVote={pollId:String(decryptedContent.pollVote.pollId||""),optionId:String(decryptedContent.pollVote.optionId||"")};
+        messageText="Voted in a poll";
     }else if(rawText.indexOf("INDIAN_POLL_VOTE_V1:")===0){
         const voteMatch=rawText.match(/^INDIAN_POLL_VOTE_V1:([A-Za-z0-9_-]{10,40}):([0-3])$/);
         if(voteMatch){savedPollVote={pollId:voteMatch[1],optionId:voteMatch[2]};messageText="Voted in a poll";}
@@ -5985,15 +5994,18 @@ window.indianVoteInMessagePoll=async function(messageId,optionId,personId){
     if(!/^\d$/.test(choice)||Number(choice)>=options.length)throw new Error("Invalid poll option.");
     const peerUid=message.senderUid===firebaseCurrentUser.uid?message.receiverUid:message.senderUid;
     if(!peerUid)throw new Error("Chat participant information is missing.");
-    const voteText="INDIAN_POLL_VOTE_V1:"+id+":"+choice;
+    const voteContent={pollVote:{pollId:id,optionId:choice}};
+    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+    const e2ee=await window.IndianMessageCrypto.encryptForRecipients(voteContent,[peerUid]);
     const existingVote=messages.find(function(item){return item.pollVote&&item.pollVote.pollId===id&&item.senderUid===firebaseCurrentUser.uid;});
     if(existingVote&&existingVote.firestoreId){
-        await updateDoc(doc(firebaseDb,"messages",existingVote.firestoreId),{text:voteText});
+        await updateDoc(doc(firebaseDb,"messages",existingVote.firestoreId),{text:"",e2ee:e2ee});
     }else{
         await addDoc(collection(firebaseDb,"messages"),{
             senderId:firebaseCurrentUser.uid,
             receiverId:peerUid,
-            text:voteText,
+            text:"",
+            e2ee:e2ee,
             edited:false,
             read:false,
             createdAt:serverTimestamp(),

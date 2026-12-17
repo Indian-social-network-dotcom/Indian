@@ -400,14 +400,12 @@ import {
       try { await declineRequest(request); overlay.remove(); if (typeof window.renderConversationList === "function") window.renderConversationList(); }
       catch (error) { setStatus("Decline nahi hua: " + clean(error?.message || error, 180)); decline.disabled = false; }
     });
-    const close = document.createElement("button");
-    close.type = "button"; close.className = "action"; close.textContent = "Close";
-    close.addEventListener("click", () => overlay.remove());
-    panel.append(heading, identity, accept, decline, close);
+    panel.append(heading, identity, accept, decline);
     overlay.appendChild(panel);
     overlay.addEventListener("click", event => { if (event.target === overlay) overlay.remove(); });
+    overlay.addEventListener("keydown", event => { if (event.key === "Escape") overlay.remove(); });
     document.body.appendChild(overlay);
-    close.focus();
+    accept.focus();
   };
 
   function displayName() {

@@ -29,6 +29,8 @@ on:
     paths:
       - 'firestore.rules'
       - 'chat-requests.js'
+      - 'group-chat.js'
+      - 'message-crypto.js'
       - 'firestore.rules.public-profiles-migration-DRAFT.txt'
       - 'firestore.rules.public-profiles-migration-FINAL-REVIEW.txt'
       - 'firestore-rules-tests/**'
@@ -50,7 +52,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - uses: actions/setup-node@v4
         with:
           node-version: 24

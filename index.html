@@ -741,14 +741,21 @@ Search registered users, places, posts or help requests:
 <button type="button" class="action" onclick="cancelMessageReply()" aria-label="Cancel reply">Cancel</button>
 </div>
 <details class="messageAttachmentDetails">
-<summary>Attach photo or video</summary>
+<summary>Attach photo, video, audio or document</summary>
 <div class="messageAttachControls" aria-label="Message attachments">
-<div class="messageAttachRow"><label for="messagePhotoInput">Photo</label><input id="messagePhotoInput" type="file" accept="image/*" aria-label="Attach a photo to your message" onchange="handleMessagePhotoChange()"></div>
-<div class="messageAttachRow"><label for="messageVideoInput">Video</label><input id="messageVideoInput" type="file" accept="video/*" aria-label="Attach a video to your message" onchange="handleMessageVideoChange()"></div>
+<div class="messageAttachRow"><label for="messagePhotoInput">Photo</label><input id="messagePhotoInput" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label="Attach a photo" onchange="handleMessagePhotoChange()"></div>
+<div class="messageAttachRow"><label for="messageVideoInput">Video</label><input id="messageVideoInput" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-label="Attach a video" onchange="handleMessageVideoChange()"></div>
+<div class="messageAttachRow"><label for="messageAudioInput">Audio (MP3, WAV, OGG)</label><input id="messageAudioInput" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" aria-label="Attach audio" onchange="handleMessageAudioChange()"></div>
+<div class="messageAttachRow"><label for="messageDocumentInput">Document (PDF, TXT, CSV, DOCX, XLSX, PPTX)</label><input id="messageDocumentInput" type="file" accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,application/pdf,text/plain,text/csv" aria-label="Attach a document" onchange="handleMessageDocumentChange()"></div>
 <div id="messageSelectedPhoto" class="messageSelectedFile" aria-live="polite">No photo selected.</div>
 <button type="button" id="removeMessagePhotoButton" class="action messageAttachmentRemove" onclick="removeSelectedMessagePhoto()" style="display:none;">Remove photo</button>
 <div id="messageSelectedVideo" class="messageSelectedFile" aria-live="polite">No video selected.</div>
 <button type="button" id="removeMessageVideoButton" class="action messageAttachmentRemove" onclick="removeSelectedMessageVideo()" style="display:none;">Remove video</button>
+<div id="messageSelectedAudio" class="messageSelectedFile" aria-live="polite">No audio selected.</div>
+<button type="button" id="removeMessageAudioButton" class="action messageAttachmentRemove" onclick="removeSelectedMessageAudio()" style="display:none;">Remove audio</button>
+<div id="messageSelectedDocument" class="messageSelectedFile" aria-live="polite">No document selected.</div>
+<button type="button" id="removeMessageDocumentButton" class="action messageAttachmentRemove" onclick="removeSelectedMessageDocument()" style="display:none;">Remove document</button>
+<p class="messageSelectedFile">Attachments are encrypted before upload. Documents are download-only. Executable files and archives are blocked.</p>
 </div>
 </details>
 <div class="messageSendRow">
@@ -1148,7 +1155,7 @@ function setupIndianChatComposerUI(){
  const groupControls=document.getElementById("indianUnifiedGroupControls"),members=document.getElementById("indianUnifiedGroupMemberArea");
  if(groupControls)panel.appendChild(groupControls);else if(members)panel.appendChild(members);
 
- function updateSend(){const active=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):input;const p=document.getElementById("messagePhotoInput"),v=document.getElementById("messageVideoInput");const files=!!((p&&p.files&&p.files.length)||(v&&v.files&&v.files.length));if(send)send.hidden=!(!!(active&&active.value.trim())||files);}
+ function updateSend(){const active=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):input;const p=document.getElementById("messagePhotoInput"),v=document.getElementById("messageVideoInput"),a=document.getElementById("messageAudioInput"),d=document.getElementById("messageDocumentInput");const files=!!((p&&p.files&&p.files.length)||(v&&v.files&&v.files.length)||(a&&a.files&&a.files.length)||(d&&d.files&&d.files.length));if(send)send.hidden=!(!!(active&&active.value.trim())||files);}
  if(input)input.addEventListener("input",updateSend);["messagePhotoInput","messageVideoInput"].forEach(id=>{const n=document.getElementById(id);if(n)n.addEventListener("change",updateSend);});if(send)send.hidden=true;window.indianUpdateChatSendVisibility=updateSend;
 }
 function indianStartChatVoiceTyping(){
@@ -1190,6 +1197,8 @@ window.notifications = notifications;
 let selectedConversationPersonId = null;
 let selectedMessagePhoto = null;
 let selectedMessageVideo = null;
+let selectedMessageAudio = null;
+let selectedMessageDocument = null;
 let selectedReplyMessageIndex = null;
 let editingMessageIndex = null;
 let messageSearchQuery = "";
@@ -2575,6 +2584,28 @@ function renderChat(personId){
                     }
                 }
 
+                if(attachment.type==="audio"||attachment.type==="document"){
+                    const encrypted=attachment.encrypted===true&&attachment.crypto;
+                    if(attachment.type==="audio"){
+                        const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.setAttribute("aria-label","Attached audio: "+attachment.name);attachmentWrap.appendChild(audio);
+                        if(attachment.localBlobUrl)audio.src=attachment.localBlobUrl;
+                        if(encrypted&&!attachment.localBlobUrl&&!attachment.decrypting){
+                            attachment.decrypting=true;
+                            window.IndianMessageCrypto.decryptAttachment(attachment.crypto,attachment.url).then(blob=>{attachment.localBlobUrl=URL.createObjectURL(blob);if(message.firestoreId)decryptedAttachmentUrls.set(message.firestoreId,attachment.localBlobUrl);audio.src=attachment.localBlobUrl;})
+                            .catch(error=>{const failed=document.createElement("p");failed.textContent="Secure audio unavailable: "+String(error?.message||error).slice(0,120);attachmentWrap.appendChild(failed);})
+                            .finally(()=>{attachment.decrypting=false;});
+                        }
+                    }else{
+                        const link=document.createElement("a");link.textContent="Download document: "+attachment.name;link.setAttribute("download",attachment.name||"indian-document");link.rel="noopener noreferrer";link.href=attachment.localBlobUrl||"#";attachmentWrap.appendChild(link);
+                        if(encrypted&&!attachment.localBlobUrl&&!attachment.decrypting){
+                            attachment.decrypting=true;
+                            window.IndianMessageCrypto.decryptAttachment(attachment.crypto,attachment.url).then(blob=>{attachment.localBlobUrl=URL.createObjectURL(blob);if(message.firestoreId)decryptedAttachmentUrls.set(message.firestoreId,attachment.localBlobUrl);link.href=attachment.localBlobUrl;})
+                            .catch(error=>{link.textContent="Document unavailable: "+String(error?.message||error).slice(0,120);})
+                            .finally(()=>{attachment.decrypting=false;});
+                        }
+                    }
+                }
+
                 bubble.appendChild(attachmentWrap);
             }
 
@@ -2870,42 +2901,56 @@ function clearCurrentConversation(){
 function updateMessageAttachmentLabels(){
     const photoLabel = document.getElementById("messageSelectedPhoto");
     const videoLabel = document.getElementById("messageSelectedVideo");
-
-    if(photoLabel){
-        photoLabel.textContent = selectedMessagePhoto ? "Selected photo: " + selectedMessagePhoto.name : "No photo selected.";
-    }
-    if(videoLabel){
-        videoLabel.textContent = selectedMessageVideo ? "Selected video: " + selectedMessageVideo.name : "No video selected.";
-    }
+    const audioLabel = document.getElementById("messageSelectedAudio");
+    const documentLabel = document.getElementById("messageSelectedDocument");
+    if(photoLabel) photoLabel.textContent = selectedMessagePhoto ? "Selected photo: " + selectedMessagePhoto.name : "No photo selected.";
+    if(videoLabel) videoLabel.textContent = selectedMessageVideo ? "Selected video: " + selectedMessageVideo.name : "No video selected.";
+    if(audioLabel) audioLabel.textContent = selectedMessageAudio ? "Selected audio: " + selectedMessageAudio.name : "No audio selected.";
+    if(documentLabel) documentLabel.textContent = selectedMessageDocument ? "Selected document: " + selectedMessageDocument.name : "No document selected.";
     const removePhoto = document.getElementById("removeMessagePhotoButton");
     const removeVideo = document.getElementById("removeMessageVideoButton");
+    const removeAudio = document.getElementById("removeMessageAudioButton");
+    const removeDocument = document.getElementById("removeMessageDocumentButton");
     if(removePhoto) removePhoto.style.display = selectedMessagePhoto ? "inline-block" : "none";
     if(removeVideo) removeVideo.style.display = selectedMessageVideo ? "inline-block" : "none";
+    if(removeAudio) removeAudio.style.display = selectedMessageAudio ? "inline-block" : "none";
+    if(removeDocument) removeDocument.style.display = selectedMessageDocument ? "inline-block" : "none";
 }
 
 function handleMessagePhotoChange(){
     const input = document.getElementById("messagePhotoInput");
     if(!input || !input.files || !input.files[0]) return;
 
-    selectedMessagePhoto = input.files[0];
-    selectedMessageVideo = null;
-
-    const videoInput = document.getElementById("messageVideoInput");
-    if(videoInput) videoInput.value = "";
-    updateMessageAttachmentLabels();
+    selectedMessagePhoto = input.files[0]; selectedMessageVideo=null; selectedMessageAudio=null; selectedMessageDocument=null;
+    ["messageVideoInput","messageAudioInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+    updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
 }
 
 function handleMessageVideoChange(){
     const input = document.getElementById("messageVideoInput");
     if(!input || !input.files || !input.files[0]) return;
 
-    selectedMessageVideo = input.files[0];
-    selectedMessagePhoto = null;
-
-    const photoInput = document.getElementById("messagePhotoInput");
-    if(photoInput) photoInput.value = "";
-    updateMessageAttachmentLabels();
+    selectedMessageVideo = input.files[0]; selectedMessagePhoto=null; selectedMessageAudio=null; selectedMessageDocument=null;
+    ["messagePhotoInput","messageAudioInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+    updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
 }
+
+function handleMessageAudioChange(){
+    const input=document.getElementById("messageAudioInput");
+    if(!input||!input.files||!input.files[0])return;
+    selectedMessageAudio=input.files[0]; selectedMessagePhoto=null; selectedMessageVideo=null; selectedMessageDocument=null;
+    ["messagePhotoInput","messageVideoInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+    updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
+}
+function handleMessageDocumentChange(){
+    const input=document.getElementById("messageDocumentInput");
+    if(!input||!input.files||!input.files[0])return;
+    selectedMessageDocument=input.files[0]; selectedMessagePhoto=null; selectedMessageVideo=null; selectedMessageAudio=null;
+    ["messagePhotoInput","messageVideoInput","messageAudioInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+    updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
+}
+function removeSelectedMessageAudio(){selectedMessageAudio=null;const el=document.getElementById("messageAudioInput");if(el)el.value="";updateMessageAttachmentLabels();if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();}
+function removeSelectedMessageDocument(){selectedMessageDocument=null;const el=document.getElementById("messageDocumentInput");if(el)el.value="";updateMessageAttachmentLabels();if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();}
 
 function revokeSelectedMessageAttachmentURL(attachment){
     if(attachment){
@@ -2991,45 +3036,63 @@ function deleteMessage(personId, messageIndex){
     renderConversationList();
 }
 
-async function uploadIndianMessageAttachment(file, type, recipientUids){
-    if(!file) return null;
-    const isVideo = type === "video";
-    const maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
-    if(file.size > maxBytes) throw new Error(isVideo ? "Video maximum 50 MB ka ho sakta hai." : "Photo maximum 10 MB ka ho sakta hai.");
-    if(isVideo && !["video/mp4", "video/webm"].includes(file.type)) throw new Error("Sirf MP4 ya WebM video bhejein.");
-    if(!isVideo && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Photo JPG, PNG ya WebP format mein honi chahiye.");
-    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) {
-        throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+async function validateIndianMessageAttachment(file,type){
+    const name=String(file.name||"").toLowerCase();
+    const ext=(name.match(/\.([a-z0-9]+)$/)||[])[1]||"";
+    const head=new Uint8Array(await file.slice(0,16).arrayBuffer());
+    const ascii=(a,b)=>String.fromCharCode(...head.slice(a,b));
+    const starts=arr=>arr.every((v,i)=>head[i]===v);
+    const limits={image:10,video:50,audio:20,document:25};
+    if(!limits[type])throw new Error("Attachment type allowed nahi hai.");
+    if(!file.size||file.size>limits[type]*1024*1024)throw new Error("File size limit "+limits[type]+" MB hai.");
+    if(type==="image"){
+        const validExt=["jpg","jpeg","png","webp"].includes(ext);
+        const validMagic=starts([255,216,255])||starts([137,80,78,71,13,10,26,10])||(ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP");
+        if(!validExt||!validMagic)throw new Error("Sirf asli JPG, PNG ya WebP photo allowed hai.");
+    }else if(type==="video"){
+        const valid=(ext==="mp4"&&ascii(4,8)==="ftyp")||(ext==="webm"&&starts([26,69,223,163]));
+        if(!valid)throw new Error("Sirf asli MP4 ya WebM video allowed hai.");
+    }else if(type==="audio"){
+        const mp3=ext==="mp3"&&(ascii(0,3)==="ID3"||(head[0]===255&&(head[1]&224)===224));
+        const wav=ext==="wav"&&ascii(0,4)==="RIFF"&&ascii(8,12)==="WAVE";
+        const ogg=ext==="ogg"&&ascii(0,4)==="OggS";
+        if(!(mp3||wav||ogg))throw new Error("Sirf asli MP3, WAV ya OGG audio allowed hai.");
+    }else{
+        const pdf=ext==="pdf"&&ascii(0,5)==="%PDF-";
+        const office=starts([80,75,3,4])&&["docx","xlsx","pptx"].includes(ext);
+        let textFile=false;
+        if(ext==="txt"||ext==="csv"){
+            try{const sample=new Uint8Array(await file.slice(0,4096).arrayBuffer());textFile=!sample.includes(0);new TextDecoder("utf-8",{fatal:true}).decode(sample);}catch(_){textFile=false;}
+        }
+        if(!(pdf||office||textFile))throw new Error("Sirf PDF, TXT, CSV, DOCX, XLSX ya PPTX allowed hain. ZIP aur executable files blocked hain.");
     }
-    const encrypted = await window.IndianMessageCrypto.encryptAttachment(file, recipientUids || []);
-    const encryptedBlob = new Blob([encrypted.ciphertext], {type:"application/octet-stream"});
-    const form = new FormData();
-    form.append("file", encryptedBlob, "indian-message-attachment.enc");
-    form.append("upload_preset", "indian_social_upload");
-    form.append("folder", "indian_social/messages-encrypted");
-    const response = await fetch("https://api.cloudinary.com/v1_1/k4cyxxet/raw/upload", {method:"POST", body:form});
-    const result = await response.json();
-    if(!response.ok || !result.secure_url) throw new Error((result.error && result.error.message) || "Encrypted photo/video upload nahi ho saka.");
-    return {
-        type:isVideo ? "video" : "image",
-        name:file.name,
-        url:result.secure_url,
-        publicId:result.public_id || "",
-        encrypted:true,
-        crypto:encrypted.metadata
-    };
+}
+async function uploadIndianMessageAttachment(file,type,recipientUids){
+    if(!file)return null;
+    await validateIndianMessageAttachment(file,type);
+    if(!window.IndianMessageCrypto||!(await window.IndianMessageCrypto.ensureReady()))throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+    const encrypted=await window.IndianMessageCrypto.encryptAttachment(file,recipientUids||[]);
+    const encryptedBlob=new Blob([encrypted.ciphertext],{type:"application/octet-stream"});
+    const form=new FormData();
+    form.append("file",encryptedBlob,"indian-message-attachment.enc");
+    form.append("upload_preset","indian_social_upload");
+    form.append("folder","indian_social/messages-encrypted");
+    const response=await fetch("https://api.cloudinary.com/v1_1/k4cyxxet/raw/upload",{method:"POST",body:form});
+    const result=await response.json();
+    if(!response.ok||!result.secure_url)throw new Error((result.error&&result.error.message)||"Encrypted attachment upload nahi ho saka.");
+    return {type,name:file.name,url:result.secure_url,publicId:result.public_id||"",encrypted:true,crypto:encrypted.metadata};
 }
 window.uploadIndianMessageAttachment = uploadIndianMessageAttachment;
 window.getIndianSelectedMessageAttachment = function(){
-    if(selectedMessageVideo) return {file:selectedMessageVideo,type:"video"};
-    if(selectedMessagePhoto) return {file:selectedMessagePhoto,type:"image"};
+    if(selectedMessagePhoto)return {file:selectedMessagePhoto,type:"image"};
+    if(selectedMessageVideo)return {file:selectedMessageVideo,type:"video"};
+    if(selectedMessageAudio)return {file:selectedMessageAudio,type:"audio"};
+    if(selectedMessageDocument)return {file:selectedMessageDocument,type:"document"};
     return null;
 };
 window.clearIndianSelectedMessageAttachment = function(){
-    selectedMessagePhoto = null; selectedMessageVideo = null;
-    const photo = document.getElementById("messagePhotoInput");
-    const video = document.getElementById("messageVideoInput");
-    if(photo) photo.value = ""; if(video) video.value = "";
+    selectedMessagePhoto=null;selectedMessageVideo=null;selectedMessageAudio=null;selectedMessageDocument=null;
+    ["messagePhotoInput","messageVideoInput","messageAudioInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
     updateMessageAttachmentLabels();
 };
 
@@ -3069,7 +3132,7 @@ async function sendMessageCore(){
 
     // A duplicate click/event can arrive after the first send has already cleared the composer.
     // In that brief window, ignore the empty follow-up call instead of showing a false alert.
-    if(!text && !selectedMessagePhoto && !selectedMessageVideo &&
+    if(!text && !selectedMessagePhoto && !selectedMessageVideo && !selectedMessageAudio && !selectedMessageDocument &&
        window.__indianMessageLastSuccessfulSendAt &&
        Date.now() - window.__indianMessageLastSuccessfulSendAt < 2500){
         return;
@@ -3101,7 +3164,8 @@ async function sendMessageCore(){
         return;
     }
 
-    let attachmentFile = selectedMessagePhoto || selectedMessageVideo || null;
+    const selectedAttachment=window.getIndianSelectedMessageAttachment?.()||null;
+    let attachmentFile=selectedAttachment?selectedAttachment.file:null;
     let attachment = null;
 
     if(!text && !attachmentFile){
@@ -3129,7 +3193,7 @@ async function sendMessageCore(){
             if(statusNode) statusNode.textContent = "Photo/video upload ho raha hai. Kripya intezar karein.";
             attachment = await uploadIndianMessageAttachment(
                 attachmentFile,
-                selectedMessageVideo ? "video" : "image",
+                selectedAttachment.type,
                 activePeerUid ? [activePeerUid] : []
             );
         }catch(uploadError){
@@ -3192,8 +3256,7 @@ async function sendMessageCore(){
     window.__indianMessageLastSuccessfulSendAt = Date.now();
     try { sessionStorage.removeItem("indian_chat_draft_" + selectedConversationPersonId); } catch(e) {}
     updateMessageComposerStatus();
-    selectedMessagePhoto = null;
-    selectedMessageVideo = null;
+    selectedMessagePhoto=null;selectedMessageVideo=null;selectedMessageAudio=null;selectedMessageDocument=null;
     selectedReplyMessageIndex = null;
     cancelMessageReply();
 
@@ -5871,7 +5934,7 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
     const attachmentSource = decryptedContent && decryptedContent.attachment
         ? decryptedContent.attachment : data.attachment;
     const savedAttachment = attachmentSource && typeof attachmentSource.url === "string" ? {
-        type: attachmentSource.type === "video" ? "video" : "image",
+        type: ["image","video","audio","document"].includes(attachmentSource.type) ? attachmentSource.type : "image",
         name: sanitizePlainText(attachmentSource.name || (attachmentSource.type === "video" ? "video" : "photo"), 180),
         url: attachmentSource.url,
         publicId: typeof attachmentSource.publicId === "string" ? attachmentSource.publicId : "",
@@ -6057,7 +6120,7 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
         } : null,
         poll: safePoll && safePoll.question && safePoll.options.length>=2 ? safePoll : null,
         attachment: attachment && attachment.url && attachment.url.indexOf("https://res.cloudinary.com/")===0 ? {
-            type:attachment.type==="video"?"video":"image",
+            type:["image","video","audio","document"].includes(attachment.type)?attachment.type:"image",
             name:sanitizePlainText(attachment.name||(attachment.type==="video"?"video":"photo"),180),
             url:attachment.url,
             publicId:sanitizePlainText(attachment.publicId||"",240),
@@ -6124,7 +6187,7 @@ async function updateFirestoreMessage(message){
     if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup zaroori hai.");
     const oldAttachment = message.attachment || null;
     const safeAttachment = oldAttachment && oldAttachment.url ? {
-        type:oldAttachment.type==="video"?"video":"image",
+        type:["image","video","audio","document"].includes(oldAttachment.type)?oldAttachment.type:"image",
         name:sanitizePlainText(oldAttachment.name||"attachment",180),
         url:oldAttachment.url,
         publicId:sanitizePlainText(oldAttachment.publicId||"",240),

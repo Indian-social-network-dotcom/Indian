@@ -117,6 +117,7 @@ import {
     const id = groupRequestId(group.id, currentUser.uid);
     const existing = outgoingGroupJoinRequests.find(item => item.id === id);
     if (existing?.status === "pending") return;
+    if (existing?.status === "declined") throw new Error("Creator ne is request ko decline kiya hai.");
     const payload = {
       groupId: group.id, groupName: safe(group.name || "Group", 60),
       creatorUid: group.creatorUid, requesterUid: currentUser.uid,
@@ -1031,10 +1032,13 @@ import {
           avatar.replaceChildren(photo);
         }
         const isMember = groupCache.some(joined => joined.id === group.id);
-        const pending = outgoingGroupJoinRequests.find(request =>
-          request.groupId === group.id && request.status === "pending");
+        const previousRequest = outgoingGroupJoinRequests.find(request => request.groupId === group.id);
+        const pending = previousRequest?.status === "pending";
+        const declined = previousRequest?.status === "declined";
+        const accepted = previousRequest?.status === "accepted";
         const button = createActionButton(
-          isMember ? "Open Group Chat" : !groupJoinRequestsReady ? "Loading Requests…" : pending ? "Request Sent" : "Start Group Chat Request",
+          isMember ? "Open Group Chat" : !groupJoinRequestsReady ? "Loading Requests…" :
+            pending ? "Request Sent" : declined ? "Request Declined" : accepted ? "Accepted" : "Start Group Chat Request",
           async () => {
             if (isMember) {
               const layout = el("messagesLayout"), results = el("messageUserResults");
@@ -1049,7 +1053,7 @@ import {
           },
           (isMember ? "Open group chat " : "Request to join ") + (group.name || "Unnamed group")
         );
-        if (pending || !groupJoinRequestsReady) button.disabled = true;
+        if (pending || declined || accepted || !groupJoinRequestsReady) button.disabled = true;
         item.append(avatar, name, button);
         area.appendChild(item);
       });

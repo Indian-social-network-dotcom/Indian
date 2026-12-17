@@ -2101,32 +2101,15 @@ function renderConversationList(){
         info.append(name, preview);
         header.append(avatar, info);
         if(request.direction === "incoming"){
-            const actions = document.createElement("div");
-            actions.className = "indian-chat-request-row";
-            const accept = document.createElement("button");
-            accept.type = "button";
-            accept.className = "action";
-            accept.textContent = "Accept";
-            accept.setAttribute("aria-label", "Accept chat request from " + (request.personName || "Indian User"));
-            accept.addEventListener("click", async function(){
-                accept.disabled = true;
-                try { await window.indianAcceptChatRequest(request); }
-                catch(error) { const status = document.getElementById("indianChatRequestStatus") || document.getElementById("firebaseMessageStatus"); if(status) status.textContent = "Accept nahi hua: " + String(error && error.message || error).slice(0,180); }
-                finally { if(typeof window.renderConversationList === "function") window.renderConversationList(); }
+            const review = document.createElement("button");
+            review.type = "button";
+            review.className = "action";
+            review.textContent = "Review Request";
+            review.setAttribute("aria-label", "Review chat request from " + (request.personName || "Indian User"));
+            review.addEventListener("click", function(){
+                window.openIndianChatRequestReview?.(request);
             });
-            const decline = document.createElement("button");
-            decline.type = "button";
-            decline.className = "action";
-            decline.textContent = "Decline";
-            decline.setAttribute("aria-label", "Decline chat request from " + (request.personName || "Indian User"));
-            decline.addEventListener("click", async function(){
-                decline.disabled = true;
-                try { await window.indianDeclineChatRequest(request); }
-                catch(error) { const status = document.getElementById("indianChatRequestStatus") || document.getElementById("firebaseMessageStatus"); if(status) status.textContent = "Decline nahi hua: " + String(error && error.message || error).slice(0,180); }
-                finally { if(typeof window.renderConversationList === "function") window.renderConversationList(); }
-            });
-            actions.append(accept, decline);
-            card.append(header, actions);
+            card.append(header, review);
         }else{
             const state = document.createElement("span");
             state.className = "action";

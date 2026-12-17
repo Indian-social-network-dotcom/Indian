@@ -87,13 +87,16 @@ test("E2EE group messages: only current group members receive key envelopes", as
     keyEnvelopes: { alice: { salt: "s", iv: "i", wrappedKey: "k" }, bob: { salt: "s", iv: "i", wrappedKey: "k" } }
   };
   await assertSucceeds(setDoc(doc(db("alice"), "groups/secure-group/messages/secure-1"), {
-    senderId: "alice", senderName: "Alice", text: "", e2ee: encrypted, createdAt: serverTimestamp()
+    senderId: "alice", senderName: "Alice",
+    senderPhotoURL: "https://res.cloudinary.com/example/alice.webp",
+    text: "", e2ee: encrypted, createdAt: serverTimestamp(), createdAtMs: 100
   }));
   await assertFails(setDoc(doc(db("alice"), "groups/secure-group/messages/secure-2"), {
     senderId: "alice", senderName: "Alice", text: "", e2ee: {
       ...encrypted,
       keyEnvelopes: { alice: encrypted.keyEnvelopes.alice }
-    }, createdAt: serverTimestamp()
+    }, createdAt: serverTimestamp(), createdAtMs: 101,
+    senderPhotoURL: "https://res.cloudinary.com/example/alice.webp"
   }));
 });
 

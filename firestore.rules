@@ -791,6 +791,7 @@ service cloud.firestore {
                         && request.resource.data.e2ee.ciphertext is string
                         && request.resource.data.e2ee.keyEnvelopes is map
                         && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, request.resource.data.receiverId])
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly([request.auth.uid, request.resource.data.receiverId])
                         && request.resource.data.text == ''
                       )
                       || (
@@ -830,6 +831,7 @@ service cloud.firestore {
                         && request.resource.data.e2ee.ciphertext is string
                         && request.resource.data.e2ee.keyEnvelopes is map
                         && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, resource.data.receiverId])
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly([request.auth.uid, resource.data.receiverId])
                       )
                     )
                     && request.resource.data.diff(resource.data).affectedKeys()
@@ -1342,6 +1344,7 @@ service cloud.firestore {
               && request.resource.data.e2ee.ciphertext is string
               && request.resource.data.e2ee.keyEnvelopes is map
               && request.resource.data.e2ee.keyEnvelopes.keys().hasAll(parentGroup().members)
+              && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly(parentGroup().members)
               && request.resource.data.text == ''
             )
             || (

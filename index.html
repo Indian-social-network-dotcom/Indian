@@ -1400,12 +1400,32 @@ function renderNotifications() {
         item.setAttribute("tabindex", "0");
         item.setAttribute("aria-label", notif.message + ", " + notif.time + (notif.read ? "" : ", unread"));
         
-        item.innerHTML = `
-            <div>
-                <div class="notificationText">${notif.message}</div>
-                <div class="notificationTime">${notif.time}</div>
-            </div>
-        `;
+        const content = document.createElement("div");
+        content.style.display = "flex";
+        content.style.alignItems = "center";
+        content.style.gap = "10px";
+        if (notif.actorPhotoURL) {
+            const photo = document.createElement("img");
+            photo.src = String(notif.actorPhotoURL);
+            photo.alt = (notif.actorName || "Sender") + " profile photo";
+            photo.width = 36; photo.height = 36;
+            photo.style.cssText = "width:36px;height:36px;object-fit:cover;border-radius:50%;cursor:pointer;";
+            photo.addEventListener("click", function(event) {
+                event.stopPropagation();
+                window.openIndianPhoto?.(notif.actorPhotoURL, photo.alt);
+            });
+            content.appendChild(photo);
+        }
+        const textArea = document.createElement("div");
+        const messageText = document.createElement("div");
+        messageText.className = "notificationText";
+        messageText.textContent = notif.message || "";
+        const timeText = document.createElement("div");
+        timeText.className = "notificationTime";
+        timeText.textContent = notif.time || "";
+        textArea.append(messageText, timeText);
+        content.appendChild(textArea);
+        item.appendChild(content);
 
         item.onclick = function() {
             handleNotificationClick(notif.id);

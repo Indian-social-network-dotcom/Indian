@@ -1324,6 +1324,7 @@ service cloud.firestore {
                'senderId',
                'senderName',
                'text',
+               'e2ee',
                'createdAt'
              ])
           && request.resource.data.senderId == request.auth.uid
@@ -1331,8 +1332,24 @@ service cloud.firestore {
           && request.resource.data.senderName.size() >= 1
           && request.resource.data.senderName.size() <= 60
           && request.resource.data.text is string
-          && request.resource.data.text.size() >= 1
-          && request.resource.data.text.size() <= 2000
+          && (
+            (
+              request.resource.data.e2ee is map
+              && request.resource.data.e2ee.version == 1
+              && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+              && request.resource.data.e2ee.senderPublicKey is map
+              && request.resource.data.e2ee.payloadIv is string
+              && request.resource.data.e2ee.ciphertext is string
+              && request.resource.data.e2ee.keyEnvelopes is map
+              && request.resource.data.e2ee.keyEnvelopes.keys().hasAll(parentGroup().members)
+              && request.resource.data.text == ''
+            )
+            || (
+              !request.resource.data.keys().hasAny(['e2ee'])
+              && request.resource.data.text.size() >= 1
+              && request.resource.data.text.size() <= 2000
+            )
+          )
           && request.resource.data.createdAt == request.time;
 
         // Message editing is disabled in this basic rules version.

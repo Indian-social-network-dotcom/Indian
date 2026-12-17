@@ -630,8 +630,10 @@ service cloud.firestore {
                         && request.resource.data.status == 'pending'
                         && request.resource.data.declineCount == resource.data.declineCount
                         && request.resource.data.diff(resource.data).affectedKeys()
-                             .hasOnly(['status', 'updatedAt'])
+                             .hasOnly(['status', 'updatedAt', 'updatedAtMs'])
                         && request.resource.data.updatedAt == request.time
+                        && (!('updatedAtMs' in request.resource.data)
+                            || request.resource.data.updatedAtMs is number)
                       )
                       ||
                       // Recipient accepts; the same atomic batch must create the accepted connection.

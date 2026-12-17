@@ -886,7 +886,18 @@ import {
       } catch (error) { console.warn("Group request notification target could not load:", error); }
     }
     if (!request) return;
-    const group = groupCache.find(item => item.id === request.groupId);
+    let group = groupCache.find(item => item.id === request.groupId);
+    if (!group && currentUser &&
+        (request.creatorUid === currentUser.uid ||
+         (request.requesterUid === currentUser.uid && request.status === "accepted"))) {
+      try {
+        const groupSnap = await getDoc(doc(db, "groups", request.groupId));
+        if (groupSnap.exists()) {
+          group = { id: groupSnap.id, ...(groupSnap.data() || {}) };
+          if (!groupCache.some(item => item.id === group.id)) groupCache.unshift(group);
+        }
+      } catch (error) { console.warn("Group notification conversation could not open:", error); }
+    }
     if (group && request.creatorUid === currentUser?.uid) openGroup(group.id);
     else if (group && request.requesterUid === currentUser?.uid && request.status === "accepted") openGroup(group.id);
   };

@@ -36,7 +36,7 @@ import {
   window.indianCanOpenChat = uid => !!currentUser && acceptedPeers.has(String(uid || ""));
 
   function setStatus(message) {
-    const node = byId("indianChatRequestStatus") || byId("firebaseMessageStatus");
+    const node = byId("firebaseMessageStatus") || byId("indianChatRequestStatus");
     if (node) node.textContent = String(message || "");
   }
 
@@ -64,6 +64,8 @@ import {
     return addDoc(collection(db, "notifications"), {
       recipientId: recipientUid,
       actorId: currentUser.uid,
+      actorName: displayName(),
+      actorPhotoURL: clean(currentUser.photoURL || window.profilePhotoURL || "", 2048),
       message: clean(message, 500),
       type: "chat_request",
       targetId: requestId,
@@ -338,6 +340,74 @@ import {
       : "Request declined. Sender " + (3 - nextCount) + " baar aur request bhej sakta hai.");
   }
 
+  window.indianGetChatRequestRows = function () {
+    if (!currentUser || !requestsReady) return [];
+    const incoming = incomingRequests.filter(item => item.status === "pending" && item.recipientUid === currentUser.uid)
+      .map(item => ({ ...item, direction: "incoming", personName: nameForUid(item.senderUid, item.senderName),
+        personPhotoURL: item.senderPhotoURL || (personForUid(item.senderUid)?.photoURL || ""),
+        activityMs: Number(item.updatedAtMs || item.createdAtMs) || 0 }));
+    const outgoing = outgoingRequests.filter(item => item.status === "pending" && item.senderUid === currentUser.uid)
+      .map(item => ({ ...item, direction: "outgoing", personName: nameForUid(item.recipientUid, item.recipientName),
+        personPhotoURL: item.recipientPhotoURL || (personForUid(item.recipientUid)?.photoURL || ""),
+        activityMs: Number(item.updatedAtMs || item.createdAtMs) || 0 }));
+    return incoming.concat(outgoing);
+  };
+  window.indianAcceptChatRequest = acceptRequest;
+  window.indianDeclineChatRequest = declineRequest;
+
+  window.openIndianChatRequestReview = function (request) {
+    if (!request || request.direction !== "incoming" || request.recipientUid !== currentUser?.uid) return;
+    const old = byId("indianChatRequestReviewDialog");
+    if (old) old.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "indianChatRequestReviewDialog";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Chat request from " + nameForUid(request.senderUid, request.senderName));
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;";
+    const panel = document.createElement("section");
+    panel.className = "conversationCard";
+    panel.style.cssText = "width:min(420px,100%);background:#fff;color:#111;padding:18px;border-radius:14px;";
+    const heading = document.createElement("h2");
+    heading.textContent = "Chat Request";
+    const identity = document.createElement("div");
+    identity.className = "conversationHeader";
+    const avatar = document.createElement("div");
+    avatar.className = "personAvatar";
+    const photo = request.personPhotoURL || request.senderPhotoURL || personForUid(request.senderUid)?.photoURL || "";
+    if (photo) {
+      const image = document.createElement("img");
+      image.src = photo; image.alt = nameForUid(request.senderUid, request.senderName) + " profile photo";
+      avatar.appendChild(image);
+      avatar.setAttribute("role", "button"); avatar.tabIndex = 0;
+      avatar.addEventListener("click", () => window.openIndianPhoto?.(photo, image.alt));
+      avatar.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(photo, image.alt); } });
+    } else avatar.textContent = "👤";
+    const name = document.createElement("strong");
+    name.textContent = nameForUid(request.senderUid, request.senderName);
+    identity.append(avatar, name);
+    const accept = document.createElement("button");
+    accept.type = "button"; accept.className = "action"; accept.textContent = "Accept";
+    accept.addEventListener("click", async () => {
+      accept.disabled = true;
+      try { await acceptRequest(request); overlay.remove(); if (typeof window.renderConversationList === "function") window.renderConversationList(); }
+      catch (error) { setStatus("Accept nahi hua: " + clean(error?.message || error, 180)); accept.disabled = false; }
+    });
+    const decline = document.createElement("button");
+    decline.type = "button"; decline.className = "action"; decline.textContent = "Decline";
+    decline.addEventListener("click", async () => {
+      decline.disabled = true;
+      try { await declineRequest(request); overlay.remove(); if (typeof window.renderConversationList === "function") window.renderConversationList(); }
+      catch (error) { setStatus("Decline nahi hua: " + clean(error?.message || error, 180)); decline.disabled = false; }
+    });
+    panel.append(heading, identity, accept, decline);
+    overlay.appendChild(panel);
+    overlay.addEventListener("click", event => { if (event.target === overlay) overlay.remove(); });
+    overlay.addEventListener("keydown", event => { if (event.key === "Escape") overlay.remove(); });
+    document.body.appendChild(overlay);
+    accept.focus();
+  };
+
   function displayName() {
     return clean(window.profileName || currentUser && currentUser.displayName || "Indian User", 60) || "Indian User";
   }
@@ -382,24 +452,31 @@ import {
     if (old && old.status === "declined") {
       await updateDoc(doc(db, "chatRequests", id), {
         status: "pending",
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
+        updatedAtMs: Date.now()
       });
-      outgoingRequests = outgoingRequests.map(item => item.id === id ? { ...item, status: "pending" } : item);
+      outgoingRequests = outgoingRequests.map(item => item.id === id ? { ...item, status: "pending", updatedAtMs: Date.now() } : item);
     } else {
       await setDoc(doc(db, "chatRequests", id), {
         senderUid: currentUser.uid,
         recipientUid: targetUid,
         senderName: displayName(),
         recipientName: clean(person.name || "Indian User", 60),
+        senderPhotoURL: clean(currentUser.photoURL || window.profilePhotoURL || "", 2048),
+        recipientPhotoURL: clean(person.photoURL || "", 2048),
         status: "pending",
         declineCount: 0,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
+        createdAtMs: Date.now(),
+        updatedAtMs: Date.now()
       });
       outgoingRequests.push({
         id, senderUid: currentUser.uid, recipientUid: targetUid,
         senderName: displayName(), recipientName: clean(person.name || "Indian User", 60),
-        status: "pending", declineCount: 0
+        senderPhotoURL: clean(currentUser.photoURL || window.profilePhotoURL || "", 2048),
+        recipientPhotoURL: clean(person.photoURL || "", 2048),
+        status: "pending", declineCount: 0, createdAtMs: Date.now(), updatedAtMs: Date.now()
       });
     }
     await notifyUser(targetUid, displayName() + " sent you a Chat Request.", id);

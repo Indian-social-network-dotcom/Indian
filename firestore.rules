@@ -252,13 +252,19 @@ service cloud.firestore {
                  'read', 'createdAt', 'createdAtMs'
                ])
                && request.resource.data.keys().hasOnly([
-                 'recipientId', 'actorId', 'message', 'type', 'targetId',
-                 'read', 'createdAt', 'createdAtMs'
+                 'recipientId', 'actorId', 'actorName', 'actorPhotoURL',
+                 'message', 'type', 'targetId', 'read', 'createdAt', 'createdAtMs'
                ])
                && request.resource.data.recipientId is string
                && request.resource.data.recipientId.size() > 0
                && request.resource.data.recipientId.size() <= 128
                && request.resource.data.actorId == request.auth.uid
+               && (!('actorName' in request.resource.data)
+                   || (request.resource.data.actorName is string
+                       && request.resource.data.actorName.size() <= 60))
+               && (!('actorPhotoURL' in request.resource.data)
+                   || (request.resource.data.actorPhotoURL is string
+                       && request.resource.data.actorPhotoURL.size() <= 2048))
                && request.resource.data.message is string
                && request.resource.data.message.size() <= 500
                && request.resource.data.type is string
@@ -280,6 +286,7 @@ service cloud.firestore {
                  // Indian features; arbitrary notification categories are denied.
                  request.resource.data.type in [
                    'chat_request',
+                   'group_join_request',
                    'friend_request',
                    'friend_request_accepted',
                    'friend_request_rejected',
@@ -579,11 +586,15 @@ service cloud.firestore {
                     && requestId == 'request_' + request.auth.uid + '_' + request.resource.data.recipientUid
                     && request.resource.data.keys().hasAll([
                       'senderUid', 'recipientUid', 'senderName', 'recipientName',
-                      'status', 'declineCount', 'createdAt', 'updatedAt'
+                      'senderPhotoURL', 'recipientPhotoURL',
+                      'status', 'declineCount', 'createdAt', 'updatedAt',
+                      'createdAtMs', 'updatedAtMs'
                     ])
                     && request.resource.data.keys().hasOnly([
                       'senderUid', 'recipientUid', 'senderName', 'recipientName',
-                      'status', 'declineCount', 'createdAt', 'updatedAt'
+                      'senderPhotoURL', 'recipientPhotoURL',
+                      'status', 'declineCount', 'createdAt', 'updatedAt',
+                      'createdAtMs', 'updatedAtMs'
                     ])
                     && request.resource.data.senderUid == request.auth.uid
                     && request.resource.data.recipientUid is string
@@ -595,6 +606,16 @@ service cloud.firestore {
                     && request.resource.data.recipientName is string
                     && request.resource.data.recipientName.size() >= 1
                     && request.resource.data.recipientName.size() <= 60
+                    && (!('senderPhotoURL' in request.resource.data)
+                        || (request.resource.data.senderPhotoURL is string
+                            && request.resource.data.senderPhotoURL.size() <= 2048))
+                    && (!('recipientPhotoURL' in request.resource.data)
+                        || (request.resource.data.recipientPhotoURL is string
+                            && request.resource.data.recipientPhotoURL.size() <= 2048))
+                    && (!('createdAtMs' in request.resource.data)
+                        || request.resource.data.createdAtMs is number)
+                    && (!('updatedAtMs' in request.resource.data)
+                        || request.resource.data.updatedAtMs is number)
                     && request.resource.data.status == 'pending'
                     && request.resource.data.declineCount == 0
                     && request.resource.data.createdAt == request.time
@@ -605,6 +626,8 @@ service cloud.firestore {
                     && request.resource.data.recipientUid == resource.data.recipientUid
                     && request.resource.data.senderName == resource.data.senderName
                     && request.resource.data.recipientName == resource.data.recipientName
+                    && request.resource.data.get('senderPhotoURL', '') == resource.data.get('senderPhotoURL', '')
+                    && request.resource.data.get('recipientPhotoURL', '') == resource.data.get('recipientPhotoURL', '')
                     && (
                       // Sender may retry only after a decline, and only before the third decline.
                       (
@@ -615,8 +638,10 @@ service cloud.firestore {
                         && request.resource.data.status == 'pending'
                         && request.resource.data.declineCount == resource.data.declineCount
                         && request.resource.data.diff(resource.data).affectedKeys()
-                             .hasOnly(['status', 'updatedAt'])
+                             .hasOnly(['status', 'updatedAt', 'updatedAtMs'])
                         && request.resource.data.updatedAt == request.time
+                        && (!('updatedAtMs' in request.resource.data)
+                            || request.resource.data.updatedAtMs is number)
                       )
                       ||
                       // Recipient accepts; the same atomic batch must create the accepted connection.
@@ -781,8 +806,21 @@ service cloud.firestore {
                     && request.resource.data.senderId == request.auth.uid
                     && request.resource.data.receiverId is string
                     && request.resource.data.receiverId != request.auth.uid
-                    && request.resource.data.text is string
-                    && request.resource.data.text.size() <= 2000
+                    && (
+                      (
+                        request.resource.data.e2ee is map
+                        && request.resource.data.e2ee.version == 1
+                        && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+                        && request.resource.data.e2ee.senderPublicKey is map
+                        && request.resource.data.e2ee.payloadIv is string
+                        && request.resource.data.e2ee.ciphertext is string
+                        && request.resource.data.e2ee.keyEnvelopes is map
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, request.resource.data.receiverId])
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly([request.auth.uid, request.resource.data.receiverId])
+                        && request.resource.data.text == ''
+                      )
+                      || validFriendRequestMessage()
+                    )
                     && (
                       hasAcceptedChatConnection(request.auth.uid, request.resource.data.receiverId)
                       || validFriendRequestMessage()
@@ -804,8 +842,22 @@ service cloud.firestore {
                     && request.resource.data.text is string
                     && request.resource.data.text.size() <= 2000
                     && request.resource.data.edited is bool
+                    && (
+                      !request.resource.data.keys().hasAny(['e2ee'])
+                      || (
+                        request.resource.data.e2ee is map
+                        && request.resource.data.e2ee.version == 1
+                        && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+                        && request.resource.data.e2ee.senderPublicKey is map
+                        && request.resource.data.e2ee.payloadIv is string
+                        && request.resource.data.e2ee.ciphertext is string
+                        && request.resource.data.e2ee.keyEnvelopes is map
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, resource.data.receiverId])
+                        && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly([request.auth.uid, resource.data.receiverId])
+                      )
+                    )
                     && request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['text', 'edited', 'scheduledNotificationId']);
+                         .hasOnly(['text', 'e2ee', 'edited', 'scheduledNotificationId']);
 
       allow delete: if signedIn()
                     && resource.data.senderId == request.auth.uid;
@@ -1190,6 +1242,103 @@ service cloud.firestore {
     }
 
 
+    // Public directory exposes only group discovery metadata, never members or messages.
+    match /publicGroupDirectory/{groupId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'groupId', 'name', 'creatorUid', 'photoURL', 'createdAt', 'updatedAtMs'
+        ])
+        && request.resource.data.groupId == groupId
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAtMs is number
+        && exists(/databases/$(database)/documents/groups/$(groupId))
+        && get(/databases/$(database)/documents/groups/$(groupId)).data.createdBy == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.creatorUid == request.auth.uid
+        && request.resource.data.groupId == resource.data.groupId
+        && request.resource.data.creatorUid == resource.data.creatorUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['name', 'photoURL', 'updatedAtMs'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && request.resource.data.updatedAtMs is number;
+      allow delete: if signedIn() && resource.data.creatorUid == request.auth.uid;
+    }
+
+    // A group creator reviews join requests; requesters can see only their own request.
+    match /groupJoinRequests/{requestId} {
+      function parentGroup() {
+        return get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data;
+      }
+      allow get, list: if signedIn()
+        && (resource.data.requesterUid == request.auth.uid
+            || resource.data.creatorUid == request.auth.uid);
+
+      allow create: if signedIn()
+        && requestId == 'join_' + request.resource.data.groupId + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'groupId', 'groupName', 'creatorUid', 'requesterUid',
+          'requesterName', 'requesterPhotoURL', 'status',
+          'createdAt', 'updatedAt', 'createdAtMs', 'updatedAtMs'
+        ])
+        && request.resource.data.groupId is string
+        && request.resource.data.groupName is string
+        && request.resource.data.groupName.size() >= 1
+        && request.resource.data.groupName.size() <= 60
+        && request.resource.data.requesterUid == request.auth.uid
+        && request.resource.data.creatorUid is string
+        && request.resource.data.creatorUid != request.auth.uid
+        && request.resource.data.requesterName is string
+        && request.resource.data.requesterName.size() >= 1
+        && request.resource.data.requesterName.size() <= 60
+        && request.resource.data.requesterPhotoURL is string
+        && request.resource.data.requesterPhotoURL.size() <= 2048
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdAtMs is number
+        && request.resource.data.updatedAtMs is number
+        && exists(/databases/$(database)/documents/groups/$(request.resource.data.groupId))
+        && get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.createdBy == request.resource.data.creatorUid
+        && !(request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.members)
+        && get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.name == request.resource.data.groupName;
+
+      allow update: if signedIn()
+        && request.auth.uid == resource.data.creatorUid
+        && resource.data.status == 'pending'
+        && request.resource.data.groupId == resource.data.groupId
+        && request.resource.data.creatorUid == resource.data.creatorUid
+        && request.resource.data.requesterUid == resource.data.requesterUid
+        && request.resource.data.requesterName == resource.data.requesterName
+        && request.resource.data.requesterPhotoURL == resource.data.requesterPhotoURL
+        && request.resource.data.groupName == resource.data.groupName
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt', 'updatedAtMs'])
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedAtMs is number
+        && (
+          request.resource.data.status == 'declined'
+          || (
+            existsAfter(/databases/$(database)/documents/groups/$(resource.data.groupId))
+            && request.auth.uid in getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.members
+            && resource.data.requesterUid in getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.members
+          )
+        );
+      allow delete: if false;
+    }
+
     // Indian Group Chat
     match /groups/{groupId} {
 
@@ -1295,16 +1444,30 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
                'senderId',
                'senderName',
+               'senderPhotoURL',
                'text',
-               'createdAt'
+               'e2ee',
+               'createdAt',
+               'createdAtMs'
              ])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.senderName is string
           && request.resource.data.senderName.size() >= 1
           && request.resource.data.senderName.size() <= 60
+          && request.resource.data.senderPhotoURL is string
+          && request.resource.data.senderPhotoURL.size() <= 2048
+          && request.resource.data.createdAtMs is number
           && request.resource.data.text is string
-          && request.resource.data.text.size() >= 1
-          && request.resource.data.text.size() <= 2000
+          && request.resource.data.e2ee is map
+          && request.resource.data.e2ee.version == 1
+          && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+          && request.resource.data.e2ee.senderPublicKey is map
+          && request.resource.data.e2ee.payloadIv is string
+          && request.resource.data.e2ee.ciphertext is string
+          && request.resource.data.e2ee.keyEnvelopes is map
+          && request.resource.data.e2ee.keyEnvelopes.keys().hasAll(parentGroup().members)
+          && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly(parentGroup().members)
+          && request.resource.data.text == ''
           && request.resource.data.createdAt == request.time;
 
         // Message editing is disabled in this basic rules version.
@@ -1396,6 +1559,56 @@ service cloud.firestore {
                             && request.auth.uid == userId
                             && request.resource.data.uid == userId
                             && request.resource.data.status == 'complete';
+      allow delete: if false;
+    }
+
+    // End-to-end encryption public keys: readable by signed-in users, writable only by their owner.
+    match /e2eePublicKeys/{userId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['uid', 'algorithm', 'publicKey', 'version', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
+        && request.resource.data.publicKey is map
+        && request.resource.data.version == 1
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicKey', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.publicKey is map
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Private-key backup is encrypted with the user's Recovery Code before upload.
+    // No plaintext private key is stored in Firestore.
+    match /userEncryptionKeys/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly([
+          'uid', 'version', 'kdf', 'cipher', 'salt', 'iv',
+          'encryptedPrivateKey', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.version == 1
+        && request.resource.data.kdf == 'PBKDF2-SHA256-310000'
+        && request.resource.data.cipher == 'AES-256-GCM'
+        && request.resource.data.salt is string
+        && request.resource.data.iv is string
+        && request.resource.data.encryptedPrivateKey is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'salt', 'iv', 'encryptedPrivateKey', 'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
 

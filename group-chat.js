@@ -3,7 +3,7 @@ import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc, query, where,
-  onSnapshot, getDocs, orderBy, limit, serverTimestamp, arrayUnion
+  onSnapshot, getDoc, getDocs, orderBy, limit, serverTimestamp, arrayUnion, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 (function () {
@@ -23,9 +23,19 @@ import {
   let activeGroup = null;
   let groupCache = [];
   const groupMessageUnsubs = new Map();
+  const groupAttachmentUrls = new Map();
+  const publicDirectorySynced = new Set();
   let groupMode = false;
   let groupMessageRows = [];
   let groupMessageSearch = "";
+  let incomingGroupJoinRequests = [];
+  let outgoingGroupJoinRequests = [];
+  let activeGroupJoinRequests = [];
+  let incomingGroupJoinReady = false;
+  let outgoingGroupJoinReady = false;
+  let groupJoinRequestsReady = false;
+  let groupJoinUnsubscribes = [];
+  let activeGroupJoinUnsubscribe = null;
   let originalRenderConversationList = null;
   let originalOpenConversation = null;
 
@@ -36,6 +46,165 @@ import {
     const node = el("indianGroupStatus");
     if (node) node.textContent = message || "";
   };
+  const displayName = () => safe(window.profileName || currentUser?.displayName || "Indian User", 60);
+  const currentPhoto = () => safe(currentUser?.photoURL || window.profilePhotoURL || "", 2048);
+  const groupRequestId = (groupId, uid) => "join_" + groupId + "_" + uid;
+
+  async function syncPublicGroupDirectory(group) {
+    if (!currentUser || !group || group.createdBy !== currentUser.uid || publicDirectorySynced.has(group.id)) return;
+    const directoryRef = doc(db, "publicGroupDirectory", group.id);
+    try {
+      const existing = await getDoc(directoryRef);
+      const name = safe(group.name || "Group", 60);
+      const photoURL = safe(group.photoURL || "", 2048);
+      if (!existing.exists()) {
+        await setDoc(directoryRef, {
+          groupId: group.id, name, creatorUid: currentUser.uid,
+          photoURL, createdAt: serverTimestamp(), updatedAtMs: Date.now()
+        });
+      } else {
+        const data = existing.data() || {};
+        if (data.creatorUid === currentUser.uid &&
+            (data.name !== name || data.photoURL !== photoURL)) {
+          await updateDoc(directoryRef, { name, photoURL, updatedAtMs: Date.now() });
+        }
+      }
+      publicDirectorySynced.add(group.id);
+    } catch (error) {
+      console.warn("Public group directory sync could not complete:", group.id, error);
+    }
+  }
+
+  function sendGroupJoinNotification(recipientUid, requestId, message) {
+    if (!recipientUid || recipientUid === currentUser?.uid) return Promise.resolve();
+    return addDoc(collection(db, "notifications"), {
+      recipientId: recipientUid, actorId: currentUser.uid,
+      actorName: displayName(), actorPhotoURL: currentPhoto(),
+      message: safe(message, 500), type: "group_join_request",
+      targetId: requestId, read: false,
+      createdAt: serverTimestamp(), createdAtMs: Date.now()
+    }).catch(error => console.warn("Group join notification could not be saved:", error));
+  }
+
+  function startGroupJoinListeners(uid) {
+    groupJoinUnsubscribes.forEach(stop => { try { stop(); } catch (error) {} });
+    groupJoinUnsubscribes = [];
+    incomingGroupJoinRequests = [];
+    outgoingGroupJoinRequests = [];
+    incomingGroupJoinReady = false;
+    outgoingGroupJoinReady = false;
+    groupJoinRequestsReady = false;
+    const incoming = query(collection(db, "groupJoinRequests"), where("creatorUid", "==", uid));
+    const outgoing = query(collection(db, "groupJoinRequests"), where("requesterUid", "==", uid));
+    groupJoinUnsubscribes.push(onSnapshot(incoming, snapshot => {
+      incomingGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      incomingGroupJoinReady = true;
+      groupJoinRequestsReady = incomingGroupJoinReady && outgoingGroupJoinReady;
+      refreshChatList();
+      if (groupMode) renderGroupJoinRequestItems();
+    }, error => console.warn("Incoming group join requests could not load:", error)));
+    groupJoinUnsubscribes.push(onSnapshot(outgoing, snapshot => {
+      outgoingGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      outgoingGroupJoinReady = true;
+      groupJoinRequestsReady = incomingGroupJoinReady && outgoingGroupJoinReady;
+      refreshChatList();
+    }, error => console.warn("Sent group join requests could not load:", error)));
+  }
+
+  async function sendGroupJoinRequest(group) {
+    if (!currentUser || !group?.id || !group.creatorUid) throw new Error("Group request ke liye sign in karein.");
+    if (group.creatorUid === currentUser.uid) throw new Error("Yeh aapka group hai.");
+    if (groupCache.some(item => item.id === group.id)) throw new Error("Aap pehle se group member hain.");
+    const id = groupRequestId(group.id, currentUser.uid);
+    const existing = outgoingGroupJoinRequests.find(item => item.id === id);
+    if (existing?.status === "pending") return;
+    if (existing?.status === "declined") throw new Error("Creator ne is request ko decline kiya hai.");
+    const payload = {
+      groupId: group.id, groupName: safe(group.name || "Group", 60),
+      creatorUid: group.creatorUid, requesterUid: currentUser.uid,
+      requesterName: displayName(), requesterPhotoURL: currentPhoto(),
+      status: "pending", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      createdAtMs: Date.now(), updatedAtMs: Date.now()
+    };
+    await setDoc(doc(db, "groupJoinRequests", id), payload);
+    await sendGroupJoinNotification(group.creatorUid, id, displayName() + " requested to join " + payload.groupName + ".");
+    setStatus("Group Chat Request bhej di gayi hai. Creator ke Accept karne ka intezar karein.");
+  }
+
+  async function decideGroupJoinRequest(request, accept) {
+    if (!currentUser || request.creatorUid !== currentUser.uid || request.status !== "pending") {
+      throw new Error("Yeh request ab pending nahi hai.");
+    }
+    const batch = writeBatch(db);
+    if (accept) {
+      batch.update(doc(db, "groups", request.groupId), {
+        members: arrayUnion(request.requesterUid),
+        updatedAt: serverTimestamp(), updatedAtMs: Date.now()
+      });
+    }
+    batch.update(doc(db, "groupJoinRequests", request.id), {
+      status: accept ? "accepted" : "declined",
+      updatedAt: serverTimestamp(), updatedAtMs: Date.now()
+    });
+    await batch.commit();
+    await sendGroupJoinNotification(request.requesterUid, request.id,
+      accept ? "Your request to join " + request.groupName + " was accepted." :
+        "Your request to join " + request.groupName + " was declined.");
+    setStatus(accept ? "Group request accept ho gayi." : "Group request decline ho gayi.");
+  }
+
+  function renderGroupJoinRequestItems() {
+    const box = el("chatMessages");
+    if (!box || !activeGroup || activeGroup.createdBy !== currentUser?.uid) return;
+    box.querySelectorAll("[data-group-join-request]").forEach(node => node.remove());
+    activeGroupJoinRequests.filter(item => item.status === "pending").forEach(request => {
+      const row = document.createElement("div");
+      row.className = "messageBubble received";
+      row.dataset.groupJoinRequest = request.id;
+      row.dataset.activityMs = String(Number(request.createdAtMs) || 0);
+      const name = document.createElement("strong");
+      name.textContent = request.requesterName || "Indian User";
+      const message = document.createElement("p");
+      message.textContent = "wants to join this group.";
+      const accept = createActionButton("Accept", async () => {
+        accept.disabled = true;
+        try { await decideGroupJoinRequest(request, true); }
+        catch(error) { setStatus("Accept nahi hua: " + safe(error?.message || error, 180)); accept.disabled = false; }
+      }, "Accept group request from " + name.textContent);
+      const decline = createActionButton("Decline", async () => {
+        decline.disabled = true;
+        try { await decideGroupJoinRequest(request, false); }
+        catch(error) { setStatus("Decline nahi hua: " + safe(error?.message || error, 180)); decline.disabled = false; }
+      }, "Decline group request from " + name.textContent);
+      if (request.requesterPhotoURL) {
+        const photo = document.createElement("img");
+        photo.src = request.requesterPhotoURL;
+        photo.alt = request.requesterName ? request.requesterName + " profile photo" : "Requester profile photo";
+        photo.width = 40; photo.height = 40; photo.style.cssText = "width:40px;height:40px;object-fit:cover;border-radius:50%;cursor:pointer;";
+        photo.setAttribute("role", "button"); photo.tabIndex = 0;
+        photo.addEventListener("click", () => window.openIndianPhoto?.(request.requesterPhotoURL, photo.alt));
+        photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(request.requesterPhotoURL, photo.alt); } });
+        row.appendChild(photo);
+      }
+      row.append(name, message, accept, decline);
+      box.appendChild(row);
+    });
+    Array.from(box.querySelectorAll(":scope > .messageBubble"))
+      .sort((a,b) => (Number(a.dataset.activityMs)||0) - (Number(b.dataset.activityMs)||0))
+      .forEach(node => box.appendChild(node));
+  }
+
+  async function startActiveGroupJoinListener(groupId) {
+    if (activeGroupJoinUnsubscribe) activeGroupJoinUnsubscribe();
+    activeGroupJoinRequests = [];
+    if (!currentUser || activeGroup?.createdBy !== currentUser.uid) return;
+    const requestQuery = query(collection(db, "groupJoinRequests"),
+      where("groupId", "==", groupId), where("creatorUid", "==", currentUser.uid));
+    activeGroupJoinUnsubscribe = onSnapshot(requestQuery, snapshot => {
+      activeGroupJoinRequests = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }));
+      renderGroupJoinRequestItems();
+    }, error => console.warn("Group requests for this chat could not load:", error));
+  }
 
   function createActionButton(label, handler, ariaLabel) {
     const button = document.createElement("button");
@@ -74,7 +243,15 @@ import {
     input.style.cssText = "display:block;width:100%;box-sizing:border-box;padding:10px;margin:6px 0;";
     const send = createActionButton("Send", sendGroupMessage, "Send group message");
     send.id = "indianUnifiedGroupSend";
-    input.addEventListener("input", () => { send.hidden = !input.value.trim(); send.style.display = send.hidden ? "none" : "flex"; });
+    const syncGroupSendVisibility = () => {
+      const hasAttachment = !!window.getIndianSelectedMessageAttachment?.();
+      send.hidden = !(input.value.trim() || hasAttachment);
+      send.style.display = send.hidden ? "none" : "flex";
+    };
+    input.addEventListener("input", syncGroupSendVisibility);
+    ["messagePhotoInput", "messageVideoInput", "messageAudioInput", "messageDocumentInput"].forEach(id => {
+      el(id)?.addEventListener("change", syncGroupSendVisibility);
+    });
     send.hidden = true;
     input.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
@@ -97,6 +274,15 @@ import {
     const memberArea = document.createElement("div");
     memberArea.id = "indianUnifiedGroupMemberArea";
     memberArea.style.marginTop = "12px";
+    const photoHeading = document.createElement("h4");
+    photoHeading.textContent = "Group photo";
+    const photoInput = document.createElement("input");
+    photoInput.id = "indianUnifiedGroupPhotoInput";
+    photoInput.type = "file";
+    photoInput.accept = "image/jpeg,image/png,image/webp";
+    photoInput.setAttribute("aria-label", "Choose a group photo");
+    const photoButton = createActionButton("Update group photo", uploadGroupPhoto, "Update group photo");
+    memberArea.append(photoHeading, photoInput, photoButton);
     const heading = document.createElement("h4");
     heading.textContent = "Add a member";
     const memberLabel = document.createElement("label");
@@ -127,7 +313,7 @@ import {
     const list = el("conversationList");
     if (!list) return;
 
-    list.querySelectorAll("[data-indian-group-id]").forEach(node => node.remove());
+    list.querySelectorAll("[data-indian-group-id], [data-group-join-outgoing]").forEach(node => node.remove());
     groupCache.forEach(group => {
       const card = document.createElement("div");
       card.className = "conversationCard";
@@ -140,7 +326,18 @@ import {
       const avatar = document.createElement("div");
       avatar.className = "personAvatar";
       avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = "👥";
+      if (group.photoURL) {
+        const image = document.createElement("img");
+        image.src = group.photoURL; image.alt = ""; image.loading = "lazy";
+        image.style.cursor = "pointer";
+        image.addEventListener("click", event => { event.stopPropagation(); window.openIndianPhoto?.(group.photoURL, (group.name || "Group") + " photo"); });
+        avatar.removeAttribute("aria-hidden");
+        image.setAttribute("role", "button"); image.tabIndex = 0;
+        image.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(group.photoURL, (group.name || "Group") + " photo"); } });
+        avatar.appendChild(image);
+      } else {
+        avatar.textContent = "👥";
+      }
 
       const info = document.createElement("div");
       info.className = "conversationInfo";
@@ -161,9 +358,34 @@ import {
       card.appendChild(header);
       list.appendChild(card);
     });
+    outgoingGroupJoinRequests.filter(request => request.status === "pending").forEach(request => {
+      const card = document.createElement("div");
+      card.className = "conversationCard indianGroupJoinPending";
+      card.dataset.groupJoinOutgoing = request.id;
+      card.dataset.activityMs = String(Number(request.updatedAtMs || request.createdAtMs) || 0);
+      const header = document.createElement("div");
+      header.className = "conversationHeader";
+      const avatar = document.createElement("div");
+      avatar.className = "personAvatar";
+      avatar.textContent = "👥";
+      const info = document.createElement("div");
+      info.className = "conversationInfo";
+      const name = document.createElement("div");
+      name.className = "conversationName";
+      name.textContent = request.groupName || "Group";
+      const state = document.createElement("div");
+      state.className = "conversationPreview";
+      state.textContent = "Not Accepted";
+      info.append(name, state);
+      header.append(avatar, info);
+      card.appendChild(header);
+      list.appendChild(card);
+    });
 
     const cards = Array.from(list.querySelectorAll(".conversationCard"));
     const cardTime = card => {
+      if (card.dataset.activityMs && !card.dataset.personId && !card.dataset.indianGroupId)
+        return Number(card.dataset.activityMs) || 0;
       const groupId = card.dataset.indianGroupId;
       if (groupId) {
         const item = groupCache.find(group => group.id === groupId);
@@ -264,21 +486,84 @@ import {
       empty.className = "chatEmpty";
       empty.textContent = "No messages yet. Send the first message.";
       box.appendChild(empty);
+      renderGroupJoinRequestItems();
       return;
     }
 
     rows.forEach(message => {
       const wrap = document.createElement("div");
       wrap.className = "messageBubble " + (message.senderId === currentUser?.uid ? "sent" : "received");
+      wrap.dataset.activityMs = String(Number(message.createdAtMs) ||
+        (message.createdAt && typeof message.createdAt.toMillis === "function" ? message.createdAt.toMillis() : 0));
+      const senderPhoto = message.senderPhotoURL ||
+        (window.indianFirebasePublicProfiles || []).find(profile => profile.uid === message.senderId)?.photoURL || "";
+      if (senderPhoto) {
+        const photo = document.createElement("img");
+        photo.src = senderPhoto; photo.alt = (message.senderName || "Indian User") + " profile photo";
+        photo.width = 36; photo.height = 36; photo.style.cssText = "width:36px;height:36px;object-fit:cover;border-radius:50%;cursor:pointer;";
+        photo.setAttribute("role", "button"); photo.tabIndex = 0;
+        photo.addEventListener("click", () => window.openIndianPhoto?.(senderPhoto, photo.alt));
+        photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(senderPhoto, photo.alt); } });
+        wrap.appendChild(photo);
+      }
       const who = document.createElement("strong");
       who.textContent = message.senderName || "Indian User";
       const body = document.createElement("p");
       body.textContent = message.text || "";
+      wrap.append(who, body);
+      if (message.attachment) {
+        const attachment = message.attachment;
+        const encrypted = attachment.encrypted === true && attachment.crypto;
+        if (attachment.type === "document") {
+          const link = document.createElement("a");
+          link.textContent = "Download document: " + safe(attachment.name || "document", 180);
+          link.setAttribute("download", safe(attachment.name || "indian-document", 180));
+          link.rel = "noopener noreferrer"; link.href = attachment.localBlobUrl || "#";
+          wrap.appendChild(link);
+          if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
+            attachment.decrypting = true;
+            const loading = document.createElement("small"); loading.textContent = "Decrypting secure document…"; wrap.appendChild(loading);
+            window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+              attachment.localBlobUrl = URL.createObjectURL(blob);
+              groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
+              link.href = attachment.localBlobUrl; loading.remove();
+            }).catch(error => { loading.textContent = "Secure document unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+              .finally(() => { attachment.decrypting = false; });
+          }
+        } else {
+          const media = attachment.type === "audio" ? document.createElement("audio") :
+            attachment.type === "video" ? document.createElement("video") : document.createElement("img");
+          if (attachment.type === "audio") {
+            media.controls = true; media.preload = "none";
+            media.setAttribute("aria-label", "Group audio attachment: " + safe(attachment.name || "audio", 180));
+          } else if (attachment.type === "video") {
+            media.className = "messageAttachmentVideo"; media.controls = true; media.playsInline = true; media.preload = "metadata";
+            media.setAttribute("aria-label", "Group video attachment: " + safe(attachment.name || "video", 180));
+          } else {
+            media.className = "messageAttachmentImage"; media.alt = "Group photo attachment: " + safe(attachment.name || "photo", 180);
+            media.tabIndex = 0; media.style.cursor = "pointer";
+            media.addEventListener("click", () => { if (media.src) window.openIndianPhoto?.(media.src, media.alt); });
+          }
+          if (attachment.localBlobUrl || !encrypted) media.src = attachment.localBlobUrl || attachment.url;
+          wrap.appendChild(media);
+          if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
+            attachment.decrypting = true;
+            const loading = document.createElement("small"); loading.textContent = "Decrypting secure attachment…"; wrap.appendChild(loading);
+            window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+              attachment.localBlobUrl = URL.createObjectURL(blob);
+              groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
+              media.src = attachment.localBlobUrl; loading.remove();
+            }).catch(error => { loading.textContent = "Secure attachment unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+              .finally(() => { attachment.decrypting = false; });
+          }
+        }
+      }
       const time = document.createElement("small");
       time.textContent = message.createdAt?.toDate ? message.createdAt.toDate().toLocaleString() : "";
-      wrap.append(who, body, time);
+      wrap.append(time);
       box.appendChild(wrap);
     });
+    renderGroupJoinRequestItems();
     box.scrollTop = box.scrollHeight;
   }
 
@@ -296,7 +581,18 @@ import {
     if (presence) presence.textContent =
       (Array.isArray(activeGroup?.members) ? activeGroup.members.length : 0) + " members";
     if (avatar) {
-      avatar.textContent = "👥";
+      avatar.replaceChildren();
+      if (activeGroup?.photoURL) {
+        const image = document.createElement("img");
+        image.src = activeGroup.photoURL; image.alt = (activeGroup.name || "Group") + " photo";
+        image.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;cursor:pointer;";
+        image.setAttribute("role", "button"); image.tabIndex = 0;
+        image.addEventListener("click", () => window.openIndianPhoto?.(activeGroup.photoURL, image.alt));
+        image.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(activeGroup.photoURL, image.alt); } });
+        avatar.appendChild(image);
+      } else {
+        avatar.textContent = "👥";
+      }
       avatar.setAttribute("aria-label", "Group conversation");
     }
     if (personalComposer) personalComposer.style.display = "block";
@@ -316,7 +612,8 @@ import {
       groupText.style.setProperty("display", "block", "important");
     }
     if (groupSend) {
-      groupSend.hidden = !(groupText && groupText.value.trim());
+      const hasGroupAttachment = !!window.getIndianSelectedMessageAttachment?.();
+      groupSend.hidden = !(groupText && groupText.value.trim()) && !hasGroupAttachment;
       groupSend.style.display = groupSend.hidden ? "none" : "flex";
     }
     const groupLabel = document.querySelector('label[for="indianUnifiedGroupText"]');
@@ -333,6 +630,10 @@ import {
       controls.style.marginTop = "0";
       const memberArea = el("indianUnifiedGroupMemberArea");
       if (memberArea) memberArea.hidden = !(activeGroup?.admins || []).includes(currentUser?.uid);
+      const photoInput = el("indianUnifiedGroupPhotoInput");
+      const photoButton = memberArea?.querySelector('button[aria-label="Update group photo"]');
+      if (photoInput) photoInput.hidden = activeGroup?.createdBy !== currentUser?.uid;
+      if (photoButton) photoButton.hidden = activeGroup?.createdBy !== currentUser?.uid;
     }
   }
 
@@ -343,6 +644,8 @@ import {
       messagesUnsubscribe();
       messagesUnsubscribe = null;
     }
+    if (activeGroupJoinUnsubscribe) { activeGroupJoinUnsubscribe(); activeGroupJoinUnsubscribe = null; }
+    activeGroupJoinRequests = [];
     activeGroupId = "";
     activeGroup = null;
     groupMessageRows = [];
@@ -415,8 +718,25 @@ import {
       collection(db, "groups", groupId, "messages"),
       orderBy("createdAt", "asc")
     );
-    messagesUnsubscribe = onSnapshot(messageQuery, snapshot => {
-      renderGroupMessages(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
+    startActiveGroupJoinListener(groupId);
+    messagesUnsubscribe = onSnapshot(messageQuery, async snapshot => {
+      const rows = await Promise.all(snapshot.docs.map(async item => {
+        const data = item.data() || {};
+        if (!data.e2ee) return { id: item.id, ...data };
+        try {
+          const decoded = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
+          const attachment = decoded?.attachment ? {
+            ...decoded.attachment,
+            localBlobUrl: groupAttachmentUrls.get(groupId + "_" + item.id) || ""
+          } : null;
+          return { id: item.id, ...data, text: safe(decoded?.text, 2000),
+            attachment, encryptionError: false };
+        } catch (error) {
+          console.warn("Indian group encrypted message could not be decrypted:", error);
+          return { id: item.id, ...data, text: "Encrypted message — restore your Recovery Code on this device.", encryptionError: true };
+        }
+      }));
+      renderGroupMessages(rows);
       setStatus("");
     }, error => {
       console.error("Indian group messages read error", error);
@@ -453,6 +773,16 @@ import {
         members: [currentUser.uid],
         admins: [currentUser.uid]
       });
+      publicDirectorySynced.add(ref.id);
+      try {
+        await setDoc(doc(db, "publicGroupDirectory", ref.id), {
+          groupId: ref.id, name, creatorUid: currentUser.uid,
+          photoURL: "", createdAt: serverTimestamp(), updatedAtMs: Date.now()
+        });
+      } catch (directoryError) {
+        publicDirectorySynced.delete(ref.id);
+        throw directoryError;
+      }
       if (input) input.value = "";
       const details = el("indianCreateGroupDetails");
       if (details) details.open = false;
@@ -473,6 +803,51 @@ import {
       setStatus("Group create error: " + (error?.code || "unknown") + " — " + (error?.message || "No details"));
     } finally {
       if (button) button.disabled = false;
+    }
+  }
+
+  async function uploadGroupPhoto() {
+    if (!currentUser || !activeGroup || activeGroup.createdBy !== currentUser.uid) {
+      setStatus("Sirf group creator group photo badal sakta hai.");
+      return;
+    }
+    const input = el("indianUnifiedGroupPhotoInput");
+    const file = input?.files?.[0];
+    if (!file) { setStatus("Pehle group photo choose karein."); return; }
+    if (file.size > 5 * 1024 * 1024) { setStatus("Group photo maximum 5 MB ki ho sakti hai."); return; }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setStatus("Group photo JPG, PNG ya WebP format mein honi chahiye."); return;
+    }
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("upload_preset", "indian_social_upload");
+      form.append("folder", "indian_social/group-photos");
+      const response = await fetch("https://api.cloudinary.com/v1_1/k4cyxxet/image/upload", { method: "POST", body: form });
+      const result = await response.json();
+      if (!response.ok || !result.secure_url) throw new Error(result.error?.message || "Group photo upload nahi ho saka.");
+      const photoURL = String(result.secure_url);
+      const updatedAtMs = Date.now();
+      await updateDoc(doc(db, "groups", activeGroupId), { photoURL, updatedAt: serverTimestamp(), updatedAtMs });
+      const directoryRef = doc(db, "publicGroupDirectory", activeGroupId);
+      const directorySnap = await getDoc(directoryRef);
+      if (directorySnap.exists()) {
+        await updateDoc(directoryRef, { photoURL, updatedAtMs });
+      } else {
+        await setDoc(directoryRef, {
+          groupId: activeGroupId, name: safe(activeGroup.name || "Group", 60),
+          creatorUid: currentUser.uid, photoURL, createdAt: serverTimestamp(), updatedAtMs
+        });
+      }
+      activeGroup.photoURL = photoURL;
+      const cached = groupCache.find(item => item.id === activeGroupId);
+      if (cached) cached.photoURL = photoURL;
+      if (input) input.value = "";
+      renderGroupHeader();
+      renderGroupCards();
+      setStatus("Group photo update ho gayi.");
+    } catch (error) {
+      setStatus("Group photo update nahi hui: " + safe(error?.message || error, 180));
     }
   }
 
@@ -548,17 +923,37 @@ import {
     if (!currentUser || !activeGroupId || !groupMode) return;
     const input = el("indianUnifiedGroupText");
     const message = safe(input?.value, 2000);
-    if (!message) return;
+    const selectedAttachment = window.getIndianSelectedMessageAttachment?.() || null;
+    if (!message && !selectedAttachment) return;
     const send = el("indianUnifiedGroupSend");
     if (send) send.disabled = true;
     try {
+      if (!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) {
+        throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
+      }
+      const recipients = Array.from(new Set((activeGroup?.members || []).filter(uid => typeof uid === "string" && uid)));
+      if (!recipients.includes(currentUser.uid)) recipients.push(currentUser.uid);
+      const attachment = selectedAttachment
+        ? await window.uploadIndianMessageAttachment(selectedAttachment.file, selectedAttachment.type, recipients)
+        : null;
+      const e2ee = await window.IndianMessageCrypto.encryptForRecipients({
+        text: message,
+        attachment: attachment ? {
+          type: attachment.type, name: attachment.name, url: attachment.url,
+          publicId: attachment.publicId, encrypted: true, crypto: attachment.crypto
+        } : null
+      }, recipients);
       await addDoc(collection(db, "groups", activeGroupId, "messages"), {
         senderId: currentUser.uid,
         senderName: safe(currentUser.displayName || currentUser.email || "Indian User", 60),
-        text: message,
-        createdAt: serverTimestamp()
+        senderPhotoURL: currentPhoto(),
+        text: "",
+        e2ee,
+        createdAt: serverTimestamp(),
+        createdAtMs: Date.now()
       });
       if (input) input.value = "";
+      window.clearIndianSelectedMessageAttachment?.();
       if (send) { send.hidden = true; send.style.display = "none"; }
       if (typeof window.indianUpdateChatSendVisibility === "function") window.indianUpdateChatSendVisibility();
       setStatus("");
@@ -573,6 +968,31 @@ import {
   window.indianFilterGroupMessages = function(value) {
     groupMessageSearch = safe(value,120).toLowerCase();
     renderGroupMessages(groupMessageRows);
+  };
+  window.openIndianGroupJoinRequest = async function(requestId) {
+    let request = incomingGroupJoinRequests.find(item => item.id === requestId) ||
+      outgoingGroupJoinRequests.find(item => item.id === requestId);
+    if (!request) {
+      try {
+        const snap = await getDoc(doc(db, "groupJoinRequests", requestId));
+        if (snap.exists()) request = { id: snap.id, ...(snap.data() || {}) };
+      } catch (error) { console.warn("Group request notification target could not load:", error); }
+    }
+    if (!request) return;
+    let group = groupCache.find(item => item.id === request.groupId);
+    if (!group && currentUser &&
+        (request.creatorUid === currentUser.uid ||
+         (request.requesterUid === currentUser.uid && request.status === "accepted"))) {
+      try {
+        const groupSnap = await getDoc(doc(db, "groups", request.groupId));
+        if (groupSnap.exists()) {
+          group = { id: groupSnap.id, ...(groupSnap.data() || {}) };
+          if (!groupCache.some(item => item.id === group.id)) groupCache.unshift(group);
+        }
+      } catch (error) { console.warn("Group notification conversation could not open:", error); }
+    }
+    if (group && request.creatorUid === currentUser?.uid) openGroup(group.id);
+    else if (group && request.requesterUid === currentUser?.uid && request.status === "accepted") openGroup(group.id);
   };
   window.indianCloseGroupMode = closeGroupMode;
 
@@ -599,37 +1019,68 @@ import {
     const term = String(input.value || "").trim().toLowerCase();
     area.replaceChildren();
     if (!term) { area.hidden = true; return; }
-    const matches = groupCache.filter(group =>
-      String(group.name || "").toLowerCase().includes(term)
-    );
     area.hidden = false;
     const heading = document.createElement("h3");
     heading.textContent = "Matching groups";
     area.appendChild(heading);
-    if (!matches.length) {
-      const empty = document.createElement("p");
-      empty.textContent = "No matching groups found.";
-      area.appendChild(empty);
-      return;
-    }
-    matches.forEach(group => {
-      const item = document.createElement("div");
-      item.className = "conversationCard";
-      const name = document.createElement("strong");
-      name.textContent = group.name || "Unnamed group";
-      const count = document.createElement("span");
-      count.textContent = " — " + (Array.isArray(group.members) ? group.members.length : 0) + " members";
-      const button = createActionButton("Open Group Chat", () => {
-        const layout = el("messagesLayout");
-        const results = el("messageUserResults");
-        if (layout) layout.style.display = "";
-        if (results) { results.hidden = true; results.replaceChildren(); }
-        area.hidden = true;
-        input.value = "";
-        openGroup(group.id);
-      }, "Open group chat " + (group.name || "Unnamed group"));
-      item.append(name, count, button);
-      area.appendChild(item);
+    const loading = document.createElement("p");
+    loading.textContent = "Searching group names…";
+    area.appendChild(loading);
+    getDocs(collection(db, "publicGroupDirectory")).then(snapshot => {
+      if (safe(input.value, 80).toLowerCase() !== term) return;
+      area.replaceChildren(heading);
+      const matches = snapshot.docs.map(item => ({ id: item.id, ...(item.data() || {}) }))
+        .filter(group => safe(group.name, 60).toLowerCase().includes(term)).slice(0, 20);
+      if (!matches.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "No matching groups found.";
+        area.appendChild(empty);
+        return;
+      }
+      matches.forEach(group => {
+        const item = document.createElement("div");
+        item.className = "conversationCard";
+        const name = document.createElement("strong");
+        name.textContent = group.name || "Unnamed group";
+        const avatar = document.createElement("span");
+        avatar.textContent = "👥";
+        if (group.photoURL) {
+          const photo = document.createElement("img");
+          photo.src = group.photoURL; photo.alt = (group.name || "Group") + " photo"; photo.width = 44; photo.height = 44;
+          photo.style.cssText = "width:44px;height:44px;object-fit:cover;border-radius:50%;cursor:pointer;";
+          photo.setAttribute("role", "button"); photo.tabIndex = 0;
+          photo.addEventListener("click", event => { event.stopPropagation(); window.openIndianPhoto?.(group.photoURL, photo.alt); });
+          photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(group.photoURL, photo.alt); } });
+          avatar.replaceChildren(photo);
+        }
+        const isMember = groupCache.some(joined => joined.id === group.id);
+        const previousRequest = outgoingGroupJoinRequests.find(request => request.groupId === group.id);
+        const pending = previousRequest?.status === "pending";
+        const declined = previousRequest?.status === "declined";
+        const accepted = previousRequest?.status === "accepted";
+        const button = createActionButton(
+          isMember ? "Open Group Chat" : !groupJoinRequestsReady ? "Loading Requests…" :
+            pending ? "Request Sent" : declined ? "Request Declined" : accepted ? "Accepted" : "Start Group Chat Request",
+          async () => {
+            if (isMember) {
+              const layout = el("messagesLayout"), results = el("messageUserResults");
+              if (layout) layout.style.display = "";
+              if (results) { results.hidden = true; results.replaceChildren(); }
+              area.hidden = true; input.value = ""; openGroup(group.id);
+            } else {
+              button.disabled = true;
+              try { await sendGroupJoinRequest(group); button.textContent = "Request Sent"; }
+              catch(error) { setStatus("Group request nahi bheji gayi: " + safe(error?.message || error, 180)); button.disabled = false; }
+            }
+          },
+          (isMember ? "Open group chat " : "Request to join ") + (group.name || "Unnamed group")
+        );
+        if (pending || declined || accepted || !groupJoinRequestsReady) button.disabled = true;
+        item.append(avatar, name, button);
+        area.appendChild(item);
+      });
+    }).catch(error => {
+      loading.textContent = "Group search error: " + safe(error?.message || error, 160);
     });
   }
 
@@ -654,6 +1105,13 @@ import {
     if (nextUid !== previousUid) {
       if (groupsUnsubscribe) groupsUnsubscribe();
       groupsUnsubscribe = null;
+      groupJoinUnsubscribes.forEach(stop => { try { stop(); } catch (error) {} });
+      groupJoinUnsubscribes = [];
+      incomingGroupJoinRequests = [];
+      outgoingGroupJoinRequests = [];
+      incomingGroupJoinReady = false;
+      outgoingGroupJoinReady = false;
+      groupJoinRequestsReady = false;
       clearGroupMessageListeners();
       closeGroupMode();
       groupCache = [];
@@ -669,6 +1127,7 @@ import {
       return;
     }
 
+    startGroupJoinListeners(currentUser.uid);
     if (groupsUnsubscribe) groupsUnsubscribe();
     groupsUnsubscribe = null;
     const membershipQuery = query(
@@ -683,6 +1142,7 @@ import {
         item.data() || {},
         { id: item.id }
       ));
+      groupCache.forEach(group => { syncPublicGroupDirectory(group); });
       syncGroupMessageListeners();
       refreshChatList();
       if (activeGroupId) {

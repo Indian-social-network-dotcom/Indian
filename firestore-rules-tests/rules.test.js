@@ -491,6 +491,8 @@ test("notifications: owner and allowlisted feature notifications only", async ()
   const notification = {
     recipientId: "bob",
     actorId: "alice",
+    actorName: "Alice",
+    actorPhotoURL: "https://res.cloudinary.com/example/alice.webp",
     message: "Alice sent you a chat request.",
     type: "chat_request",
     targetId: "request_alice_bob",

@@ -8805,9 +8805,43 @@ window.openIndianGames=function(){window.location.href='games.html';};
   },true);
   window.openIndianHome=function(){navigate('home');};
   window.openLiveZone=function(){navigate('live');if(typeof window.updateLiveZone==='function')window.updateLiveZone();};
+  window.ensureIndianHelpLocationPermission=function(){
+    var section=byId('helpSection');
+    if(!section||!navigator.geolocation)return;
+    var status=byId('indianHelpLocationPermissionStatus');
+    if(!status){
+      status=document.createElement('p');
+      status.id='indianHelpLocationPermissionStatus';
+      status.setAttribute('role','status');
+      status.setAttribute('aria-live','polite');
+      section.insertBefore(status,section.firstChild);
+    }
+    status.textContent='Checking location permission for nearby Help alerts…';
+    function success(){
+      status.textContent='Location permission is available. Nearby Help alerts work when Nearby Help is enabled in Notifications.';
+      if(typeof window.refreshIndianNearbyHelpLocation==='function')window.refreshIndianNearbyHelpLocation();
+    }
+    function failure(error){
+      status.textContent=error&&error.code===1
+        ?'Location permission was denied. You can still use Help, but nearby 5 kilometre alerts need location permission.'
+        :'Location could not be checked. You can still use Help; nearby alerts may be unavailable.';
+    }
+    if(navigator.permissions&&typeof navigator.permissions.query==='function'){
+      navigator.permissions.query({name:'geolocation'}).then(function(permission){
+        if(permission.state==='granted'){success();return;}
+        if(permission.state==='denied'){failure({code:1});return;}
+        navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+      }).catch(function(){
+        navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+      });
+    }else{
+      navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+    }
+  };
   window.openHelp=function(){
     navigate('help');
     var form=byId('helpForm'),box=byId('helpBox'); if(form)form.style.display='block';
+    window.ensureIndianHelpLocationPermission();
     window.setTimeout(function(){if(box)box.focus();},100);
   };
   window.openProfile=function(){navigate('profile');};
@@ -10632,5 +10666,78 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 <script type="module" src="group-chat.js"></script>
 <script type="module" src="chat-requests.js"></script>
 <!-- Uran editor and upload flow are loaded only when the upload wizard is opened. -->
+
+<script id="indianAccessibleMediaPermissionPage">
+(function(){
+  'use strict';
+  var media=navigator.mediaDevices;
+  if(!media||typeof media.getUserMedia!=='function'||media.__indianPermissionPageInstalled)return;
+  var nativeGetUserMedia=media.getUserMedia.bind(media);
+  media.__indianPermissionPageInstalled=true;
+  function alreadyGranted(name){
+    var nativeFlag=name==='camera'?'__indianNativeCameraPermissionGranted':'__indianNativeMicrophonePermissionGranted';
+    if(typeof window[nativeFlag]==='boolean')return Promise.resolve(window[nativeFlag]);
+    if(!navigator.permissions||typeof navigator.permissions.query!=='function')return Promise.resolve(false);
+    return navigator.permissions.query({name:name}).then(function(p){return p.state==='granted';}).catch(function(){return false;});
+  }
+  function permissionPage(constraints,missing){
+    return new Promise(function(resolve,reject){
+      var dialog=document.createElement('dialog');
+      dialog.id='indianMediaPermissionPage';
+      dialog.setAttribute('aria-labelledby','indianMediaPermissionTitle');
+      dialog.setAttribute('aria-describedby','indianMediaPermissionDescription');
+      dialog.style.cssText='width:min(92vw,520px);max-width:520px;max-height:90vh;padding:0;border:1px solid #cbd8d0;border-radius:18px;color:#173126;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.28);';
+      var inner=document.createElement('div');
+      inner.style.cssText='padding:22px;display:grid;gap:14px;';
+      var heading=document.createElement('h2');
+      heading.id='indianMediaPermissionTitle';
+      heading.tabIndex=-1;
+      heading.textContent=missing.length===2?'Camera aur Microphone permission':'Microphone permission';
+      var description=document.createElement('p');
+      description.id='indianMediaPermissionDescription';
+      description.textContent=missing.length===2
+        ?'Video call shuru karne ke liye Indian ko camera aur microphone ki zaroorat hai. Continue dabane par device ya browser permission poochhega.'
+        :'Voice call shuru karne ke liye Indian ko microphone ki zaroorat hai. Continue dabane par device ya browser permission poochhega.';
+      var note=document.createElement('p');
+      note.textContent='Aap permission nahi dena chahte to Cancel chunein. Permission diye bina call connect nahi hogi.';
+      var actions=document.createElement('div');
+      actions.style.cssText='display:flex;gap:10px;flex-wrap:wrap;';
+      var cancel=document.createElement('button');
+      cancel.type='button';cancel.textContent='Cancel';cancel.style.cssText='min-height:46px;padding:10px 18px;border:1px solid #64756b;border-radius:10px;background:#fff;color:#173126;font:inherit;';
+      var proceed=document.createElement('button');
+      proceed.type='button';proceed.textContent='Continue';proceed.style.cssText='min-height:46px;padding:10px 18px;border:0;border-radius:10px;background:#176b45;color:#fff;font:inherit;font-weight:700;';
+      actions.append(cancel,proceed);inner.append(heading,description,note,actions);dialog.appendChild(inner);document.body.appendChild(dialog);
+      function clean(){try{dialog.close();}catch(e){}dialog.remove();}
+      cancel.addEventListener('click',function(){clean();reject(new DOMException('Permission was cancelled.','NotAllowedError'));});
+      proceed.addEventListener('click',function(){
+        proceed.disabled=true;proceed.textContent='Opening permission…';clean();
+        nativeGetUserMedia(constraints).then(resolve,reject);
+      });
+      dialog.addEventListener('cancel',function(event){event.preventDefault();cancel.click();});
+      try{dialog.showModal();window.setTimeout(function(){heading.focus();},40);}
+      catch(error){dialog.remove();reject(error);}
+    });
+  }
+  media.getUserMedia=function(constraints){
+    constraints=constraints||{};
+    var needs=[];
+    if(constraints.audio)needs.push('microphone');
+    if(constraints.video)needs.push('camera');
+    if(!needs.length)return nativeGetUserMedia(constraints);
+    return Promise.all(needs.map(alreadyGranted)).then(function(states){
+      var missing=needs.filter(function(name,index){return !states[index];});
+      return missing.length?permissionPage(constraints,missing):nativeGetUserMedia(constraints);
+    });
+  };
+})();
+</script>
+<style>
+#indianMediaPermissionPage::backdrop{background:rgba(10,25,17,.62);}
+@media(max-width:600px){
+  #indianMediaPermissionPage{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);}
+  #indianMediaPermissionPage>div{min-height:100%;align-content:center;padding:24px;}
+}
+</style>
+
 </body>
 </html>

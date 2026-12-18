@@ -451,16 +451,30 @@ class MainActivity : Activity() {
                         return
                     }
                     voiceTypingActive = false
-                    notifyNativeVoiceTyping("", "Voice typing stopped or could not recognize speech. Please try again. Error: $error", "")
+                    val message = when (error) {
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs an internet connection. Check your connection and try again."
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech was recognized. Tap the microphone and speak clearly."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is missing. Allow microphone access in Android App Settings."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognition is busy. Wait a moment and try again."
+                        SpeechRecognizer.ERROR_AUDIO -> "There was a microphone audio problem. Check the microphone and try again."
+                        else -> "Voice typing could not recognize speech. Please try again. Error: $error"
+                    }
+                    notifyNativeVoiceTyping("", message, "")
                     releaseVoiceTypingRecognizer()
                 }
                 override fun onResults(results: Bundle?) {
+                    if (!voiceTypingActive) {
+                        releaseVoiceTypingRecognizer()
+                        return
+                    }
                     val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty()
                     if (spoken.isNotBlank()) {
                         notifyNativeVoiceTyping(spoken, "", "Voice text added.")
                     } else {
-                        notifyNativeVoiceTyping("", "No speech was recognized. Please try again.", "")
+                        notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "")
                     }
                     voiceTypingActive = false
                     notifyNativeVoiceTyping("", "", "Voice typing stopped. Tap the microphone to speak again.")
@@ -473,7 +487,7 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceTypingLanguage)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceTypingLanguage)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }

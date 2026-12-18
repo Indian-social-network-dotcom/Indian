@@ -324,8 +324,12 @@ class MainActivity : Activity() {
         if (!::webView.isInitialized || isFinishing || isDestroyed) return
         val currentPage = webView.url?.let(Uri::parse) ?: return
         if (currentPage.scheme != "https" || currentPage.host != INDIAN_HOST) return
+        val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val script = """
             (function(){
+              window.__indianNativeCameraPermissionGranted = $cameraGranted;
+              window.__indianNativeMicrophonePermissionGranted = $microphoneGranted;
               if (window.__indianNativeVoiceBridgeInstalled) return;
               window.__indianNativeVoiceBridgeInstalled = true;
               window.__indianNativeVoiceTarget = null;
@@ -595,6 +599,8 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
 
         if (requestCode == REQUEST_NATIVE_VOICE_PERMISSION) {
+            val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            webView.evaluateJavascript("window.__indianNativeMicrophonePermissionGranted=$microphoneGranted;", null)
             if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 startNativeVoiceTypingWithPermission()
             } else {
@@ -623,6 +629,13 @@ class MainActivity : Activity() {
             pendingAndroidPermissions = emptyArray()
 
             if (request == null) return
+
+            val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            webView.evaluateJavascript(
+                "window.__indianNativeCameraPermissionGranted=$cameraGranted;window.__indianNativeMicrophonePermissionGranted=$microphoneGranted;",
+                null
+            )
 
             val allGranted = requestedAndroidPermissions.isNotEmpty() &&
                 requestedAndroidPermissions.all {

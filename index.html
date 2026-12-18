@@ -2679,7 +2679,7 @@ function renderChat(personId){
     updateMessageComposerMode();
     updateMessageComposerStatus();
     updateConversationControlButtons(personId);
-    const paging=firestoreMessagePaging.get(String(personId));
+    const paging=window.indianChatPagingState instanceof Map ? window.indianChatPagingState.get(String(personId)) : null;
     if(paging&&paging.initialized&&(paging.outgoingHasMore||paging.incomingHasMore)){
         const olderButton=document.createElement("button");
         olderButton.type="button";
@@ -2687,7 +2687,9 @@ function renderChat(personId){
         olderButton.textContent=paging.loadingOlder?"Loading older messages…":"Load older messages";
         olderButton.disabled=!!paging.loadingOlder;
         olderButton.setAttribute("aria-label","Load 20 older messages");
-        olderButton.addEventListener("click",function(){loadOlderFirestoreMessages(personId);});
+        olderButton.addEventListener("click",function(){
+            if(typeof window.indianLoadOlderPersonalMessages==="function")window.indianLoadOlderPersonalMessages(personId);
+        });
         container.insertBefore(olderButton,container.firstChild);
     }
     const newScrollHeight=container.scrollHeight;
@@ -5981,6 +5983,7 @@ async function markFirestoreIncomingMessagesRead(personId){
 }
 
 const firestoreMessagePaging = new Map();
+window.indianChatPagingState = firestoreMessagePaging;
 const FIRESTORE_CHAT_PAGE_SIZE = 20;
 
 async function loadOlderFirestoreMessages(personId){

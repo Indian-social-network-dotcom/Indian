@@ -2184,6 +2184,7 @@ function openConversation(personId){
     // Show the personal chat first. Group cleanup and typing presence are
     // secondary features and must never prevent the chat screen from opening.
     selectedConversationPersonId = personId;
+    window.indianSelectedConversationPersonId = personId;
     indianOpenChatView();
 
     // Switching to a personal chat must always clear any leftover group composer.

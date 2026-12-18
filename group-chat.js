@@ -733,7 +733,7 @@ import {
             attachment, encryptionError: false };
         } catch (error) {
           console.warn("Indian group encrypted message could not be decrypted:", error);
-          return { id: item.id, ...data, text: "Encrypted message — restore your Recovery Code on this device.", encryptionError: true };
+          return { id: item.id, ...data, text: "Encrypted message — use the original device that has its old encryption key.", encryptionError: true };
         }
       }));
       renderGroupMessages(rows);

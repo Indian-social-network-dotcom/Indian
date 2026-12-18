@@ -414,6 +414,9 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   await assertSucceeds(setDoc(doc(db("bob"), "messages/after-accept-reply"), {
     senderId: "bob", receiverId: "alice", text: "Reply"
   }));
+  await assertFails(setDoc(doc(db("alice"), "messages/new-encrypted-message-blocked"), {
+    senderId: "alice", receiverId: "bob", text: "", e2ee: { version: 1 }
+  }));
   await assertSucceeds(setDoc(doc(db("alice"), "calls/call-after-accept"), {
     callerId: "alice", calleeId: "bob", callType: "audio", status: "preparing", createdAtMs: 2
   }));

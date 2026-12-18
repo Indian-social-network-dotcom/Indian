@@ -79,8 +79,7 @@
 
       for (const record of records) {
         if (record.type === "attributes" &&
-            record.attributeName === "data-indian-chat-initialized" &&
-            record.oldValue !== "true") {
+            record.attributeName === "data-indian-chat-initialized") {
           pendingInitialAnnouncement = true;
           knownIds = new Set();
           lastAnnouncedId = "";

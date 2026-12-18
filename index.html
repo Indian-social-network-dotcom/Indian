@@ -725,7 +725,7 @@ Search registered users, places, posts or help requests:
 </div>
 </div>
 <div id="chatTypingStatus" class="messageTypingStatus" aria-live="polite"></div>
-<div id="chatMessages" class="chatMessages" aria-live="polite"><p class="chatEmpty">Select a chat to see messages.</p></div>
+<div id="chatMessages" class="chatMessages" aria-live="off"><p class="chatEmpty">Select a chat to see messages.</p></div>
 <div id="messageComposer" style="display:none;">
 <div id="messageEditNotice" class="messageEditNotice" aria-live="polite" style="display:none;">
 <span id="messageEditText"></span>
@@ -1152,17 +1152,32 @@ function setupIndianChatComposerUI(){
  function updateSend(){const active=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):input;const p=document.getElementById("messagePhotoInput"),v=document.getElementById("messageVideoInput");const files=!!((p&&p.files&&p.files.length)||(v&&v.files&&v.files.length));if(send)send.hidden=!(!!(active&&active.value.trim())||files);}
  if(input)input.addEventListener("input",updateSend);["messagePhotoInput","messageVideoInput"].forEach(id=>{const n=document.getElementById(id);if(n)n.addEventListener("change",updateSend);});if(send)send.hidden=true;window.indianUpdateChatSendVisibility=updateSend;
 }
+function indianPlayVoiceCue(starting){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  window.__indianVoiceCueContext=window.__indianVoiceCueContext||new AC();
+  const ctx=window.__indianVoiceCueContext;if(ctx.state==="suspended")ctx.resume();
+  const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.value=starting?880:520;
+  gain.gain.setValueAtTime(0.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.12,ctx.currentTime+0.015);gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.13);
+  osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.14);
+ }catch(e){}
+}
 function indianStartChatVoiceTyping(){
  const field=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):document.getElementById("messageText"),SR=window.SpeechRecognition||window.webkitSpeechRecognition,status=document.getElementById("messageDraftStatus"),button=document.getElementById("indianChatVoiceTypingButton"),language=document.getElementById("indianChatVoiceTypingLanguage");
+ const reset=function(rec){if(window.__indianChatRecognition===rec)window.__indianChatRecognition=null;if(window.__indianChatRecognitionTimer){window.clearTimeout(window.__indianChatRecognitionTimer);window.__indianChatRecognitionTimer=null;}if(button){button.textContent="🎙";button.setAttribute("aria-pressed","false");button.setAttribute("aria-label","Start voice typing in "+(language&&language.selectedOptions[0]?language.selectedOptions[0].text:"Hindi"));}};
  if(!field)return;
- if(window.__indianChatRecognition){try{window.__indianChatRecognition.stop();}catch(e){}window.__indianChatRecognition=null;if(button){button.textContent="🎙";button.setAttribute("aria-label","Start voice typing in "+(language&&language.selectedOptions[0]?language.selectedOptions[0].text:"Hindi"));}if(status)status.textContent="Voice typing stopped.";return;}
+ if(window.__indianNativeVoiceBridgeInstalled&&typeof window.indianStartChatVoiceTyping==="function"&&window.indianStartChatVoiceTyping!==indianStartChatVoiceTyping){window.indianStartChatVoiceTyping();return;}
+ if(window.__indianChatRecognition){const active=window.__indianChatRecognition;try{active.stop();}catch(e){}reset(active);indianPlayVoiceCue(false);if(status)status.textContent="Voice typing stopped.";return;}
  if(!SR){if(status)status.textContent="Voice typing is not supported here. Try Microsoft Edge or Chrome.";return;}
- const rec=new SR();window.__indianChatRecognition=rec;rec.lang=language?language.value:"hi-IN";rec.continuous=true;rec.interimResults=false;
- if(button){button.textContent="■";button.setAttribute("aria-label","Stop voice typing");}
- rec.onresult=function(e){let words="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)words+=e.results[i][0].transcript;}if(words){field.value=(field.value?field.value+" ":"")+words;field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();if(window.indianUpdateChatSendVisibility)window.indianUpdateChatSendVisibility();}};
- rec.onerror=function(){if(status)status.textContent="Voice typing could not start. Check microphone permission."};
- rec.onend=function(){if(window.__indianChatRecognition===rec)window.__indianChatRecognition=null;if(button){button.textContent="🎙";button.setAttribute("aria-label","Start voice typing in "+(language&&language.selectedOptions[0]?language.selectedOptions[0].text:"Hindi"));}};
- try{rec.start();if(status)status.textContent="Listening… speak now.";}catch(error){window.__indianChatRecognition=null;if(button){button.textContent="🎙";button.setAttribute("aria-label","Start voice typing in "+(language&&language.selectedOptions[0]?language.selectedOptions[0].text:"Hindi"));}if(status)status.textContent="Voice typing could not start. Check microphone permission.";}
+ const rec=new SR();window.__indianChatRecognition=rec;rec.lang=language?language.value:"hi-IN";rec.continuous=true;rec.interimResults=true;
+ let silenceTimer=null;
+ const arm=function(){if(silenceTimer)window.clearTimeout(silenceTimer);silenceTimer=window.setTimeout(function(){if(window.__indianChatRecognition===rec){if(status)status.textContent="Voice typing stopped after 5 seconds of silence.";try{rec.stop();}catch(e){}}},5000);};
+ if(button){button.textContent="■";button.setAttribute("aria-pressed","true");button.setAttribute("aria-label","Stop voice typing");}
+ rec.onstart=function(){indianPlayVoiceCue(true);if(status)status.textContent="Listening. Five seconds of silence will stop the microphone.";arm();};
+ rec.onresult=function(e){arm();let words="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal&&e.results[i][0])words+=e.results[i][0].transcript;}if(words.trim()){const start=typeof field.selectionStart==="number"?field.selectionStart:field.value.length,end=typeof field.selectionEnd==="number"?field.selectionEnd:field.value.length,prefix=field.value.slice(0,start),suffix=field.value.slice(end),spacer=prefix&&!/\\s$/.test(prefix)?" ":"";field.value=prefix+spacer+words.trim()+suffix;const pos=(prefix+spacer+words.trim()).length;try{field.setSelectionRange(pos,pos);}catch(e){}field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();if(window.indianUpdateChatSendVisibility)window.indianUpdateChatSendVisibility();if(status)status.textContent="Voice text added. Continue speaking.";}}
+ rec.onerror=function(e){const messages={"not-allowed":"Microphone permission is blocked. Allow microphone access.","no-speech":"No speech was heard. Tap the microphone and speak clearly.","network":"Speech recognition network error. Check your internet connection.","audio-capture":"Microphone was not found. Check its connection."};if(status)status.textContent=messages[e&&e.error]||"Voice typing stopped because speech could not be recognized.";};
+ rec.onend=function(){if(silenceTimer)window.clearTimeout(silenceTimer);reset(rec);indianPlayVoiceCue(false);};
+ try{rec.start();}catch(error){reset(rec);if(status)status.textContent="Voice typing could not start. Check microphone permission and browser settings.";}
 }
 document.addEventListener("DOMContentLoaded",setupIndianChatComposerUI);
 document.addEventListener("DOMContentLoaded",function(){let pending=false;try{pending=!!sessionStorage.getItem("indianPendingGameInvite");}catch(e){}if(pending){setTimeout(function(){if(typeof openMessages==="function")openMessages();},350);}});
@@ -2184,6 +2199,7 @@ function openConversation(personId){
     // Show the personal chat first. Group cleanup and typing presence are
     // secondary features and must never prevent the chat screen from opening.
     selectedConversationPersonId = personId;
+    window.indianSelectedConversationPersonId = personId;
     indianOpenChatView();
 
     // Switching to a personal chat must always clear any leftover group composer.
@@ -2221,6 +2237,8 @@ function openConversation(personId){
     if(messagesLayout) messagesLayout.style.display = "";
 
     markConversationRead(personId);
+    const chatMessageBox=document.getElementById("chatMessages");
+    if(chatMessageBox){chatMessageBox.dataset.indianChatInitialized="false";chatMessageBox.scrollTop=0;}
 
     const section = document.getElementById("messagesSection");
     if(section) section.style.display = "block";
@@ -2341,6 +2359,18 @@ function renderChat(personId){
     const searchInfo = document.getElementById("messageSearchInfo");
 
     if(!person || !container || !title || !composer) return;
+    if(container.dataset.indianOlderScrollBound!=="true"){
+        container.dataset.indianOlderScrollBound="true";
+        container.addEventListener("scroll",function(){
+            if(container.scrollTop<=36){
+                if(document.body.classList.contains("indian-chat-group")){
+                    if(typeof window.indianLoadOlderGroupMessages==="function")window.indianLoadOlderGroupMessages();
+                }else if(typeof window.indianLoadOlderPersonalMessages==="function"){
+                    window.indianLoadOlderPersonalMessages(selectedConversationPersonId);
+                }
+            }
+        },{passive:true});
+    }
 
     const meta = getMessageMeta(personId);
     title.textContent = person.name;
@@ -2362,7 +2392,15 @@ function renderChat(personId){
     if(typing) typing.textContent = meta.typing ? person.name + " is typing..." : "";
     if(searchBar) searchBar.style.display = "block";
 
-    container.innerHTML = "";
+    const previousScrollTop=container.scrollTop;
+    const previousScrollHeight=container.scrollHeight;
+    const wasAtBottom=previousScrollHeight-container.clientHeight-previousScrollTop<70;
+    const wasInitialized=container.dataset.indianChatInitialized==="true";
+    const activeElement=document.activeElement;
+    const focusedBubble=activeElement&&container.contains(activeElement)?activeElement.closest(".chatMessage"):null;
+    const focusedMessageId=focusedBubble?focusedBubble.dataset.messageId:"";
+    const focusedAriaLabel=activeElement&&focusedBubble?activeElement.getAttribute("aria-label"):"";
+    container.replaceChildren();
 
     const displayed = getDisplayedChatMessages(personId);
     const allMessages = getMessagesForPerson(personId).filter(function(message){
@@ -2371,9 +2409,9 @@ function renderChat(personId){
 
     if(searchInfo){
         if(messageSearchQuery.trim()){
-            searchInfo.textContent = displayed.length + " matching message" + (displayed.length === 1 ? "" : "s") + " found.";
+            searchInfo.textContent = displayed.length + " matching loaded message" + (displayed.length === 1 ? "" : "s") + " found. Load older messages to search further back.";
         } else {
-            searchInfo.textContent = allMessages.length + " message" + (allMessages.length === 1 ? "" : "s") + " in this chat.";
+            searchInfo.textContent = allMessages.length + " recent message" + (allMessages.length === 1 ? "" : "s") + " loaded. Scroll up or use Load older messages for earlier messages.";
         }
     }
 
@@ -2389,6 +2427,7 @@ function renderChat(personId){
             const index = item.index;
             const bubble = document.createElement("div");
             bubble.className = "chatMessage " + (message.sender === "me" ? "mine" : "theirs");
+            bubble.dataset.messageId = String(message.firestoreId || ("local-"+index));
             bubble.setAttribute("tabindex", "0");
 
             const author = document.createElement("div");
@@ -2656,7 +2695,38 @@ function renderChat(personId){
     updateMessageComposerMode();
     updateMessageComposerStatus();
     updateConversationControlButtons(personId);
-    container.scrollTop = container.scrollHeight;
+    const paging=window.indianChatPagingState instanceof Map ? window.indianChatPagingState.get(String(personId)) : null;
+    if(paging&&paging.initialized&&(paging.outgoingHasMore||paging.incomingHasMore||Number(paging.loadedTotal||0)>Number(paging.visibleCount||20))){
+        const olderButton=document.createElement("button");
+        olderButton.type="button";
+        olderButton.className="action indianLoadOlderMessages";
+        olderButton.textContent=paging.loadingOlder?"Loading older messages…":"Load older messages";
+        olderButton.disabled=!!paging.loadingOlder;
+        olderButton.setAttribute("aria-label","Load 20 older messages");
+        olderButton.addEventListener("click",function(){
+            if(typeof window.indianLoadOlderPersonalMessages==="function")window.indianLoadOlderPersonalMessages(personId);
+        });
+        container.insertBefore(olderButton,container.firstChild);
+    }
+    const newScrollHeight=container.scrollHeight;
+    if(!wasInitialized){
+        container.scrollTop=container.scrollHeight;
+        container.dataset.indianChatInitialized="true";
+    }else if(wasAtBottom){
+        container.scrollTop=container.scrollHeight;
+    }else if(window.__indianPreserveChatScrollAdjustment){
+        container.scrollTop=previousScrollTop+(newScrollHeight-previousScrollHeight);
+    }else{
+        container.scrollTop=previousScrollTop;
+    }
+    window.__indianPreserveChatScrollAdjustment=false;
+    if(focusedMessageId){
+        const target=Array.from(container.querySelectorAll(".chatMessage")).find(node=>node.dataset.messageId===focusedMessageId);
+        if(target){
+            const focusTarget=focusedAriaLabel?Array.from(target.querySelectorAll("[aria-label]")).find(node=>node.getAttribute("aria-label")===focusedAriaLabel):null;
+            (focusTarget||target).focus({preventScroll:true});
+        }
+    }
 }
 
 function ensureMessageReactions(message){
@@ -5151,6 +5221,9 @@ import {
     deleteField,
     query,
     where,
+    orderBy,
+    limit,
+    startAfter,
     onSnapshot,
     serverTimestamp,
     connectFirestoreEmulator
@@ -5887,19 +5960,22 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
 function applyFirestoreConversation(personId){
     const person = typeof window.getIndianPersonById === "function" ? window.getIndianPersonById(personId) : null;
     if(!person || !firebaseCurrentUser) return;
-    const bucket = firestoreMessageBuckets.get(String(personId));
+    const key=String(personId);
+    const bucket = firestoreMessageBuckets.get(key);
     if(!bucket) return;
 
     const merged = new Map();
-    bucket.outgoing.forEach(function(value, key){ merged.set(key, value); });
-    bucket.incoming.forEach(function(value, key){ merged.set(key, value); });
-
+    bucket.outgoing.forEach(function(value, id){ merged.set(id, value); });
+    bucket.incoming.forEach(function(value, id){ merged.set(id, value); });
     const messages = Array.from(merged.values()).filter(function(message){return !message.hiddenSystemMessage;}).sort(function(a,b){
         return (a.timestampValue || 0) - (b.timestampValue || 0);
     });
-
+    const paging=firestoreMessagePaging.get(key);
+    if(paging)paging.loadedTotal=messages.length;
+    const visibleCount=paging?Math.max(20,Number(paging.visibleCount)||20):20;
+    const visibleMessages=messages.slice(-visibleCount);
     if(typeof window.replaceIndianConversationMessages === "function") {
-        window.replaceIndianConversationMessages(personId, messages);
+        window.replaceIndianConversationMessages(personId, visibleMessages);
     }
 }
 
@@ -5923,91 +5999,202 @@ async function markFirestoreIncomingMessagesRead(personId){
     if(updates.length) await Promise.all(updates);
 }
 
+const firestoreMessagePaging = new Map();
+window.indianChatPagingState = firestoreMessagePaging;
+const FIRESTORE_CHAT_PAGE_SIZE = 20;
+
+async function loadOlderFirestoreMessages(personId){
+    const key=String(personId);
+    const paging=firestoreMessagePaging.get(key);
+    const bucket=firestoreMessageBuckets.get(key);
+    if(!paging||!bucket||paging.loadingOlder) return false;
+    if(!paging.initialized) return false;
+    const alreadyLoadedOlder=Math.max(0,Number(paging.loadedTotal||0)-Number(paging.visibleCount||20));
+    if(alreadyLoadedOlder>0){
+        paging.visibleCount+=Math.min(FIRESTORE_CHAT_PAGE_SIZE,alreadyLoadedOlder);
+        window.__indianPreserveChatScrollAdjustment=true;
+        applyFirestoreConversation(personId);
+        return true;
+    }
+    if(!paging.outgoingHasMore&&!paging.incomingHasMore) return false;
+    paging.loadingOlder=true;
+    const currentUid=firebaseCurrentUser&&firebaseCurrentUser.uid;
+    const recipientUid=getFirestoreMessagePersonUid(personId);
+    const person=typeof window.getIndianPersonById==="function"?window.getIndianPersonById(personId):null;
+    if(!currentUid||!recipientUid||!person){paging.loadingOlder=false;return false;}
+    const tasks=[];
+    if(paging.outgoingHasMore&&paging.outgoingCursor){
+        const q=query(collection(firebaseDb,"messages"),
+            where("senderId","==",currentUid),where("receiverId","==",recipientUid),
+            orderBy("createdAt","desc"),startAfter(paging.outgoingCursor),limit(FIRESTORE_CHAT_PAGE_SIZE));
+        tasks.push(getDocs(q).then(async snapshot=>{
+            if(snapshot.docs.length) paging.outgoingCursor=snapshot.docs[snapshot.docs.length-1];
+            if(snapshot.docs.length<FIRESTORE_CHAT_PAGE_SIZE) paging.outgoingHasMore=false;
+            const converted=await Promise.all(snapshot.docs.map(docSnap=>convertFirestoreMessage(docSnap,currentUid,person)));
+            converted.forEach(message=>bucket.outgoing.set(message.firestoreId,message));
+            return converted.length;
+        }));
+    }
+    if(paging.incomingHasMore&&paging.incomingCursor){
+        const q=query(collection(firebaseDb,"messages"),
+            where("senderId","==",recipientUid),where("receiverId","==",currentUid),
+            orderBy("createdAt","desc"),startAfter(paging.incomingCursor),limit(FIRESTORE_CHAT_PAGE_SIZE));
+        tasks.push(getDocs(q).then(async snapshot=>{
+            if(snapshot.docs.length) paging.incomingCursor=snapshot.docs[snapshot.docs.length-1];
+            if(snapshot.docs.length<FIRESTORE_CHAT_PAGE_SIZE) paging.incomingHasMore=false;
+            const converted=await Promise.all(snapshot.docs.map(docSnap=>convertFirestoreMessage(docSnap,currentUid,person)));
+            converted.forEach(message=>bucket.incoming.set(message.firestoreId,message));
+            return converted.length;
+        }));
+    }
+    try{
+        const counts=await Promise.all(tasks);
+        const added=counts.reduce((sum,count)=>sum+count,0);
+        if(added){
+            paging.visibleCount+=Math.min(FIRESTORE_CHAT_PAGE_SIZE,added);
+            window.__indianPreserveChatScrollAdjustment=true;
+            applyFirestoreConversation(personId);
+        }
+        return added>0;
+    }catch(error){
+        console.warn("Older personal chat messages could not load:",error);
+        setFirebaseMessageStatus("Older messages could not load. Please try again.");
+        return false;
+    }finally{
+        paging.loadingOlder=false;
+        const olderButton=document.querySelector("#chatMessages .indianLoadOlderMessages");
+        if(olderButton){
+            const more=paging.outgoingHasMore||paging.incomingHasMore||
+                Number(paging.loadedTotal||0)>Number(paging.visibleCount||20);
+            if(!more)olderButton.remove();
+            else{olderButton.disabled=false;olderButton.textContent="Load older messages";}
+        }
+    }
+}
+window.indianLoadOlderPersonalMessages=loadOlderFirestoreMessages;
+
 function subscribeFirestoreMessages(personId){
     if(!firebaseDb || !firebaseCurrentUser){
         setFirebaseMessageStatus("Sign in to start chatting.");
         return false;
     }
-
     const recipientUid = getFirestoreMessagePersonUid(personId);
     if(!recipientUid){
         setFirebaseMessageStatus("This chat is available on this device.");
         return false;
     }
-
     const key = String(personId);
     if(firestoreMessageUnsubs.has(key)){
         markFirestoreIncomingMessagesRead(personId).catch(function(error){
-            console.warn("Incoming message Read Receipt update failed:", error);
+            console.warn("Incoming message Read Receipt update failed:",error);
         });
         return true;
     }
-
     const currentUid = firebaseCurrentUser.uid;
     const person = typeof window.getIndianPersonById === "function" ? window.getIndianPersonById(personId) : null;
     const bucket = {outgoing:new Map(), incoming:new Map()};
+    const paging={outgoingCursor:null,incomingCursor:null,outgoingHasMore:true,incomingHasMore:true,
+        visibleCount:FIRESTORE_CHAT_PAGE_SIZE,loadingOlder:false,initialized:false};
     firestoreMessageBuckets.set(key, bucket);
+    firestoreMessagePaging.set(key,paging);
 
     const outgoingQuery = query(
         collection(firebaseDb, "messages"),
         where("senderId", "==", currentUid),
-        where("receiverId", "==", recipientUid)
+        where("receiverId", "==", recipientUid),
+        orderBy("createdAt","desc"),limit(FIRESTORE_CHAT_PAGE_SIZE)
     );
     const incomingQuery = query(
         collection(firebaseDb, "messages"),
         where("senderId", "==", recipientUid),
-        where("receiverId", "==", currentUid)
+        where("receiverId", "==", currentUid),
+        orderBy("createdAt","desc"),limit(FIRESTORE_CHAT_PAGE_SIZE)
     );
-
     let outgoingReady = false;
     let incomingReady = false;
     let outUnsub = null;
     let inUnsub = null;
-
     function cleanup(){
         try{ if(outUnsub) outUnsub(); }catch(e){}
         try{ if(inUnsub) inUnsub(); }catch(e){}
         firestoreMessageUnsubs.delete(key);
         firestoreMessageBuckets.delete(key);
+        firestoreMessagePaging.delete(key);
     }
-
     outUnsub = onSnapshot(outgoingQuery, async function(snapshot){
-        bucket.outgoing.clear();
-        const converted = await Promise.all(snapshot.docs.map(function(docSnap){
-            return convertFirestoreMessage(docSnap, currentUid, person);
-        }));
-        converted.forEach(function(message){bucket.outgoing.set(message.firestoreId,message);});
-        outgoingReady = true;
-        applyFirestoreConversation(personId);
-        if(outgoingReady && incomingReady) setFirebaseMessageStatus("Chat connected.");
-    }, function(error){
-        setFirebaseMessageStatus("Firebase Messages read failed: " + sanitizePlainText(error.message, 250));
-        cleanup();
-    });
-
-    inUnsub = onSnapshot(incomingQuery, async function(snapshot){
-        bucket.incoming.clear();
-        const converted = await Promise.all(snapshot.docs.map(function(docSnap){
-            return convertFirestoreMessage(docSnap, currentUid, person);
-        }));
-        converted.forEach(function(message){bucket.incoming.set(message.firestoreId,message);});
-        incomingReady = true;
-        applyFirestoreConversation(personId);
-        if(String(selectedConversationPersonId) === key){
-            markFirestoreIncomingMessagesRead(personId).catch(function(error){
-                console.warn("Incoming message Read Receipt update failed:", error);
+        try{
+            if(!paging.initialized){
+                paging.outgoingCursor=snapshot.docs.length?snapshot.docs[snapshot.docs.length-1]:null;
+                paging.outgoingHasMore=snapshot.docs.length===FIRESTORE_CHAT_PAGE_SIZE;
+            }
+            const converted = await Promise.all(snapshot.docs.map(function(docSnap){
+                return convertFirestoreMessage(docSnap, currentUid, person);
+            }));
+            let newlyArrived=0;
+            converted.forEach(function(message){
+                if(!bucket.outgoing.has(message.firestoreId)&&paging.initialized)newlyArrived++;
+                bucket.outgoing.set(message.firestoreId,message);
             });
-        }
-        if(outgoingReady && incomingReady) setFirebaseMessageStatus("Firebase Messages connected for " + (person ? person.name : "this user") + ".");
+            snapshot.docChanges().forEach(function(change){
+                if(change.type==="removed"){
+                    getDoc(change.doc.ref).then(function(stillThere){
+                        if(!stillThere.exists()){bucket.outgoing.delete(change.doc.id);applyFirestoreConversation(personId);}
+                    }).catch(function(error){console.warn("Could not verify a removed outgoing chat message:",error);});
+                }
+            });
+            if(newlyArrived)paging.visibleCount+=newlyArrived;
+            outgoingReady = true;
+            if(incomingReady&&!paging.initialized){
+                paging.initialized=true;
+            }
+            applyFirestoreConversation(personId);
+            if(outgoingReady && incomingReady) setFirebaseMessageStatus("Chat connected.");
+        }catch(error){console.warn("Outgoing chat messages could not be prepared:",error);}
     }, function(error){
         setFirebaseMessageStatus("Firebase Messages read failed: " + sanitizePlainText(error.message, 250));
         cleanup();
     });
-
+    inUnsub = onSnapshot(incomingQuery, async function(snapshot){
+        try{
+            if(!paging.initialized){
+                paging.incomingCursor=snapshot.docs.length?snapshot.docs[snapshot.docs.length-1]:null;
+                paging.incomingHasMore=snapshot.docs.length===FIRESTORE_CHAT_PAGE_SIZE;
+            }
+            const converted = await Promise.all(snapshot.docs.map(function(docSnap){
+                return convertFirestoreMessage(docSnap, currentUid, person);
+            }));
+            let newlyArrived=0;
+            converted.forEach(function(message){
+                if(!bucket.incoming.has(message.firestoreId)&&paging.initialized)newlyArrived++;
+                bucket.incoming.set(message.firestoreId,message);
+            });
+            snapshot.docChanges().forEach(function(change){
+                if(change.type==="removed"){
+                    getDoc(change.doc.ref).then(function(stillThere){
+                        if(!stillThere.exists()){bucket.incoming.delete(change.doc.id);applyFirestoreConversation(personId);}
+                    }).catch(function(error){console.warn("Could not verify a removed incoming chat message:",error);});
+                }
+            });
+            if(newlyArrived)paging.visibleCount+=newlyArrived;
+            incomingReady = true;
+            if(outgoingReady&&!paging.initialized){
+                paging.initialized=true;
+            }
+            applyFirestoreConversation(personId);
+            if(String(selectedConversationPersonId) === key){
+                markFirestoreIncomingMessagesRead(personId).catch(function(error){
+                    console.warn("Incoming message Read Receipt update failed:",error);
+                });
+            }
+            if(outgoingReady && incomingReady) setFirebaseMessageStatus("Firebase Messages connected for " + (person ? person.name : "this user") + ".");
+        }catch(error){console.warn("Incoming chat messages could not be prepared:",error);}
+    }, function(error){
+        setFirebaseMessageStatus("Firebase Messages read failed: " + sanitizePlainText(error.message, 250));
+        cleanup();
+    });
     firestoreMessageUnsubs.set(key, cleanup);
     return true;
 }
-
 async function saveFirestoreMessage(personId, text, replyTo, attachment, scheduledAtMs, poll){
     if(!firebaseDb || !firebaseCurrentUser) return null;
     const recipientUid = getFirestoreMessagePersonUid(personId);
@@ -8509,6 +8696,9 @@ window.openIndianGames=function(){window.location.href='games.html';};
   function byId(id){return document.getElementById(id);}
   function appIsSignedOut(){return document.body.classList.contains('auth-required');}
   function shouldShowNotificationSetup(){
+    // The native Android app asks for notifications through OneSignal's Android SDK.
+    // Do not show the separate browser notification setup page inside its WebView.
+    if(/IndianAndroidApp/i.test(navigator.userAgent||'')) return false;
     if(!window.isSecureContext || !('serviceWorker' in navigator) || !('Notification' in window)) return false;
     if(Notification.permission === 'denied') return false;
     var OneSignal = window.__indianOneSignalInstance;
@@ -8600,15 +8790,67 @@ window.openIndianGames=function(){window.location.href='games.html';};
   window.indianNavigate = navigate;
   window.indianReplaceRoute = function(route){applyRoute(route,false,true);};
   window.indianGoBack = function(){
-    if(currentRoute==='home'){return;}
+    if(currentRoute==='home'){return false;}
     if(history.state && history.state.indianApp){history.back();}
     else navigate('home');
+    return true;
   };
+  // Shared handler for Android hardware Back and Alt+Left keyboard navigation.
+  window.indianHandleSystemBack = function(){
+    var mediaDialog=byId('indianMediaPermissionPage');
+    if(mediaDialog&&mediaDialog.open){
+      var cancelButton=mediaDialog.querySelector('button');
+      if(cancelButton)cancelButton.click();
+      return true;
+    }
+    if(currentRoute!=='home') return window.indianGoBack();
+    return false;
+  };
+  window.addEventListener('keydown',function(event){
+    if(event.altKey && !event.ctrlKey && !event.metaKey && event.key==='ArrowLeft'){
+      var handled=window.indianHandleSystemBack && window.indianHandleSystemBack();
+      if(handled) event.preventDefault();
+    }
+  },true);
   window.openIndianHome=function(){navigate('home');};
   window.openLiveZone=function(){navigate('live');if(typeof window.updateLiveZone==='function')window.updateLiveZone();};
+  window.ensureIndianHelpLocationPermission=function(){
+    var section=byId('helpSection');
+    if(!section||!navigator.geolocation)return;
+    var status=byId('indianHelpLocationPermissionStatus');
+    if(!status){
+      status=document.createElement('p');
+      status.id='indianHelpLocationPermissionStatus';
+      status.setAttribute('role','status');
+      status.setAttribute('aria-live','polite');
+      section.insertBefore(status,section.firstChild);
+    }
+    status.textContent='Checking location permission for nearby Help alerts…';
+    function success(){
+      status.textContent='Location permission is available. Nearby Help alerts work when Nearby Help is enabled in Notifications.';
+      if(typeof window.refreshIndianNearbyHelpLocation==='function')window.refreshIndianNearbyHelpLocation();
+    }
+    function failure(error){
+      status.textContent=error&&error.code===1
+        ?'Location permission was denied. You can still use Help, but nearby 5 kilometre alerts need location permission.'
+        :'Location could not be checked. You can still use Help; nearby alerts may be unavailable.';
+    }
+    if(navigator.permissions&&typeof navigator.permissions.query==='function'){
+      navigator.permissions.query({name:'geolocation'}).then(function(permission){
+        if(permission.state==='granted'){success();return;}
+        if(permission.state==='denied'){failure({code:1});return;}
+        navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+      }).catch(function(){
+        navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+      });
+    }else{
+      navigator.geolocation.getCurrentPosition(success,failure,{enableHighAccuracy:false,timeout:12000,maximumAge:60000});
+    }
+  };
   window.openHelp=function(){
     navigate('help');
     var form=byId('helpForm'),box=byId('helpBox'); if(form)form.style.display='block';
+    window.ensureIndianHelpLocationPermission();
     window.setTimeout(function(){if(box)box.focus();},100);
   };
   window.openProfile=function(){navigate('profile');};
@@ -8995,22 +9237,24 @@ window.openIndianGames=function(){window.location.href='games.html';};
     field.dataset.voiceControlAdded='yes';
     var row=document.createElement('div');row.className='voice-entry-tools';
     var button=document.createElement('button');button.type='button';button.textContent='🎤 Start voice typing (Hindi)';button.setAttribute('aria-label','Start voice typing in Hindi for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','false');
-    var status=document.createElement('p');status.className='voice-entry-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.textContent='Voice typing uses browser speech recognition and may require microphone permission.';
+    var status=document.createElement('p');status.className='voice-entry-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.textContent='Voice typing uses speech recognition and microphone permission.';
     var lang=document.createElement('select');lang.setAttribute('aria-label','Voice typing language for '+(field.getAttribute('aria-label')||id));lang.innerHTML='<option value="hi-IN">Hindi</option><option value="en-IN">English (India)</option><option value="ur-IN">Urdu</option>';
     if(language)lang.value=language;
     button.addEventListener('click',function(){
+      if(window.__indianNativeVoiceBridgeInstalled&&typeof window.indianStartNativeVoiceForField==='function'){window.indianStartNativeVoiceForField(field,button,lang,status);return;}
       var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-      if(!SR){status.textContent='Voice typing is not supported by this browser. Use Microsoft Edge or Chrome and try again.';return;}
-      if(activeRecognition && activeField===field){try{activeRecognition.stop();}catch(e){}return;}
+      if(!SR){status.textContent='Voice typing is not supported by this browser. Use Microsoft Edge or Chrome.';return;}
+      if(activeRecognition&&activeField===field){try{activeRecognition.stop();}catch(e){}return;}
       if(activeRecognition){try{activeRecognition.stop();}catch(e){}}
-      var recognition=new SR();activeRecognition=recognition;activeButton=button;activeField=field;recognition.lang=lang.value||'hi-IN';recognition.continuous=true;recognition.interimResults=false;
-      // Process each final speech result only once. Some browsers can include earlier
-      // final results again in a later result event; a cursor prevents duplicate words.
-      var nextFinalResultIndex=0;button.textContent='■ Stop voice typing';button.setAttribute('aria-label','Stop voice typing for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','true');status.textContent='Listening. Speak now.';
-      recognition.onresult=function(event){var completed=[];for(var i=nextFinalResultIndex;i<event.results.length;i++){var result=event.results[i];if(!result||!result.isFinal)break;var chunk=result[0]&&result[0].transcript||'';if(chunk.trim())completed.push(chunk.trim());nextFinalResultIndex=i+1;}if(completed.length){appendAtCaret(field,completed.join(' '));status.textContent='Voice text added. Continue speaking or press Stop voice typing.';}else{status.textContent='Listening. Speak now.';}};
+      var recognition=new SR(),silenceTimer=null;activeRecognition=recognition;activeButton=button;activeField=field;recognition.lang=lang.value||'hi-IN';recognition.continuous=true;recognition.interimResults=true;
+      function armSilenceStop(){if(silenceTimer)window.clearTimeout(silenceTimer);silenceTimer=window.setTimeout(function(){if(activeRecognition===recognition){status.textContent='Voice typing stopped after 5 seconds of silence.';try{recognition.stop();}catch(e){}}},5000);}
+      button.textContent='■ Stop voice typing';button.setAttribute('aria-label','Stop voice typing for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','true');status.textContent='Listening. Five seconds of silence will stop the microphone.';
+      recognition.onstart=function(){if(window.indianPlayVoiceCue)window.indianPlayVoiceCue(true);armSilenceStop();};
+      var nextFinalResultIndex=0;
+      recognition.onresult=function(event){armSilenceStop();var completed=[];for(var i=nextFinalResultIndex;i<event.results.length;i++){var result=event.results[i];if(!result)break;if(result.isFinal){var chunk=result[0]&&result[0].transcript||'';if(chunk.trim())completed.push(chunk.trim());nextFinalResultIndex=i+1;}}if(completed.length){appendAtCaret(field,completed.join(' '));status.textContent='Voice text added. Continue speaking.';}};
       recognition.onerror=function(event){status.textContent='Voice typing error: '+String(event.error||'unknown')+'. Check microphone permission and language.';};
-      recognition.onend=function(){if(activeRecognition===recognition){activeRecognition=null;activeField=null;}button.textContent='🎤 Start voice typing ('+(lang.options[lang.selectedIndex]?.text||'Hindi')+')';button.setAttribute('aria-label','Start voice typing in '+(lang.options[lang.selectedIndex]?.text||'Hindi')+' for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','false');if(!/error:/.test(status.textContent))status.textContent='Voice typing stopped.';};
-      try{recognition.start();}catch(error){status.textContent='Could not start voice typing. Click again and allow microphone access.';activeRecognition=null;activeField=null;button.textContent='🎤 Start voice typing';button.setAttribute('aria-pressed','false');}
+      recognition.onend=function(){if(silenceTimer)window.clearTimeout(silenceTimer);if(activeRecognition===recognition){activeRecognition=null;activeField=null;}button.textContent='🎤 Start voice typing ('+(lang.options[lang.selectedIndex]?.text||'Hindi')+')';button.setAttribute('aria-label','Start voice typing in '+(lang.options[lang.selectedIndex]?.text||'Hindi')+' for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','false');if(window.indianPlayVoiceCue)window.indianPlayVoiceCue(false);if(!/error:/.test(status.textContent))status.textContent='Voice typing stopped.';};
+      try{recognition.start();}catch(error){status.textContent='Could not start voice typing. Allow microphone access and try again.';activeRecognition=null;activeField=null;button.textContent='🎤 Start voice typing';button.setAttribute('aria-pressed','false');}
     });
     lang.addEventListener('change',function(){if(activeRecognition&&activeField===field){try{activeRecognition.stop();}catch(e){}}button.textContent='🎤 Start voice typing ('+lang.options[lang.selectedIndex].text+')';});
     row.append(button,lang);field.insertAdjacentElement('afterend',row);row.appendChild(status);
@@ -10429,7 +10673,86 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 <script type="module" src="friend-requests.js"></script>
 <script type="module" src="message-crypto.js"></script>
 <script type="module" src="group-chat.js"></script>
+<script type="module" src="chat-announcements.js"></script>
 <script type="module" src="chat-requests.js"></script>
 <!-- Uran editor and upload flow are loaded only when the upload wizard is opened. -->
+
+<script id="indianAccessibleMediaPermissionPage">
+(function(){
+  'use strict';
+  var media=navigator.mediaDevices;
+  if(!media||typeof media.getUserMedia!=='function'||media.__indianPermissionPageInstalled)return;
+  var nativeGetUserMedia=media.getUserMedia.bind(media);
+  var grantedThisSession={camera:false,microphone:false};
+  media.__indianPermissionPageInstalled=true;
+  function alreadyGranted(name){
+    if(grantedThisSession[name])return Promise.resolve(true);
+    var nativeFlag=name==='camera'?'__indianNativeCameraPermissionGranted':'__indianNativeMicrophonePermissionGranted';
+    if(typeof window[nativeFlag]==='boolean')return Promise.resolve(window[nativeFlag]);
+    if(!navigator.permissions||typeof navigator.permissions.query!=='function')return Promise.resolve(false);
+    return navigator.permissions.query({name:name}).then(function(p){return p.state==='granted';}).catch(function(){return false;});
+  }
+  function permissionPage(constraints,missing){
+    return new Promise(function(resolve,reject){
+      var dialog=document.createElement('dialog');
+      dialog.id='indianMediaPermissionPage';
+      dialog.setAttribute('aria-labelledby','indianMediaPermissionTitle');
+      dialog.setAttribute('aria-describedby','indianMediaPermissionDescription');
+      dialog.style.cssText='width:min(92vw,520px);max-width:520px;max-height:90vh;padding:0;border:1px solid #cbd8d0;border-radius:18px;color:#173126;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.28);';
+      var inner=document.createElement('div');
+      inner.style.cssText='padding:22px;display:grid;gap:14px;';
+      var heading=document.createElement('h2');
+      heading.id='indianMediaPermissionTitle';
+      heading.tabIndex=-1;
+      heading.textContent=missing.length===2?'Camera aur Microphone permission':'Microphone permission';
+      var description=document.createElement('p');
+      description.id='indianMediaPermissionDescription';
+      description.textContent=missing.length===2
+        ?'Video call shuru karne ke liye Indian ko camera aur microphone ki zaroorat hai. Continue dabane par device ya browser permission poochhega.'
+        :'Voice call shuru karne ke liye Indian ko microphone ki zaroorat hai. Continue dabane par device ya browser permission poochhega.';
+      var note=document.createElement('p');
+      note.textContent='Aap permission nahi dena chahte to Cancel chunein. Permission diye bina call connect nahi hogi.';
+      var actions=document.createElement('div');
+      actions.style.cssText='display:flex;gap:10px;flex-wrap:wrap;';
+      var cancel=document.createElement('button');
+      cancel.type='button';cancel.textContent='Cancel';cancel.style.cssText='min-height:46px;padding:10px 18px;border:1px solid #64756b;border-radius:10px;background:#fff;color:#173126;font:inherit;';
+      var proceed=document.createElement('button');
+      proceed.type='button';proceed.textContent='Continue';proceed.style.cssText='min-height:46px;padding:10px 18px;border:0;border-radius:10px;background:#176b45;color:#fff;font:inherit;font-weight:700;';
+      actions.append(cancel,proceed);inner.append(heading,description,note,actions);dialog.appendChild(inner);document.body.appendChild(dialog);
+      function clean(){try{dialog.close();}catch(e){}dialog.remove();}
+      cancel.addEventListener('click',function(){clean();reject(new DOMException('Permission was cancelled.','NotAllowedError'));});
+      proceed.addEventListener('click',function(){
+        proceed.disabled=true;proceed.textContent='Opening permission…';clean();
+        nativeGetUserMedia(constraints).then(function(stream){
+          missing.forEach(function(name){grantedThisSession[name]=true;});
+          resolve(stream);
+        },reject);
+      });
+      dialog.addEventListener('cancel',function(event){event.preventDefault();cancel.click();});
+      try{dialog.showModal();window.setTimeout(function(){heading.focus();},40);}
+      catch(error){dialog.remove();reject(error);}
+    });
+  }
+  media.getUserMedia=function(constraints){
+    constraints=constraints||{};
+    var needs=[];
+    if(constraints.audio)needs.push('microphone');
+    if(constraints.video)needs.push('camera');
+    if(!needs.length)return nativeGetUserMedia(constraints);
+    return Promise.all(needs.map(alreadyGranted)).then(function(states){
+      var missing=needs.filter(function(name,index){return !states[index];});
+      return missing.length?permissionPage(constraints,missing):nativeGetUserMedia(constraints);
+    });
+  };
+})();
+</script>
+<style>
+#indianMediaPermissionPage::backdrop{background:rgba(10,25,17,.62);}
+@media(max-width:600px){
+  #indianMediaPermissionPage{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);}
+  #indianMediaPermissionPage>div{min-height:100%;align-content:center;padding:24px;}
+}
+</style>
+
 </body>
 </html>

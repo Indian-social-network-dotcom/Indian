@@ -1,9 +1,10 @@
 /* Indian Group Chat — unified with the Personal Chats list; private text groups only. */
+import "./chat-announcements.js";
 import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc, query, where,
-  onSnapshot, getDoc, getDocs, orderBy, limit, serverTimestamp, arrayUnion, setDoc, writeBatch
+  onSnapshot, getDoc, getDocs, orderBy, limit, startAfter, serverTimestamp, arrayUnion, setDoc, writeBatch
 } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js";
 
 (function () {
@@ -28,6 +29,8 @@ import {
   let groupMode = false;
   let groupMessageRows = [];
   let groupMessageSearch = "";
+  let activeGroupPaging = null;
+  const GROUP_MESSAGE_PAGE_SIZE = 20;
   let incomingGroupJoinRequests = [];
   let outgoingGroupJoinRequests = [];
   let activeGroupJoinRequests = [];
@@ -474,97 +477,210 @@ import {
     }
   }
 
+  function groupMessageTimestamp(message) {
+    return Number(message?.createdAtMs) ||
+      (message?.createdAt && typeof message.createdAt.toMillis === "function" ? message.createdAt.toMillis() : 0);
+  }
+
+  async function decodeGroupMessage(item, groupId) {
+    const data = item.data() || {};
+    if (!data.e2ee) return { id: item.id, ...data };
+    try {
+      const decoded = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
+      const attachment = decoded?.attachment ? {
+        ...decoded.attachment,
+        localBlobUrl: groupAttachmentUrls.get(groupId + "_" + item.id) || ""
+      } : null;
+      return { id: item.id, ...data, text: safe(decoded?.text, 2000), attachment, encryptionError: false };
+    } catch (error) {
+      console.warn("Indian group encrypted message could not be decrypted:", error);
+      return { id: item.id, ...data,
+        text: "Encrypted message — use the original device that has its old encryption key.",
+        encryptionError: true };
+    }
+  }
+
+  async function loadOlderGroupMessages() {
+    const paging = activeGroupPaging;
+    if (!groupMode || !activeGroupId || !paging || paging.loading || !paging.hasMore || !paging.cursor) return false;
+    paging.loading = true;
+    try {
+      const olderQuery = query(
+        collection(db, "groups", activeGroupId, "messages"),
+        orderBy("createdAt", "desc"),
+        startAfter(paging.cursor),
+        limit(GROUP_MESSAGE_PAGE_SIZE)
+      );
+      const snapshot = await getDocs(olderQuery);
+      if (snapshot.docs.length) paging.cursor = snapshot.docs[snapshot.docs.length - 1];
+      if (snapshot.docs.length < GROUP_MESSAGE_PAGE_SIZE) paging.hasMore = false;
+      const decoded = await Promise.all(snapshot.docs.map(item => decodeGroupMessage(item, activeGroupId)));
+      decoded.forEach(message => paging.rows.set(message.id, message));
+      if (decoded.length) {
+        paging.visibleCount += decoded.length;
+        window.__indianPreserveChatScrollAdjustment = true;
+        const allRows = Array.from(paging.rows.values()).sort((a, b) => groupMessageTimestamp(a) - groupMessageTimestamp(b));
+        renderGroupMessages(allRows.slice(-paging.visibleCount));
+      }
+      return decoded.length > 0;
+    } catch (error) {
+      console.warn("Older group messages could not load:", error);
+      setStatus("Older group messages could not load. Please try again.");
+      return false;
+    } finally {
+      paging.loading = false;
+      const button = el("chatMessages")?.querySelector(".indianLoadOlderMessages");
+      if (button) {
+        if (!paging.hasMore) button.remove();
+        else { button.disabled = false; button.textContent = "Load older messages"; }
+      }
+    }
+  }
+  window.indianLoadOlderGroupMessages = loadOlderGroupMessages;
+
   function renderGroupMessages(rows) {
     groupMessageRows = Array.isArray(rows) ? rows.slice() : [];
     const box = el("chatMessages");
     if (!box) return;
+    if (box.dataset.indianOlderScrollBound !== "true") {
+      box.dataset.indianOlderScrollBound = "true";
+      box.addEventListener("scroll", () => {
+        if (box.scrollTop > 36) return;
+        if (document.body.classList.contains("indian-chat-group")) {
+          loadOlderGroupMessages();
+        } else if (typeof window.indianLoadOlderPersonalMessages === "function") {
+          window.indianLoadOlderPersonalMessages(window.indianSelectedConversationPersonId);
+        }
+      }, { passive: true });
+    }
+    const previousScrollTop = box.scrollTop;
+    const previousScrollHeight = box.scrollHeight;
+    const wasAtBottom = previousScrollHeight - box.clientHeight - previousScrollTop < 70;
+    const wasInitialized = box.dataset.indianChatInitialized === "true";
+    const activeElement = document.activeElement;
+    const focusedBubble = activeElement && box.contains(activeElement) ? activeElement.closest(".messageBubble") : null;
+    const focusedMessageId = focusedBubble?.dataset.messageId || "";
+    const focusedAriaLabel = activeElement && focusedBubble ? activeElement.getAttribute("aria-label") : "";
     box.replaceChildren();
+
+    if (activeGroupPaging?.hasMore) {
+      const olderButton = document.createElement("button");
+      olderButton.type = "button";
+      olderButton.className = "action indianLoadOlderMessages";
+      olderButton.textContent = activeGroupPaging.loading ? "Loading older messages…" : "Load older messages";
+      olderButton.disabled = !!activeGroupPaging.loading;
+      olderButton.setAttribute("aria-label", "Load 20 older group messages");
+      olderButton.addEventListener("click", loadOlderGroupMessages);
+      box.appendChild(olderButton);
+    }
+
     const term = String(groupMessageSearch || "").trim().toLowerCase();
-    rows = groupMessageRows.filter(message => !term || String(message.text || "").toLowerCase().includes(term) || String(message.senderName || "").toLowerCase().includes(term));
+    rows = groupMessageRows.filter(message =>
+      !term || String(message.text || "").toLowerCase().includes(term) ||
+      String(message.senderName || "").toLowerCase().includes(term));
     if (!rows.length) {
       const empty = document.createElement("p");
       empty.className = "chatEmpty";
       empty.textContent = "No messages yet. Send the first message.";
       box.appendChild(empty);
       renderGroupJoinRequestItems();
-      return;
-    }
-
-    rows.forEach(message => {
-      const wrap = document.createElement("div");
-      wrap.className = "messageBubble " + (message.senderId === currentUser?.uid ? "sent" : "received");
-      wrap.dataset.activityMs = String(Number(message.createdAtMs) ||
-        (message.createdAt && typeof message.createdAt.toMillis === "function" ? message.createdAt.toMillis() : 0));
-      const senderPhoto = message.senderPhotoURL ||
-        (window.indianFirebasePublicProfiles || []).find(profile => profile.uid === message.senderId)?.photoURL || "";
-      if (senderPhoto) {
-        const photo = document.createElement("img");
-        photo.src = senderPhoto; photo.alt = (message.senderName || "Indian User") + " profile photo";
-        photo.width = 36; photo.height = 36; photo.style.cssText = "width:36px;height:36px;object-fit:cover;border-radius:50%;cursor:pointer;";
-        photo.setAttribute("role", "button"); photo.tabIndex = 0;
-        photo.addEventListener("click", () => window.openIndianPhoto?.(senderPhoto, photo.alt));
-        photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(senderPhoto, photo.alt); } });
-        wrap.appendChild(photo);
-      }
-      const who = document.createElement("strong");
-      who.textContent = message.senderName || "Indian User";
-      const body = document.createElement("p");
-      body.textContent = message.text || "";
-      wrap.append(who, body);
-      if (message.attachment) {
-        const attachment = message.attachment;
-        const encrypted = attachment.encrypted === true && attachment.crypto;
-        if (attachment.type === "document") {
-          const link = document.createElement("a");
-          link.textContent = "Download document: " + safe(attachment.name || "document", 180);
-          link.setAttribute("download", safe(attachment.name || "indian-document", 180));
-          link.rel = "noopener noreferrer"; link.href = attachment.localBlobUrl || "#";
-          wrap.appendChild(link);
-          if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
-            attachment.decrypting = true;
-            const loading = document.createElement("small"); loading.textContent = "Decrypting secure document…"; wrap.appendChild(loading);
-            window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
-              attachment.localBlobUrl = URL.createObjectURL(blob);
-              groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
-              link.href = attachment.localBlobUrl; loading.remove();
-            }).catch(error => { loading.textContent = "Secure document unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
-              .finally(() => { attachment.decrypting = false; });
-          }
-        } else {
-          const media = attachment.type === "audio" ? document.createElement("audio") :
-            attachment.type === "video" ? document.createElement("video") : document.createElement("img");
-          if (attachment.type === "audio") {
-            media.controls = true; media.preload = "none";
-            media.setAttribute("aria-label", "Group audio attachment: " + safe(attachment.name || "audio", 180));
-          } else if (attachment.type === "video") {
-            media.className = "messageAttachmentVideo"; media.controls = true; media.playsInline = true; media.preload = "metadata";
-            media.setAttribute("aria-label", "Group video attachment: " + safe(attachment.name || "video", 180));
+    } else {
+      rows.forEach(message => {
+        const wrap = document.createElement("div");
+        wrap.className = "messageBubble " + (message.senderId === currentUser?.uid ? "sent" : "received");
+        wrap.dataset.messageId = String(message.id || "");
+        wrap.tabIndex = 0;
+        wrap.dataset.activityMs = String(groupMessageTimestamp(message));
+        const senderPhoto = message.senderPhotoURL ||
+          (window.indianFirebasePublicProfiles || []).find(profile => profile.uid === message.senderId)?.photoURL || "";
+        if (senderPhoto) {
+          const photo = document.createElement("img");
+          photo.src = senderPhoto; photo.alt = (message.senderName || "Indian User") + " profile photo";
+          photo.width = 36; photo.height = 36; photo.style.cssText = "width:36px;height:36px;object-fit:cover;border-radius:50%;cursor:pointer;";
+          photo.setAttribute("role", "button"); photo.tabIndex = 0;
+          photo.addEventListener("click", () => window.openIndianPhoto?.(senderPhoto, photo.alt));
+          photo.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); window.openIndianPhoto?.(senderPhoto, photo.alt); } });
+          wrap.appendChild(photo);
+        }
+        const who = document.createElement("strong");
+        who.textContent = message.senderName || "Indian User";
+        const body = document.createElement("p");
+        body.textContent = message.text || "";
+        wrap.append(who, body);
+        if (message.attachment) {
+          const attachment = message.attachment;
+          const encrypted = attachment.encrypted === true && attachment.crypto;
+          if (attachment.type === "document") {
+            const link = document.createElement("a");
+            link.textContent = "Download document: " + safe(attachment.name || "document", 180);
+            link.setAttribute("download", safe(attachment.name || "indian-document", 180));
+            link.rel = "noopener noreferrer"; link.href = attachment.localBlobUrl || "#";
+            wrap.appendChild(link);
+            if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
+              attachment.decrypting = true;
+              const loading = document.createElement("small"); loading.textContent = "Decrypting secure document…"; wrap.appendChild(loading);
+              window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+                attachment.localBlobUrl = URL.createObjectURL(blob);
+                groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
+                link.href = attachment.localBlobUrl; loading.remove();
+              }).catch(error => { loading.textContent = "Secure document unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
+                .finally(() => { attachment.decrypting = false; });
+            }
           } else {
-            media.className = "messageAttachmentImage"; media.alt = "Group photo attachment: " + safe(attachment.name || "photo", 180);
-            media.tabIndex = 0; media.style.cursor = "pointer";
-            media.addEventListener("click", () => { if (media.src) window.openIndianPhoto?.(media.src, media.alt); });
-          }
-          if (attachment.localBlobUrl || !encrypted) media.src = attachment.localBlobUrl || attachment.url;
-          wrap.appendChild(media);
-          if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
-            attachment.decrypting = true;
-            const loading = document.createElement("small"); loading.textContent = "Decrypting secure attachment…"; wrap.appendChild(loading);
-            window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
-              attachment.localBlobUrl = URL.createObjectURL(blob);
-              groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
-              media.src = attachment.localBlobUrl; loading.remove();
-            }).catch(error => { loading.textContent = "Secure attachment unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
-              .finally(() => { attachment.decrypting = false; });
+            const media = attachment.type === "audio" ? document.createElement("audio") :
+              attachment.type === "video" ? document.createElement("video") : document.createElement("img");
+            if (attachment.type === "audio") {
+              media.controls = true; media.preload = "none";
+              media.setAttribute("aria-label", "Group audio attachment: " + safe(attachment.name || "audio", 180));
+            } else if (attachment.type === "video") {
+              media.className = "messageAttachmentVideo"; media.controls = true; media.playsInline = true; media.preload = "metadata";
+              media.setAttribute("aria-label", "Group video attachment: " + safe(attachment.name || "video", 180));
+            } else {
+              media.className = "messageAttachmentImage"; media.alt = "Group photo attachment: " + safe(attachment.name || "photo", 180);
+              media.tabIndex = 0; media.style.cursor = "pointer";
+              media.addEventListener("click", () => { if (media.src) window.openIndianPhoto?.(media.src, media.alt); });
+            }
+            if (attachment.localBlobUrl || !encrypted) media.src = attachment.localBlobUrl || attachment.url;
+            wrap.appendChild(media);
+            if (encrypted && !attachment.localBlobUrl && !attachment.decrypting) {
+              attachment.decrypting = true;
+              const loading = document.createElement("small"); loading.textContent = "Decrypting secure attachment…"; wrap.appendChild(loading);
+              window.IndianMessageCrypto.decryptAttachment(attachment.crypto, attachment.url).then(blob => {
+                attachment.localBlobUrl = URL.createObjectURL(blob);
+                groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
+                media.src = attachment.localBlobUrl; loading.remove();
+              }).catch(error => { loading.textContent = "Secure attachment unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
+                .finally(() => { attachment.decrypting = false; });
+            }
           }
         }
+        const time = document.createElement("small");
+        time.textContent = message.createdAt?.toDate ? message.createdAt.toDate().toLocaleString() : "";
+        wrap.append(time);
+        box.appendChild(wrap);
+      });
+      renderGroupJoinRequestItems();
+    }
+
+    const newScrollHeight = box.scrollHeight;
+    if (!wasInitialized) {
+      box.scrollTop = box.scrollHeight;
+      box.dataset.indianChatInitialized = "true";
+    } else if (wasAtBottom) {
+      box.scrollTop = box.scrollHeight;
+    } else if (window.__indianPreserveChatScrollAdjustment) {
+      box.scrollTop = previousScrollTop + (newScrollHeight - previousScrollHeight);
+    } else {
+      box.scrollTop = previousScrollTop;
+    }
+    window.__indianPreserveChatScrollAdjustment = false;
+    if (focusedMessageId) {
+      const target = Array.from(box.querySelectorAll(".messageBubble")).find(node => node.dataset.messageId === focusedMessageId);
+      if (target) {
+        const focusTarget = focusedAriaLabel ? Array.from(target.querySelectorAll("[aria-label]")).find(node => node.getAttribute("aria-label") === focusedAriaLabel) : null;
+        (focusTarget || target).focus({ preventScroll: true });
       }
-      const time = document.createElement("small");
-      time.textContent = message.createdAt?.toDate ? message.createdAt.toDate().toLocaleString() : "";
-      wrap.append(time);
-      box.appendChild(wrap);
-    });
-    renderGroupJoinRequestItems();
-    box.scrollTop = box.scrollHeight;
+    }
   }
 
   function renderGroupHeader() {
@@ -650,6 +766,7 @@ import {
     activeGroup = null;
     groupMessageRows = [];
     groupMessageSearch = "";
+    activeGroupPaging = null;
     const controls = el("indianUnifiedGroupControls");
     const personalComposer = el("messageComposer");
     const typing = el("chatTypingStatus");
@@ -714,29 +831,40 @@ import {
       box.appendChild(loading);
     }
     if (messagesUnsubscribe) messagesUnsubscribe();
+    if (box) {
+      box.dataset.indianChatInitialized = "false";
+      box.scrollTop = 0;
+      box.replaceChildren();
+      const loading = document.createElement("p");
+      loading.textContent = "Loading group messages…";
+      box.appendChild(loading);
+    }
+    if (messagesUnsubscribe) messagesUnsubscribe();
+    activeGroupPaging = { cursor: null, hasMore: true, loading: false, initialized: false, visibleCount: GROUP_MESSAGE_PAGE_SIZE, rows: new Map() };
     const messageQuery = query(
       collection(db, "groups", groupId, "messages"),
-      orderBy("createdAt", "asc")
+      orderBy("createdAt", "desc"),
+      limit(GROUP_MESSAGE_PAGE_SIZE)
     );
     startActiveGroupJoinListener(groupId);
     messagesUnsubscribe = onSnapshot(messageQuery, async snapshot => {
-      const rows = await Promise.all(snapshot.docs.map(async item => {
-        const data = item.data() || {};
-        if (!data.e2ee) return { id: item.id, ...data };
-        try {
-          const decoded = await window.IndianMessageCrypto.decryptMessage(data.e2ee);
-          const attachment = decoded?.attachment ? {
-            ...decoded.attachment,
-            localBlobUrl: groupAttachmentUrls.get(groupId + "_" + item.id) || ""
-          } : null;
-          return { id: item.id, ...data, text: safe(decoded?.text, 2000),
-            attachment, encryptionError: false };
-        } catch (error) {
-          console.warn("Indian group encrypted message could not be decrypted:", error);
-          return { id: item.id, ...data, text: "Encrypted message — use the original device that has its old encryption key.", encryptionError: true };
-        }
-      }));
-      renderGroupMessages(rows);
+      const paging = activeGroupPaging;
+      if (!paging || activeGroupId !== groupId) return;
+      const wasInitialized = paging.initialized;
+      if (!wasInitialized) {
+        paging.cursor = snapshot.docs.length ? snapshot.docs[snapshot.docs.length - 1] : null;
+        paging.hasMore = snapshot.docs.length === GROUP_MESSAGE_PAGE_SIZE;
+      }
+      const decoded = await Promise.all(snapshot.docs.map(item => decodeGroupMessage(item, groupId)));
+      let newlyArrived = 0;
+      decoded.forEach(message => {
+        if (!paging.rows.has(message.id) && wasInitialized) newlyArrived++;
+        paging.rows.set(message.id, message);
+      });
+      if (newlyArrived) paging.visibleCount += newlyArrived;
+      paging.initialized = true;
+      const allRows = Array.from(paging.rows.values()).sort((a, b) => groupMessageTimestamp(a) - groupMessageTimestamp(b));
+      renderGroupMessages(allRows.slice(-paging.visibleCount));
       setStatus("");
     }, error => {
       console.error("Indian group messages read error", error);

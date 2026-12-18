@@ -1198,84 +1198,12 @@ let conversationSearchQuery = "";
 let messageTypingTimer = null;
 let messageDraftSaveTimer = null;
 
-let messageMeta = {
-    0: { unread: 0, pinned: false, muted: false, online: true, lastSeen: "Online now" },
-    1: { unread: 0, pinned: false, muted: false, online: false, lastSeen: "Today at 6:40 PM" },
-    2: { unread: 0, pinned: false, muted: false, online: true, lastSeen: "Online now" },
-    3: { unread: 0, pinned: false, muted: false, online: false, lastSeen: "Yesterday at 8:15 PM" }
-};
+let messageMeta = {};
 
-let messageData = [
-    {
-        personId: 0,
-        messages: [
-            {sender:"them", text:"Hello! Welcome to Indian.", time:"9:00 AM", timestampValue:900000},
-            {sender:"me", text:"Thank you! Nice to connect.", time:"9:05 AM", timestampValue:901000, status:"read", edited:false}
-        ]
-    },
-    {
-        personId: 1,
-        messages: [
-            {sender:"them", text:"Hi! How is your project going?", time:"9:10 AM", timestampValue:902000}
-        ]
-    },
-    {
-        personId: 2,
-        messages: [
-            {sender:"them", text:"Hello from Indian!", time:"9:15 AM", timestampValue:903000}
-        ]
-    },
-    {
-        personId: 3,
-        messages: []
-    }
-];
+let messageData = [];
 
 /* EXPANDED PEOPLE DATA STRUCTURE */
-let peopleData = window.peopleData = [
-    {
-        id: 0,
-        name: "Indian Friend",
-        bio: "This is an Indian user.",
-        isFollowing: false,
-        followersCount: 0,
-        followingCount: 0,
-        followersList: [],
-        followingList: []
-    },
-    {
-        id: 1,
-        name: "Rahul Verma",
-        bio: "Tech enthusiast from Delhi",
-        isFollowing: false,
-        followersCount: 12,
-        followingCount: 5,
-        followersList: ["Priya Sharma", "Amit Kumar"],
-        followingList: ["Indian Friend"]
-    },
-    {
-        id: 2,
-        isDemoPlaceholder: true,
-        name: "Priya Sharma",
-        bio: "Digital Creator on Indian",
-        isFollowing: false,
-        followersCount: 28,
-        followingCount: 14,
-        followersList: ["Rahul Verma"],
-        followingList: ["Amit Kumar"]
-    },
-    {
-        id: 3,
-        isDemoPlaceholder: true,
-        name: "Amit Kumar",
-        bio: "Community Helper",
-        isFollowing: false,
-        followersCount: 8,
-        followingCount: 3,
-        followersList: ["Priya Sharma"],
-        followingList: ["Rahul Verma"]
-    }
-];
+let peopleData = window.peopleData = [];
 
 const placeData = [
     {name:"Jaipur", description:"Jaipur, the Pink City and a major city of Rajasthan."},
@@ -1285,11 +1213,7 @@ const placeData = [
     {name:"Lucknow", description:"Lucknow, the capital city of Uttar Pradesh."}
 ];
 
-let suggestedPeople = [
-    peopleData[1],
-    peopleData[2],
-    peopleData[3]
-];
+let suggestedPeople = [];
 
 let lastActiveElementBeforeModal = null;
 
@@ -7491,12 +7415,12 @@ if(firebaseAuth){
         }
         if (observer) observer.unobserve(el);
       });
-    }, {rootMargin:'300px 0px', threshold:0.01});
+    }, {rootMargin:'700px 0px', threshold:0.01});
   }
   window.indianDeferMedia = function(el, url, kind){
     if (!el || !url) return;
     if (kind === 'video' || kind === 'audio') {
-      el.preload = 'none';
+      el.preload = 'metadata';
       el.setAttribute('data-indian-lazy-src', String(url));
       if (observer) observer.observe(el);
       else el.src = String(url);
@@ -9562,6 +9486,9 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
    var v=document.createElement('video');var source=video.currentSrc||video.getAttribute('src')||video.getAttribute('data-indian-lazy-src')||video.getAttribute('data-home-lazy-src')||video.src;
    if(!source){status.textContent='Is Uran video ka media link abhi load nahi hua. Feed ko ek baar reload karke dobara kholein.';stage.textContent='Video source is not available.';return;}
    activeFullscreenVideo=v;v.controls=true;v.controlsList='nofullscreen';v.setAttribute('controlsList','nofullscreen');v.playsInline=true;v.preload='auto';v.muted=false;v.autoplay=true;v.setAttribute('aria-label','Uran video '+(index+1)+' of '+cards.length);v.setAttribute('aria-describedby','isvStatus');v.src=source;stage.appendChild(v);v.load();
+   v.addEventListener('waiting',function(){status.textContent='Uran video buffering ho raha hai. Internet connection ke saath thoda intezar karein.';});
+   v.addEventListener('stalled',function(){status.textContent='Uran video ka data aana ruk gaya hai. Connection check karein; playback khud resume ho sakta hai.';});
+   v.addEventListener('playing',function(){status.textContent='Uran video chal raha hai.';});
    v.addEventListener('error',function(){var mediaError=v.error;status.textContent='Uran video load nahi hua. '+(mediaError&&mediaError.message?mediaError.message:'Media link ya video format check karein.');});
    // Count each genuine fullscreen playback after 3 seconds; pause/resume is one view, replay is another.
    var watchedSeconds=0,lastPlaybackTime=null,viewRecorded=false,viewSaving=false;

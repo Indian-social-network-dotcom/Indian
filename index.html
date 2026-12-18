@@ -745,17 +745,11 @@ Search registered users, places, posts or help requests:
 <div class="messageAttachControls" aria-label="Message attachments">
 <div class="messageAttachRow"><label for="messagePhotoInput">Photo</label><input id="messagePhotoInput" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-label="Attach a photo" onchange="handleMessagePhotoChange()"></div>
 <div class="messageAttachRow"><label for="messageVideoInput">Video</label><input id="messageVideoInput" type="file" accept=".mp4,.webm,video/mp4,video/webm" aria-label="Attach a video" onchange="handleMessageVideoChange()"></div>
-<div class="messageAttachRow"><label for="messageAudioInput">Audio (MP3, WAV, OGG)</label><input id="messageAudioInput" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" aria-label="Attach audio" onchange="handleMessageAudioChange()"></div>
-<div class="messageAttachRow"><label for="messageDocumentInput">Document (PDF, TXT, CSV, DOCX, XLSX, PPTX)</label><input id="messageDocumentInput" type="file" accept=".pdf,.txt,.csv,.docx,.xlsx,.pptx,application/pdf,text/plain,text/csv" aria-label="Attach a document" onchange="handleMessageDocumentChange()"></div>
 <div id="messageSelectedPhoto" class="messageSelectedFile" aria-live="polite">No photo selected.</div>
 <button type="button" id="removeMessagePhotoButton" class="action messageAttachmentRemove" onclick="removeSelectedMessagePhoto()" style="display:none;">Remove photo</button>
 <div id="messageSelectedVideo" class="messageSelectedFile" aria-live="polite">No video selected.</div>
 <button type="button" id="removeMessageVideoButton" class="action messageAttachmentRemove" onclick="removeSelectedMessageVideo()" style="display:none;">Remove video</button>
-<div id="messageSelectedAudio" class="messageSelectedFile" aria-live="polite">No audio selected.</div>
-<button type="button" id="removeMessageAudioButton" class="action messageAttachmentRemove" onclick="removeSelectedMessageAudio()" style="display:none;">Remove audio</button>
-<div id="messageSelectedDocument" class="messageSelectedFile" aria-live="polite">No document selected.</div>
-<button type="button" id="removeMessageDocumentButton" class="action messageAttachmentRemove" onclick="removeSelectedMessageDocument()" style="display:none;">Remove document</button>
-<p class="messageSelectedFile">Attachments are encrypted before upload. Documents are download-only. Executable files and archives are blocked.</p>
+<p class="messageSelectedFile">Photo/video attachments are uploaded to Indian's Cloudinary storage.</p>
 </div>
 </details>
 <div class="messageSendRow">

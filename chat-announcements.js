@@ -92,7 +92,12 @@
       }
 
       const nodes = messageNodes();
-      if (!nodes.length) return;
+      if (!nodes.length) {
+        pendingInitialAnnouncement = false;
+        knownIds = new Set();
+        lastAnnouncedId = "";
+        return;
+      }
       const ids = nodes.map(messageId).filter(Boolean);
       const latest = nodes[nodes.length - 1];
       const latestId = messageId(latest);

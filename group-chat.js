@@ -766,7 +766,6 @@ import {
     groupMessageRows = [];
     groupMessageSearch = "";
     activeGroupPaging = null;
-    window.indianLoadOlderGroupMessages = null;
     const controls = el("indianUnifiedGroupControls");
     const personalComposer = el("messageComposer");
     const typing = el("chatTypingStatus");

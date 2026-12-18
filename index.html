@@ -2343,6 +2343,18 @@ function renderChat(personId){
     const searchInfo = document.getElementById("messageSearchInfo");
 
     if(!person || !container || !title || !composer) return;
+    if(container.dataset.indianOlderScrollBound!=="true"){
+        container.dataset.indianOlderScrollBound="true";
+        container.addEventListener("scroll",function(){
+            if(container.scrollTop<=36){
+                if(document.body.classList.contains("indian-chat-group")){
+                    if(typeof window.indianLoadOlderGroupMessages==="function")window.indianLoadOlderGroupMessages();
+                }else if(typeof window.indianLoadOlderPersonalMessages==="function"){
+                    window.indianLoadOlderPersonalMessages(selectedConversationPersonId);
+                }
+            }
+        },{passive:true});
+    }
 
     const meta = getMessageMeta(personId);
     title.textContent = person.name;
@@ -6022,7 +6034,12 @@ async function loadOlderFirestoreMessages(personId){
         return false;
     }finally{
         paging.loadingOlder=false;
-        if(typeof window.updateIndianChatOlderButton==="function")window.updateIndianChatOlderButton();
+        const olderButton=document.querySelector("#chatMessages .indianLoadOlderMessages");
+        if(olderButton){
+            const more=paging.outgoingHasMore||paging.incomingHasMore;
+            if(!more)olderButton.remove();
+            else{olderButton.disabled=false;olderButton.textContent="Load older messages";}
+        }
     }
 }
 window.indianLoadOlderPersonalMessages=loadOlderFirestoreMessages;
@@ -6084,7 +6101,12 @@ function subscribeFirestoreMessages(personId){
             const converted = await Promise.all(snapshot.docs.map(function(docSnap){
                 return convertFirestoreMessage(docSnap, currentUid, person);
             }));
-            converted.forEach(function(message){bucket.outgoing.set(message.firestoreId,message);});
+            let newlyArrived=0;
+            converted.forEach(function(message){
+                if(!bucket.outgoing.has(message.firestoreId)&&paging.initialized)newlyArrived++;
+                bucket.outgoing.set(message.firestoreId,message);
+            });
+            if(newlyArrived)paging.visibleCount+=newlyArrived;
             outgoingReady = true;
             if(incomingReady&&!paging.initialized){
                 paging.initialized=true;
@@ -6105,7 +6127,12 @@ function subscribeFirestoreMessages(personId){
             const converted = await Promise.all(snapshot.docs.map(function(docSnap){
                 return convertFirestoreMessage(docSnap, currentUid, person);
             }));
-            converted.forEach(function(message){bucket.incoming.set(message.firestoreId,message);});
+            let newlyArrived=0;
+            converted.forEach(function(message){
+                if(!bucket.incoming.has(message.firestoreId)&&paging.initialized)newlyArrived++;
+                bucket.incoming.set(message.firestoreId,message);
+            });
+            if(newlyArrived)paging.visibleCount+=newlyArrived;
             incomingReady = true;
             if(outgoingReady&&!paging.initialized){
                 paging.initialized=true;

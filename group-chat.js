@@ -1,4 +1,5 @@
 /* Indian Group Chat — unified with the Personal Chats list; private text groups only. */
+import "./chat-announcements.js";
 import { getApps } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
 import {

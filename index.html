@@ -8787,10 +8787,22 @@ window.openIndianGames=function(){window.location.href='games.html';};
   window.indianNavigate = navigate;
   window.indianReplaceRoute = function(route){applyRoute(route,false,true);};
   window.indianGoBack = function(){
-    if(currentRoute==='home'){return;}
+    if(currentRoute==='home'){return false;}
     if(history.state && history.state.indianApp){history.back();}
     else navigate('home');
+    return true;
   };
+  // Shared handler for Android hardware Back and Alt+Left keyboard navigation.
+  window.indianHandleSystemBack = function(){
+    if(currentRoute!=='home') return window.indianGoBack();
+    return false;
+  };
+  window.addEventListener('keydown',function(event){
+    if(event.altKey && !event.ctrlKey && !event.metaKey && event.key==='ArrowLeft'){
+      event.preventDefault();
+      if(window.indianHandleSystemBack) window.indianHandleSystemBack();
+    }
+  },true);
   window.openIndianHome=function(){navigate('home');};
   window.openLiveZone=function(){navigate('live');if(typeof window.updateLiveZone==='function')window.updateLiveZone();};
   window.openHelp=function(){

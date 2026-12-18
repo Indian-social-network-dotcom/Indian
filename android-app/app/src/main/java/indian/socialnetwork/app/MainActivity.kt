@@ -359,6 +359,14 @@ class MainActivity : Activity() {
                 if (status) status.textContent = 'Microphone starting. Please speak after the phone begins listening.';
                 window.location.href = 'indianvoice://start?lang=' + encodeURIComponent(lang);
               };
+              document.addEventListener('click', function(event) {
+                var target = event.target;
+                var button = target && target.closest ? target.closest('#indianChatVoiceTypingButton') : null;
+                if (!button) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                window.indianStartChatVoiceTyping();
+              }, true);
             })();
         """.trimIndent()
         webView.evaluateJavascript(script, null)

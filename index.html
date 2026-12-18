@@ -5254,6 +5254,7 @@ import {
     addDoc,
     updateDoc,
     deleteDoc,
+    deleteField,
     query,
     where,
     onSnapshot,
@@ -5930,6 +5931,9 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
     const savedReplyTo = decryptedContent && decryptedContent.replyTo ? decryptedContent.replyTo : data.replyTo;
     const hiddenSystemMessage=data.friendRequestType==="request"||data.friendRequestType==="response"||rawText.indexOf("INDIAN_FRIEND_REQUEST_V1:")===0||rawText.indexOf("INDIAN_FRIEND_RESPONSE_V1:")===0;
     let messageText=rawText;
+    if(data.e2ee && !decryptedContent && !rawText){
+        messageText="Encrypted message — use the original device that has its old encryption key.";
+    }
     let savedPoll=null;
     let savedPollVote=null;
     if(decryptedContent && decryptedContent.poll && typeof decryptedContent.poll==="object"){
@@ -6206,6 +6210,7 @@ async function updateFirestoreMessage(message){
     if(!firebaseDb || !message || !message.firestoreId) return false;
     await updateDoc(doc(firebaseDb, "messages", message.firestoreId), {
         text: sanitizePlainText(message.text, 2000),
+        e2ee: deleteField(),
         edited: true
     });
     return true;
@@ -6242,7 +6247,7 @@ window.indianVoteInMessagePoll=async function(messageId,optionId,personId){
     const voteText="INDIAN_POLL_VOTE_V1:"+id+":"+choice;
     const existingVote=messages.find(function(item){return item.pollVote&&item.pollVote.pollId===id&&item.senderUid===firebaseCurrentUser.uid;});
     if(existingVote&&existingVote.firestoreId){
-        await updateDoc(doc(firebaseDb,"messages",existingVote.firestoreId),{text:voteText});
+        await updateDoc(doc(firebaseDb,"messages",existingVote.firestoreId),{text:voteText,e2ee:deleteField()});
     }else{
         await addDoc(collection(firebaseDb,"messages"),{
             senderId:firebaseCurrentUser.uid,

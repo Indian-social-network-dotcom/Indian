@@ -26,6 +26,9 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
     private var announcedStage = 0
     private var firstFixHandled = false
     private var offRouteCount = 0
+    private var lastPoorGpsAnnouncementMs = 0L
+    private var lastGuidanceAnnouncementMs = 0L
+    private var lastGuidanceProgressMeters = 0.0
     private data class RouteMatch(val segmentIndex: Int, val progressMeters: Double, val distanceMeters: Double)
     private var rerouting = false
     @Volatile private var ready = false
@@ -73,6 +76,9 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
             announcedStage = 0
             firstFixHandled = false
             offRouteCount = 0
+            lastPoorGpsAnnouncementMs = 0L
+            lastGuidanceAnnouncementMs = 0L
+            lastGuidanceProgressMeters = 0.0
             startForeground(NOTIFICATION_ID, notification())
             say("पैदल नेविगेशन शुरू हो गया है। सफेद छड़ी या गाइड डॉग का उपयोग जारी रखें। सड़क पार करने से पहले ट्रैफिक स्वयं जाँचें।")
             requestLocationUpdates()
@@ -100,7 +106,11 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
     override fun onLocationChanged(location: Location) {
         val currentRoute = route ?: return
         if (location.accuracy > 50f) {
-            if (!firstFixHandled) say("GPS की सटीकता कम है। खुले स्थान पर GPS का इंतज़ार करें।")
+            val now = SystemClock.elapsedRealtime()
+            if (!firstFixHandled && now - lastPoorGpsAnnouncementMs >= 15000L) {
+                lastPoorGpsAnnouncementMs = now
+                say("GPS की सटीकता कम है। खुले स्थान पर GPS का इंतज़ार करें।")
+            }
             return
         }
 
@@ -129,6 +139,8 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
                     announcedStage = 0
                     firstFixHandled = false
                     offRouteCount = 0
+                    lastGuidanceAnnouncementMs = 0L
+                    lastGuidanceProgressMeters = 0.0
                     say("नया रास्ता मिल गया है। सुरक्षित जगह पर रुककर निर्देश सुनें।")
                 } catch (_: Exception) {
                     say("नया रास्ता नहीं मिल सका। सुरक्षित जगह पर रुकें और सहायता लें।")
@@ -157,6 +169,8 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
             val firstInstruction = currentRoute.maneuvers.firstOrNull()?.instruction ?: "सुरक्षित तरीके से रास्ते पर आगे बढ़ें।"
             maneuverIndex = if (currentRoute.maneuvers.size > 1) 1 else currentRoute.maneuvers.size
             announcedStage = 0
+            lastGuidanceAnnouncementMs = SystemClock.elapsedRealtime()
+            lastGuidanceProgressMeters = progressMeters
             val next = currentRoute.maneuvers.getOrNull(maneuverIndex)
             if (next != null) {
                 val targetIndex = next.beginIndex.coerceIn(0, cumulativeDistances.lastIndex)
@@ -179,6 +193,11 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
                 remaining <= 100.0 -> 1
                 else -> 0
             }
+            if (stage == 0 && offRouteCount == 0) {
+                maybeAnnounceStraightGuidance(
+                    "लोकेशन अपडेट। अगले मोड़ तक लगभग ${remaining.roundToInt()} मीटर बाकी हैं। सीधे चलते रहें।"
+                )
+            }
             if (stage > announcedStage) {
                 when (stage) {
                     1 -> say("लगभग " + remaining.roundToInt() + " मीटर बाद " + nextManeuver.instruction)
@@ -187,6 +206,8 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
                         say("अब मुड़ें। " + nextManeuver.instruction)
                         maneuverIndex++
                         announcedStage = 0
+                        lastGuidanceAnnouncementMs = SystemClock.elapsedRealtime()
+                        lastGuidanceProgressMeters = progressMeters
                     }
                 }
                 if (stage < 3) announcedStage = stage
@@ -198,6 +219,11 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
                 remainingRouteMeters <= 100.0 -> 1
                 else -> 0
             }
+            if (stage == 0 && offRouteCount == 0) {
+                maybeAnnounceStraightGuidance(
+                    "लोकेशन अपडेट। मंजिल तक लगभग ${remainingRouteMeters.roundToInt()} मीटर बाकी हैं। सीधे चलते रहें।"
+                )
+            }
             if (stage > announcedStage) {
                 when (stage) {
                     1 -> say("मंजिल तक लगभग " + remainingRouteMeters.roundToInt() + " मीटर बाकी हैं।")
@@ -206,6 +232,17 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
                 }
                 announcedStage = stage
             }
+        }
+    }
+
+    private fun maybeAnnounceStraightGuidance(message: String) {
+        val now = SystemClock.elapsedRealtime()
+        val movedEnough = progressMeters - lastGuidanceProgressMeters >= 20.0
+        val timeElapsed = now - lastGuidanceAnnouncementMs >= 25000L
+        if (movedEnough || timeElapsed) {
+            say(message)
+            lastGuidanceAnnouncementMs = now
+            lastGuidanceProgressMeters = progressMeters
         }
     }
 
@@ -268,13 +305,13 @@ class NavigationService : Service(), LocationListener, TextToSpeech.OnInitListen
     }
 
     private fun say(message: String) {
-        if (activityVisible) {
-            sendBroadcast(Intent(ACTION_SPEAK).setPackage(packageName).putExtra(EXTRA_SPEECH, message))
-            return
-        }
+        // Keep navigation speech owned by this foreground service. It must continue
+        // when MainActivity is visible, hidden, or the screen is locked.
         synchronized(pendingSpeech) {
-            if (ready) speakNow(message) else {
-                if (pendingSpeech.size >= 20) pendingSpeech.removeFirst()
+            if (ready && ::tts.isInitialized) {
+                tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "blind-assistant-nav-" + System.nanoTime())
+            } else {
+                pendingSpeech.clear()
                 pendingSpeech.addLast(message)
             }
         }

@@ -806,20 +806,14 @@ service cloud.firestore {
                     && request.resource.data.senderId == request.auth.uid
                     && request.resource.data.receiverId is string
                     && request.resource.data.receiverId != request.auth.uid
+                    && !request.resource.data.keys().hasAny(['e2ee'])
                     && (
                       (
-                        request.resource.data.e2ee is map
-                        && request.resource.data.e2ee.version == 1
-                        && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
-                        && request.resource.data.e2ee.senderPublicKey is map
-                        && request.resource.data.e2ee.payloadIv is string
-                        && request.resource.data.e2ee.ciphertext is string
-                        && request.resource.data.e2ee.keyEnvelopes is map
-                        && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, request.resource.data.receiverId])
-                        && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly([request.auth.uid, request.resource.data.receiverId])
-                        && request.resource.data.text == ''
+                        request.resource.data.text is string
+                        && request.resource.data.text.size() <= 2000
                       )
                       || validFriendRequestMessage()
+                      || validHelpAcceptedMessage()
                     )
                     && (
                       hasAcceptedChatConnection(request.auth.uid, request.resource.data.receiverId)
@@ -842,20 +836,7 @@ service cloud.firestore {
                     && request.resource.data.text is string
                     && request.resource.data.text.size() <= 2000
                     && request.resource.data.edited is bool
-                    && (
-                      !request.resource.data.keys().hasAny(['e2ee'])
-                      || (
-                        request.resource.data.e2ee is map
-                        && request.resource.data.e2ee.version == 1
-                        && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
-                        && request.resource.data.e2ee.senderPublicKey is map
-                        && request.resource.data.e2ee.payloadIv is string
-                        && request.resource.data.e2ee.ciphertext is string
-                        && request.resource.data.e2ee.keyEnvelopes is map
-                        && request.resource.data.e2ee.keyEnvelopes.keys().hasAll([request.auth.uid, resource.data.receiverId])
-                        && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly([request.auth.uid, resource.data.receiverId])
-                      )
-                    )
+                    && !request.resource.data.keys().hasAny(['e2ee'])
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['text', 'e2ee', 'edited', 'scheduledNotificationId']);
 
@@ -1446,7 +1427,7 @@ service cloud.firestore {
                'senderName',
                'senderPhotoURL',
                'text',
-               'e2ee',
+               'attachment',
                'createdAt',
                'createdAtMs'
              ])
@@ -1458,16 +1439,21 @@ service cloud.firestore {
           && request.resource.data.senderPhotoURL.size() <= 2048
           && request.resource.data.createdAtMs is number
           && request.resource.data.text is string
-          && request.resource.data.e2ee is map
-          && request.resource.data.e2ee.version == 1
-          && request.resource.data.e2ee.algorithm == 'ECDH-P256-HKDF-SHA256-AES256GCM'
-          && request.resource.data.e2ee.senderPublicKey is map
-          && request.resource.data.e2ee.payloadIv is string
-          && request.resource.data.e2ee.ciphertext is string
-          && request.resource.data.e2ee.keyEnvelopes is map
-          && request.resource.data.e2ee.keyEnvelopes.keys().hasAll(parentGroup().members)
-          && request.resource.data.e2ee.keyEnvelopes.keys().hasOnly(parentGroup().members)
-          && request.resource.data.text == ''
+          && request.resource.data.text.size() <= 2000
+          && (
+            !request.resource.data.keys().hasAny(['attachment'])
+            || (
+              request.resource.data.attachment is map
+              && request.resource.data.attachment.keys().hasOnly(['type', 'name', 'url', 'publicId'])
+              && request.resource.data.attachment.type in ['image', 'video']
+              && request.resource.data.attachment.name is string
+              && request.resource.data.attachment.name.size() <= 180
+              && request.resource.data.attachment.url is string
+              && request.resource.data.attachment.url.matches('^https://res\\.cloudinary\\.com/.*')
+              && request.resource.data.attachment.publicId is string
+              && request.resource.data.attachment.publicId.size() <= 240
+            )
+          )
           && request.resource.data.createdAt == request.time;
 
         // Message editing is disabled in this basic rules version.

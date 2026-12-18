@@ -249,7 +249,7 @@ import {
       send.style.display = send.hidden ? "none" : "flex";
     };
     input.addEventListener("input", syncGroupSendVisibility);
-    ["messagePhotoInput", "messageVideoInput", "messageAudioInput", "messageDocumentInput"].forEach(id => {
+    ["messagePhotoInput", "messageVideoInput"].forEach(id => {
       el(id)?.addEventListener("change", syncGroupSendVisibility);
     });
     send.hidden = true;
@@ -527,7 +527,7 @@ import {
               attachment.localBlobUrl = URL.createObjectURL(blob);
               groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
               link.href = attachment.localBlobUrl; loading.remove();
-            }).catch(error => { loading.textContent = "Secure document unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+            }).catch(error => { loading.textContent = "Secure document unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
               .finally(() => { attachment.decrypting = false; });
           }
         } else {
@@ -553,7 +553,7 @@ import {
               attachment.localBlobUrl = URL.createObjectURL(blob);
               groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
               media.src = attachment.localBlobUrl; loading.remove();
-            }).catch(error => { loading.textContent = "Secure attachment unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+            }).catch(error => { loading.textContent = "Secure attachment unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
               .finally(() => { attachment.decrypting = false; });
           }
         }
@@ -733,7 +733,7 @@ import {
             attachment, encryptionError: false };
         } catch (error) {
           console.warn("Indian group encrypted message could not be decrypted:", error);
-          return { id: item.id, ...data, text: "Encrypted message — restore your Recovery Code on this device.", encryptionError: true };
+          return { id: item.id, ...data, text: "Encrypted message — use the original device that has its old encryption key.", encryptionError: true };
         }
       }));
       renderGroupMessages(rows);
@@ -928,30 +928,24 @@ import {
     const send = el("indianUnifiedGroupSend");
     if (send) send.disabled = true;
     try {
-      if (!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) {
-        throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
-      }
-      const recipients = Array.from(new Set((activeGroup?.members || []).filter(uid => typeof uid === "string" && uid)));
-      if (!recipients.includes(currentUser.uid)) recipients.push(currentUser.uid);
       const attachment = selectedAttachment
-        ? await window.uploadIndianMessageAttachment(selectedAttachment.file, selectedAttachment.type, recipients)
+        ? await window.uploadIndianMessageAttachment(selectedAttachment.file, selectedAttachment.type)
         : null;
-      const e2ee = await window.IndianMessageCrypto.encryptForRecipients({
-        text: message,
-        attachment: attachment ? {
-          type: attachment.type, name: attachment.name, url: attachment.url,
-          publicId: attachment.publicId, encrypted: true, crypto: attachment.crypto
-        } : null
-      }, recipients);
-      await addDoc(collection(db, "groups", activeGroupId, "messages"), {
+      const payload = {
         senderId: currentUser.uid,
         senderName: safe(currentUser.displayName || currentUser.email || "Indian User", 60),
         senderPhotoURL: currentPhoto(),
-        text: "",
-        e2ee,
+        text: message,
         createdAt: serverTimestamp(),
         createdAtMs: Date.now()
-      });
+      };
+      if (attachment) payload.attachment = {
+        type: attachment.type === "video" ? "video" : "image",
+        name: safe(attachment.name || (attachment.type === "video" ? "video" : "photo"), 180),
+        url: attachment.url,
+        publicId: safe(attachment.publicId || "", 240)
+      };
+      await addDoc(collection(db, "groups", activeGroupId, "messages"), payload);
       if (input) input.value = "";
       window.clearIndianSelectedMessageAttachment?.();
       if (send) { send.hidden = true; send.style.display = "none"; }

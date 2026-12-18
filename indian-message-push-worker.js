@@ -896,14 +896,9 @@ if (action === "leaveUnfundedStarChallenge") {
 
       const profile = await getPublicProfile(senderId, idToken);
       const senderName = stringField(profile, "displayName") || "Someone";
-      const hasE2eePayload = !!(
-        message.fields && message.fields.e2ee
-        && message.fields.e2ee.mapValue
-        && message.fields.e2ee.mapValue.fields
-      );
       const rawMessageText = stringField(message, "text");
-      let messageText = hasE2eePayload ? "You received an encrypted message." : rawMessageText;
-      if (!hasE2eePayload && rawMessageText.indexOf("INDIAN_POLL_V1:") === 0) {
+      let messageText = rawMessageText;
+      if (rawMessageText.indexOf("INDIAN_POLL_V1:") === 0) {
         try {
           const pollData = JSON.parse(rawMessageText.slice("INDIAN_POLL_V1:".length));
           messageText = "📊 Poll: " + String(pollData.question || "You received a chat poll.").slice(0, 180);
@@ -915,11 +910,11 @@ if (action === "leaveUnfundedStarChallenge") {
         && message.fields.attachment.mapValue && message.fields.attachment.mapValue.fields;
       const attachmentType = attachmentFields && attachmentFields.type
         ? attachmentFields.type.stringValue : "";
-      const notificationText = hasE2eePayload ? "You received an encrypted message." : (messageText || (
+      const notificationText = messageText || (
         attachmentType === "video" ? "Sent you a video."
         : attachmentType === "image" ? "Sent you a photo."
         : "Sent you a message."
-      ));
+      );
       const scheduledAtMs = numberField(message, "scheduledAtMs");
       const sendAfter = Number.isFinite(scheduledAtMs) && scheduledAtMs > Date.now()
         ? new Date(scheduledAtMs).toISOString()

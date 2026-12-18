@@ -6469,13 +6469,39 @@ async function ensureCurrentUserPublicProfile(){
         const user = firebaseCurrentUser;
         const profileRef=doc(firebaseDb,"publicProfiles",user.uid);
         const safeName = sanitizePlainText(user.displayName || (user.email ? user.email.split("@")[0] : "Indian User"), 60) || "Indian User";
-        await setDoc(profileRef, {
-            uid: user.uid,
-            displayName: safeName,
-            updatedAt: serverTimestamp()
-        }, {merge:true});
         const profileSnap=await getDoc(profileRef);
-        indianCurrentUserProfileSchemaVersion=profileSnap.exists()?Number((profileSnap.data()||{}).profileSchemaVersion)||1:1;
+        const migrationPatch={
+            uid:user.uid,
+            displayName:safeName,
+            profileSchemaVersion:2,
+            updatedAt:serverTimestamp()
+        };
+        // Activity and presence now live in their dedicated collections.
+        // Remove legacy copies before making this profile discoverable.
+        [
+            "activeStories",
+            "lastStoryAtMs",
+            "presenceOnline",
+            "presenceAtMs",
+            "lastSeenAtMs",
+            "typingToUid",
+            "typingAtMs",
+            "liveSession",
+            "messageReactions"
+        ].forEach(function(field){migrationPatch[field]=deleteField();});
+        if(profileSnap.exists()){
+            await updateDoc(profileRef,migrationPatch);
+        }else{
+            await setDoc(profileRef,{
+                uid:user.uid,
+                displayName:safeName,
+                bio:sanitizePlainText(window.profileBio||"",300),
+                photoURL:sanitizePlainText(window.profilePhotoURL||user.photoURL||"",2048),
+                profileSchemaVersion:2,
+                updatedAt:serverTimestamp()
+            });
+        }
+        indianCurrentUserProfileSchemaVersion=2;
         return true;
     }
     catch(error){

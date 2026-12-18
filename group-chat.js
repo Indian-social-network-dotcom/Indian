@@ -249,7 +249,7 @@ import {
       send.style.display = send.hidden ? "none" : "flex";
     };
     input.addEventListener("input", syncGroupSendVisibility);
-    ["messagePhotoInput", "messageVideoInput", "messageAudioInput", "messageDocumentInput"].forEach(id => {
+    ["messagePhotoInput", "messageVideoInput"].forEach(id => {
       el(id)?.addEventListener("change", syncGroupSendVisibility);
     });
     send.hidden = true;

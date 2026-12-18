@@ -1152,18 +1152,32 @@ function setupIndianChatComposerUI(){
  function updateSend(){const active=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):input;const p=document.getElementById("messagePhotoInput"),v=document.getElementById("messageVideoInput");const files=!!((p&&p.files&&p.files.length)||(v&&v.files&&v.files.length));if(send)send.hidden=!(!!(active&&active.value.trim())||files);}
  if(input)input.addEventListener("input",updateSend);["messagePhotoInput","messageVideoInput"].forEach(id=>{const n=document.getElementById(id);if(n)n.addEventListener("change",updateSend);});if(send)send.hidden=true;window.indianUpdateChatSendVisibility=updateSend;
 }
+function indianPlayVoiceCue(starting){
+ try{
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  window.__indianVoiceCueContext=window.__indianVoiceCueContext||new AC();
+  const ctx=window.__indianVoiceCueContext;if(ctx.state==="suspended")ctx.resume();
+  const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.value=starting?880:520;
+  gain.gain.setValueAtTime(0.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.12,ctx.currentTime+0.015);gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.13);
+  osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.14);
+ }catch(e){}
+}
 function indianStartChatVoiceTyping(){
  const field=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):document.getElementById("messageText"),SR=window.SpeechRecognition||window.webkitSpeechRecognition,status=document.getElementById("messageDraftStatus"),button=document.getElementById("indianChatVoiceTypingButton"),language=document.getElementById("indianChatVoiceTypingLanguage");
  const reset=function(rec){if(window.__indianChatRecognition===rec)window.__indianChatRecognition=null;if(window.__indianChatRecognitionTimer){window.clearTimeout(window.__indianChatRecognitionTimer);window.__indianChatRecognitionTimer=null;}if(button){button.textContent="🎙";button.setAttribute("aria-pressed","false");button.setAttribute("aria-label","Start voice typing in "+(language&&language.selectedOptions[0]?language.selectedOptions[0].text:"Hindi"));}};
  if(!field)return;
- if(window.__indianChatRecognition){const active=window.__indianChatRecognition;try{active.stop();}catch(e){}reset(active);if(status)status.textContent="Voice typing stopped.";return;}
+ if(window.__indianNativeVoiceBridgeInstalled&&typeof window.indianStartChatVoiceTyping==="function"&&window.indianStartChatVoiceTyping!==indianStartChatVoiceTyping){window.indianStartChatVoiceTyping();return;}
+ if(window.__indianChatRecognition){const active=window.__indianChatRecognition;try{active.stop();}catch(e){}reset(active);indianPlayVoiceCue(false);if(status)status.textContent="Voice typing stopped.";return;}
  if(!SR){if(status)status.textContent="Voice typing is not supported here. Try Microsoft Edge or Chrome.";return;}
- const rec=new SR();window.__indianChatRecognition=rec;rec.lang=language?language.value:"hi-IN";rec.continuous=false;rec.interimResults=false;
+ const rec=new SR();window.__indianChatRecognition=rec;rec.lang=language?language.value:"hi-IN";rec.continuous=true;rec.interimResults=true;
+ let silenceTimer=null;
+ const arm=function(){if(silenceTimer)window.clearTimeout(silenceTimer);silenceTimer=window.setTimeout(function(){if(window.__indianChatRecognition===rec){if(status)status.textContent="Voice typing stopped after 5 seconds of silence.";try{rec.stop();}catch(e){}}},5000);};
  if(button){button.textContent="■";button.setAttribute("aria-pressed","true");button.setAttribute("aria-label","Stop voice typing");}
- rec.onresult=function(e){let words="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal&&e.results[i][0])words+=e.results[i][0].transcript;}if(words.trim()){const start=typeof field.selectionStart==="number"?field.selectionStart:field.value.length,end=typeof field.selectionEnd==="number"?field.selectionEnd:field.value.length,prefix=field.value.slice(0,start),suffix=field.value.slice(end),spacer=prefix&&!/\\s$/.test(prefix)?" ":"";field.value=prefix+spacer+words.trim()+suffix;const pos=(prefix+spacer+words.trim()).length;try{field.setSelectionRange(pos,pos);}catch(e){}field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();if(window.indianUpdateChatSendVisibility)window.indianUpdateChatSendVisibility();if(status)status.textContent="Voice text added.";}}
- rec.onerror=function(e){const messages={"not-allowed":"Microphone permission is blocked. Allow microphone access for this website.","no-speech":"No speech was heard. Tap the microphone and speak clearly.","network":"Speech recognition network error. Check your internet connection.","audio-capture":"Microphone was not found. Check your microphone connection."};if(status)status.textContent=messages[e&&e.error]||"Voice typing stopped because speech could not be recognized. Please try again.";reset(rec);};
- rec.onend=function(){reset(rec);};
- try{rec.start();if(status)status.textContent="Listening. Speak now. It will stop after one spoken sentence.";window.__indianChatRecognitionTimer=window.setTimeout(function(){if(window.__indianChatRecognition===rec){try{rec.stop();}catch(e){}if(status)status.textContent="Voice typing stopped after 25 seconds. Tap the microphone to try again.";reset(rec);}},25000);}catch(error){reset(rec);if(status)status.textContent="Voice typing could not start. Check microphone permission and browser settings.";}
+ rec.onstart=function(){indianPlayVoiceCue(true);if(status)status.textContent="Listening. Five seconds of silence will stop the microphone.";arm();};
+ rec.onresult=function(e){arm();let words="";for(let i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal&&e.results[i][0])words+=e.results[i][0].transcript;}if(words.trim()){const start=typeof field.selectionStart==="number"?field.selectionStart:field.value.length,end=typeof field.selectionEnd==="number"?field.selectionEnd:field.value.length,prefix=field.value.slice(0,start),suffix=field.value.slice(end),spacer=prefix&&!/\\s$/.test(prefix)?" ":"";field.value=prefix+spacer+words.trim()+suffix;const pos=(prefix+spacer+words.trim()).length;try{field.setSelectionRange(pos,pos);}catch(e){}field.dispatchEvent(new Event("input",{bubbles:true}));field.focus();if(window.indianUpdateChatSendVisibility)window.indianUpdateChatSendVisibility();if(status)status.textContent="Voice text added. Continue speaking.";}}
+ rec.onerror=function(e){const messages={"not-allowed":"Microphone permission is blocked. Allow microphone access.","no-speech":"No speech was heard. Tap the microphone and speak clearly.","network":"Speech recognition network error. Check your internet connection.","audio-capture":"Microphone was not found. Check its connection."};if(status)status.textContent=messages[e&&e.error]||"Voice typing stopped because speech could not be recognized.";};
+ rec.onend=function(){if(silenceTimer)window.clearTimeout(silenceTimer);reset(rec);indianPlayVoiceCue(false);};
+ try{rec.start();}catch(error){reset(rec);if(status)status.textContent="Voice typing could not start. Check microphone permission and browser settings.";}
 }
 document.addEventListener("DOMContentLoaded",setupIndianChatComposerUI);
 document.addEventListener("DOMContentLoaded",function(){let pending=false;try{pending=!!sessionStorage.getItem("indianPendingGameInvite");}catch(e){}if(pending){setTimeout(function(){if(typeof openMessages==="function")openMessages();},350);}});
@@ -9168,22 +9182,24 @@ window.openIndianGames=function(){window.location.href='games.html';};
     field.dataset.voiceControlAdded='yes';
     var row=document.createElement('div');row.className='voice-entry-tools';
     var button=document.createElement('button');button.type='button';button.textContent='🎤 Start voice typing (Hindi)';button.setAttribute('aria-label','Start voice typing in Hindi for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','false');
-    var status=document.createElement('p');status.className='voice-entry-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.textContent='Voice typing uses browser speech recognition and may require microphone permission.';
+    var status=document.createElement('p');status.className='voice-entry-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.textContent='Voice typing uses speech recognition and microphone permission.';
     var lang=document.createElement('select');lang.setAttribute('aria-label','Voice typing language for '+(field.getAttribute('aria-label')||id));lang.innerHTML='<option value="hi-IN">Hindi</option><option value="en-IN">English (India)</option><option value="ur-IN">Urdu</option>';
     if(language)lang.value=language;
     button.addEventListener('click',function(){
+      if(window.__indianNativeVoiceBridgeInstalled&&typeof window.indianStartNativeVoiceForField==='function'){window.indianStartNativeVoiceForField(field,button,lang,status);return;}
       var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-      if(!SR){status.textContent='Voice typing is not supported by this browser. Use Microsoft Edge or Chrome and try again.';return;}
-      if(activeRecognition && activeField===field){try{activeRecognition.stop();}catch(e){}return;}
+      if(!SR){status.textContent='Voice typing is not supported by this browser. Use Microsoft Edge or Chrome.';return;}
+      if(activeRecognition&&activeField===field){try{activeRecognition.stop();}catch(e){}return;}
       if(activeRecognition){try{activeRecognition.stop();}catch(e){}}
-      var recognition=new SR();activeRecognition=recognition;activeButton=button;activeField=field;recognition.lang=lang.value||'hi-IN';recognition.continuous=true;recognition.interimResults=false;
-      // Process each final speech result only once. Some browsers can include earlier
-      // final results again in a later result event; a cursor prevents duplicate words.
-      var nextFinalResultIndex=0;button.textContent='■ Stop voice typing';button.setAttribute('aria-label','Stop voice typing for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','true');status.textContent='Listening. Speak now.';
-      recognition.onresult=function(event){var completed=[];for(var i=nextFinalResultIndex;i<event.results.length;i++){var result=event.results[i];if(!result||!result.isFinal)break;var chunk=result[0]&&result[0].transcript||'';if(chunk.trim())completed.push(chunk.trim());nextFinalResultIndex=i+1;}if(completed.length){appendAtCaret(field,completed.join(' '));status.textContent='Voice text added. Continue speaking or press Stop voice typing.';}else{status.textContent='Listening. Speak now.';}};
+      var recognition=new SR(),silenceTimer=null;activeRecognition=recognition;activeButton=button;activeField=field;recognition.lang=lang.value||'hi-IN';recognition.continuous=true;recognition.interimResults=true;
+      function armSilenceStop(){if(silenceTimer)window.clearTimeout(silenceTimer);silenceTimer=window.setTimeout(function(){if(activeRecognition===recognition){status.textContent='Voice typing stopped after 5 seconds of silence.';try{recognition.stop();}catch(e){}}},5000);}
+      button.textContent='■ Stop voice typing';button.setAttribute('aria-label','Stop voice typing for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','true');status.textContent='Listening. Five seconds of silence will stop the microphone.';
+      recognition.onstart=function(){if(window.indianPlayVoiceCue)window.indianPlayVoiceCue(true);armSilenceStop();};
+      var nextFinalResultIndex=0;
+      recognition.onresult=function(event){armSilenceStop();var completed=[];for(var i=nextFinalResultIndex;i<event.results.length;i++){var result=event.results[i];if(!result)break;if(result.isFinal){var chunk=result[0]&&result[0].transcript||'';if(chunk.trim())completed.push(chunk.trim());nextFinalResultIndex=i+1;}}if(completed.length){appendAtCaret(field,completed.join(' '));status.textContent='Voice text added. Continue speaking.';}};
       recognition.onerror=function(event){status.textContent='Voice typing error: '+String(event.error||'unknown')+'. Check microphone permission and language.';};
-      recognition.onend=function(){if(activeRecognition===recognition){activeRecognition=null;activeField=null;}button.textContent='🎤 Start voice typing ('+(lang.options[lang.selectedIndex]?.text||'Hindi')+')';button.setAttribute('aria-label','Start voice typing in '+(lang.options[lang.selectedIndex]?.text||'Hindi')+' for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','false');if(!/error:/.test(status.textContent))status.textContent='Voice typing stopped.';};
-      try{recognition.start();}catch(error){status.textContent='Could not start voice typing. Click again and allow microphone access.';activeRecognition=null;activeField=null;button.textContent='🎤 Start voice typing';button.setAttribute('aria-pressed','false');}
+      recognition.onend=function(){if(silenceTimer)window.clearTimeout(silenceTimer);if(activeRecognition===recognition){activeRecognition=null;activeField=null;}button.textContent='🎤 Start voice typing ('+(lang.options[lang.selectedIndex]?.text||'Hindi')+')';button.setAttribute('aria-label','Start voice typing in '+(lang.options[lang.selectedIndex]?.text||'Hindi')+' for '+(field.getAttribute('aria-label')||id));button.setAttribute('aria-pressed','false');if(window.indianPlayVoiceCue)window.indianPlayVoiceCue(false);if(!/error:/.test(status.textContent))status.textContent='Voice typing stopped.';};
+      try{recognition.start();}catch(error){status.textContent='Could not start voice typing. Allow microphone access and try again.';activeRecognition=null;activeField=null;button.textContent='🎤 Start voice typing';button.setAttribute('aria-pressed','false');}
     });
     lang.addEventListener('change',function(){if(activeRecognition&&activeField===field){try{activeRecognition.stop();}catch(e){}}button.textContent='🎤 Start voice typing ('+lang.options[lang.selectedIndex].text+')';});
     row.append(button,lang);field.insertAdjacentElement('afterend',row);row.appendChild(status);

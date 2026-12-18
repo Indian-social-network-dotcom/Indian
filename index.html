@@ -1149,7 +1149,7 @@ function setupIndianChatComposerUI(){
  const groupControls=document.getElementById("indianUnifiedGroupControls"),members=document.getElementById("indianUnifiedGroupMemberArea");
  if(groupControls)panel.appendChild(groupControls);else if(members)panel.appendChild(members);
 
- function updateSend(){const active=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):input;const p=document.getElementById("messagePhotoInput"),v=document.getElementById("messageVideoInput"),a=document.getElementById("messageAudioInput"),d=document.getElementById("messageDocumentInput");const files=!!((p&&p.files&&p.files.length)||(v&&v.files&&v.files.length)||(a&&a.files&&a.files.length)||(d&&d.files&&d.files.length));if(send)send.hidden=!(!!(active&&active.value.trim())||files);}
+ function updateSend(){const active=document.body.classList.contains("indian-chat-group")?document.getElementById("indianUnifiedGroupText"):input;const p=document.getElementById("messagePhotoInput"),v=document.getElementById("messageVideoInput");const files=!!((p&&p.files&&p.files.length)||(v&&v.files&&v.files.length));if(send)send.hidden=!(!!(active&&active.value.trim())||files);}
  if(input)input.addEventListener("input",updateSend);["messagePhotoInput","messageVideoInput"].forEach(id=>{const n=document.getElementById(id);if(n)n.addEventListener("change",updateSend);});if(send)send.hidden=true;window.indianUpdateChatSendVisibility=updateSend;
 }
 function indianStartChatVoiceTyping(){
@@ -1191,8 +1191,6 @@ window.notifications = notifications;
 let selectedConversationPersonId = null;
 let selectedMessagePhoto = null;
 let selectedMessageVideo = null;
-let selectedMessageAudio = null;
-let selectedMessageDocument = null;
 let selectedReplyMessageIndex = null;
 let editingMessageIndex = null;
 let messageSearchQuery = "";
@@ -2895,28 +2893,20 @@ function clearCurrentConversation(){
 function updateMessageAttachmentLabels(){
     const photoLabel = document.getElementById("messageSelectedPhoto");
     const videoLabel = document.getElementById("messageSelectedVideo");
-    const audioLabel = document.getElementById("messageSelectedAudio");
-    const documentLabel = document.getElementById("messageSelectedDocument");
     if(photoLabel) photoLabel.textContent = selectedMessagePhoto ? "Selected photo: " + selectedMessagePhoto.name : "No photo selected.";
     if(videoLabel) videoLabel.textContent = selectedMessageVideo ? "Selected video: " + selectedMessageVideo.name : "No video selected.";
-    if(audioLabel) audioLabel.textContent = selectedMessageAudio ? "Selected audio: " + selectedMessageAudio.name : "No audio selected.";
-    if(documentLabel) documentLabel.textContent = selectedMessageDocument ? "Selected document: " + selectedMessageDocument.name : "No document selected.";
     const removePhoto = document.getElementById("removeMessagePhotoButton");
     const removeVideo = document.getElementById("removeMessageVideoButton");
-    const removeAudio = document.getElementById("removeMessageAudioButton");
-    const removeDocument = document.getElementById("removeMessageDocumentButton");
     if(removePhoto) removePhoto.style.display = selectedMessagePhoto ? "inline-block" : "none";
     if(removeVideo) removeVideo.style.display = selectedMessageVideo ? "inline-block" : "none";
-    if(removeAudio) removeAudio.style.display = selectedMessageAudio ? "inline-block" : "none";
-    if(removeDocument) removeDocument.style.display = selectedMessageDocument ? "inline-block" : "none";
 }
 
 function handleMessagePhotoChange(){
     const input = document.getElementById("messagePhotoInput");
     if(!input || !input.files || !input.files[0]) return;
 
-    selectedMessagePhoto = input.files[0]; selectedMessageVideo=null; selectedMessageAudio=null; selectedMessageDocument=null;
-    ["messageVideoInput","messageAudioInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+    selectedMessagePhoto = input.files[0]; selectedMessageVideo=null;
+    const videoInput=document.getElementById("messageVideoInput");if(videoInput)videoInput.value="";
     updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
 }
 
@@ -2924,27 +2914,11 @@ function handleMessageVideoChange(){
     const input = document.getElementById("messageVideoInput");
     if(!input || !input.files || !input.files[0]) return;
 
-    selectedMessageVideo = input.files[0]; selectedMessagePhoto=null; selectedMessageAudio=null; selectedMessageDocument=null;
-    ["messagePhotoInput","messageAudioInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
+    selectedMessageVideo = input.files[0]; selectedMessagePhoto=null;
+    const photoInput=document.getElementById("messagePhotoInput");if(photoInput)photoInput.value="";
     updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
 }
 
-function handleMessageAudioChange(){
-    const input=document.getElementById("messageAudioInput");
-    if(!input||!input.files||!input.files[0])return;
-    selectedMessageAudio=input.files[0]; selectedMessagePhoto=null; selectedMessageVideo=null; selectedMessageDocument=null;
-    ["messagePhotoInput","messageVideoInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
-    updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
-}
-function handleMessageDocumentChange(){
-    const input=document.getElementById("messageDocumentInput");
-    if(!input||!input.files||!input.files[0])return;
-    selectedMessageDocument=input.files[0]; selectedMessagePhoto=null; selectedMessageVideo=null; selectedMessageAudio=null;
-    ["messagePhotoInput","messageVideoInput","messageAudioInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
-    updateMessageAttachmentLabels(); if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();
-}
-function removeSelectedMessageAudio(){selectedMessageAudio=null;const el=document.getElementById("messageAudioInput");if(el)el.value="";updateMessageAttachmentLabels();if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();}
-function removeSelectedMessageDocument(){selectedMessageDocument=null;const el=document.getElementById("messageDocumentInput");if(el)el.value="";updateMessageAttachmentLabels();if(typeof window.indianUpdateChatSendVisibility==="function")window.indianUpdateChatSendVisibility();}
 
 function revokeSelectedMessageAttachmentURL(attachment){
     if(attachment){
@@ -3273,18 +3247,14 @@ async function sendMessageCore(){
     window.__indianMessageLastSuccessfulSendAt = Date.now();
     try { sessionStorage.removeItem("indian_chat_draft_" + selectedConversationPersonId); } catch(e) {}
     updateMessageComposerStatus();
-    selectedMessagePhoto=null;selectedMessageVideo=null;selectedMessageAudio=null;selectedMessageDocument=null;
+    selectedMessagePhoto=null;selectedMessageVideo=null;
     selectedReplyMessageIndex = null;
     cancelMessageReply();
 
     const photoInput = document.getElementById("messagePhotoInput");
     const videoInput = document.getElementById("messageVideoInput");
-    const audioInput = document.getElementById("messageAudioInput");
-    const documentInput = document.getElementById("messageDocumentInput");
     if(photoInput) photoInput.value = "";
     if(videoInput) videoInput.value = "";
-    if(audioInput) audioInput.value = "";
-    if(documentInput) documentInput.value = "";
 
     updateMessageAttachmentLabels();
     renderChat(selectedConversationPersonId);

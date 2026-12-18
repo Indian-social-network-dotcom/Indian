@@ -6049,7 +6049,8 @@ async function loadOlderFirestoreMessages(personId){
         paging.loadingOlder=false;
         const olderButton=document.querySelector("#chatMessages .indianLoadOlderMessages");
         if(olderButton){
-            const more=paging.outgoingHasMore||paging.incomingHasMore;
+            const more=paging.outgoingHasMore||paging.incomingHasMore||
+                Number(paging.loadedTotal||0)>Number(paging.visibleCount||20);
             if(!more)olderButton.remove();
             else{olderButton.disabled=false;olderButton.textContent="Load older messages";}
         }
@@ -6119,6 +6120,13 @@ function subscribeFirestoreMessages(personId){
                 if(!bucket.outgoing.has(message.firestoreId)&&paging.initialized)newlyArrived++;
                 bucket.outgoing.set(message.firestoreId,message);
             });
+            snapshot.docChanges().forEach(function(change){
+                if(change.type==="removed"){
+                    getDoc(change.doc.ref).then(function(stillThere){
+                        if(!stillThere.exists()){bucket.outgoing.delete(change.doc.id);applyFirestoreConversation(personId);}
+                    }).catch(function(error){console.warn("Could not verify a removed outgoing chat message:",error);});
+                }
+            });
             if(newlyArrived)paging.visibleCount+=newlyArrived;
             outgoingReady = true;
             if(incomingReady&&!paging.initialized){
@@ -6144,6 +6152,13 @@ function subscribeFirestoreMessages(personId){
             converted.forEach(function(message){
                 if(!bucket.incoming.has(message.firestoreId)&&paging.initialized)newlyArrived++;
                 bucket.incoming.set(message.firestoreId,message);
+            });
+            snapshot.docChanges().forEach(function(change){
+                if(change.type==="removed"){
+                    getDoc(change.doc.ref).then(function(stillThere){
+                        if(!stillThere.exists()){bucket.incoming.delete(change.doc.id);applyFirestoreConversation(personId);}
+                    }).catch(function(error){console.warn("Could not verify a removed incoming chat message:",error);});
+                }
             });
             if(newlyArrived)paging.visibleCount+=newlyArrived;
             incomingReady = true;

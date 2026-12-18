@@ -8794,6 +8794,12 @@ window.openIndianGames=function(){window.location.href='games.html';};
   };
   // Shared handler for Android hardware Back and Alt+Left keyboard navigation.
   window.indianHandleSystemBack = function(){
+    var mediaDialog=byId('indianMediaPermissionPage');
+    if(mediaDialog&&mediaDialog.open){
+      var cancelButton=mediaDialog.querySelector('button');
+      if(cancelButton)cancelButton.click();
+      return true;
+    }
     if(currentRoute!=='home') return window.indianGoBack();
     return false;
   };

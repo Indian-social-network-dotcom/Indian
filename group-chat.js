@@ -527,7 +527,7 @@ import {
               attachment.localBlobUrl = URL.createObjectURL(blob);
               groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
               link.href = attachment.localBlobUrl; loading.remove();
-            }).catch(error => { loading.textContent = "Secure document unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+            }).catch(error => { loading.textContent = "Secure document unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
               .finally(() => { attachment.decrypting = false; });
           }
         } else {
@@ -553,7 +553,7 @@ import {
               attachment.localBlobUrl = URL.createObjectURL(blob);
               groupAttachmentUrls.set(activeGroupId + "_" + message.id, attachment.localBlobUrl);
               media.src = attachment.localBlobUrl; loading.remove();
-            }).catch(error => { loading.textContent = "Secure attachment unavailable. Restore Recovery Code. " + safe(error?.message || error, 120); })
+            }).catch(error => { loading.textContent = "Secure attachment unavailable. Try the original device with its old encryption key. " + safe(error?.message || error, 120); })
               .finally(() => { attachment.decrypting = false; });
           }
         }

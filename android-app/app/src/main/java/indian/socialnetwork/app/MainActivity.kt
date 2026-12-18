@@ -16,8 +16,13 @@ import android.webkit.WebView
 import android.webkit.WebSettings
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import com.onesignal.Continue
 import com.onesignal.OneSignal
 import org.json.JSONTokener
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -27,6 +32,9 @@ class MainActivity : Activity() {
     private var pendingGeolocationOrigin: String? = null
     private val authSyncHandler = Handler(Looper.getMainLooper())
     private var lastOneSignalUid: String? = null
+    private var voiceTypingRecognizer: SpeechRecognizer? = null
+    private var voiceTypingActive = false
+    private var pendingVoiceTypingLanguage = "hi-IN"
 
     private val oneSignalIdentitySync = object : Runnable {
         override fun run() {
@@ -62,9 +70,9 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_WEB_MEDIA_PERMISSIONS = 4101
-        private const val REQUEST_NOTIFICATION_PERMISSION = 4102
         private const val REQUEST_STARTUP_MEDIA_PERMISSIONS = 4103
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
+        private const val REQUEST_NATIVE_VOICE_PERMISSION = 4105
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
     }
 
@@ -78,11 +86,20 @@ class MainActivity : Activity() {
                 request: WebResourceRequest
             ): Boolean {
                 val target = request.url
-                if (target.scheme != "indianassistant") return false
-
                 val currentPage = view?.url?.let(Uri::parse)
                 val trustedPage = request.isForMainFrame &&
                     currentPage?.let { it.scheme == "https" && it.host == INDIAN_HOST } == true
+
+                if (target.scheme == "indianvoice") {
+                    if (!trustedPage) return true
+                    when (target.host) {
+                        "start" -> startNativeVoiceTyping(target.getQueryParameter("lang") ?: "hi-IN")
+                        "stop" -> stopNativeVoiceTyping()
+                    }
+                    return true
+                }
+
+                if (target.scheme != "indianassistant") return false
                 if (!trustedPage) return true
 
                 when (target.host) {
@@ -97,6 +114,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 syncAssistantStateToPage()
+                installNativeVoiceTypingBridge()
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -270,14 +288,171 @@ class MainActivity : Activity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                REQUEST_NOTIFICATION_PERMISSION
-            )
+        try {
+            // Use OneSignal's permission flow so its subscription state stays in sync
+            // with Android's POST_NOTIFICATIONS permission.
+            OneSignal.getNotifications().requestPermission(false, Continue.none())
+        } catch (error: Exception) {
+            android.util.Log.w("IndianNotifications", "OneSignal permission request could not start", error)
         }
+    }
+
+    private fun installNativeVoiceTypingBridge() {
+        if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val currentPage = webView.url?.let(Uri::parse) ?: return
+        if (currentPage.scheme != "https" || currentPage.host != INDIAN_HOST) return
+        val script = """
+            (function(){
+              if (window.__indianNativeVoiceBridgeInstalled) return;
+              window.__indianNativeVoiceBridgeInstalled = true;
+              window.__indianNativeVoiceTypingResult = function(text, error, message) {
+                var field = document.body.classList.contains('indian-chat-group')
+                  ? document.getElementById('indianUnifiedGroupText')
+                  : document.getElementById('messageText');
+                var button = document.getElementById('indianChatVoiceTypingButton');
+                var status = document.getElementById('messageDraftStatus');
+                if (message && status) status.textContent = message;
+                if (error) {
+                  window.__indianNativeVoiceTypingActive = false;
+                  if (status) status.textContent = error;
+                }
+                if (text && field) {
+                  var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
+                  var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
+                  var prefix = field.value.slice(0, start);
+                  var suffix = field.value.slice(end);
+                  var spacer = prefix && !/\\s$/.test(prefix) ? ' ' : '';
+                  field.value = prefix + spacer + text + suffix;
+                  var position = (prefix + spacer + text).length;
+                  try { field.setSelectionRange(position, position); } catch (e) {}
+                  field.dispatchEvent(new Event('input', {bubbles:true}));
+                  field.focus();
+                  if (typeof window.indianUpdateChatSendVisibility === 'function') window.indianUpdateChatSendVisibility();
+                }
+                if (!window.__indianNativeVoiceTypingActive || error) {
+                  window.__indianNativeVoiceTypingActive = false;
+                  if (button) {
+                    button.textContent = '🎙';
+                    button.setAttribute('aria-pressed', 'false');
+                    button.setAttribute('aria-label', 'Start voice typing');
+                  }
+                }
+              };
+              window.indianStartChatVoiceTyping = function() {
+                var button = document.getElementById('indianChatVoiceTypingButton');
+                var status = document.getElementById('messageDraftStatus');
+                var language = document.getElementById('indianChatVoiceTypingLanguage');
+                var field = document.body.classList.contains('indian-chat-group')
+                  ? document.getElementById('indianUnifiedGroupText')
+                  : document.getElementById('messageText');
+                if (!field) return;
+                if (window.__indianNativeVoiceTypingActive) {
+                  window.__indianNativeVoiceTypingActive = false;
+                  if (button) { button.textContent = '🎙'; button.setAttribute('aria-pressed', 'false'); }
+                  if (status) status.textContent = 'Voice typing stopped.';
+                  window.location.href = 'indianvoice://stop';
+                  return;
+                }
+                var lang = language && language.value ? language.value : 'hi-IN';
+                window.__indianNativeVoiceTypingActive = true;
+                if (button) { button.textContent = '■'; button.setAttribute('aria-pressed', 'true'); button.setAttribute('aria-label', 'Stop voice typing'); }
+                if (status) status.textContent = 'Microphone starting. Please speak after the phone begins listening.';
+                window.location.href = 'indianvoice://start?lang=' + encodeURIComponent(lang);
+              };
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun startNativeVoiceTyping(language: String) {
+        pendingVoiceTypingLanguage = when (language) {
+            "en-IN", "ur-IN" -> language
+            else -> "hi-IN"
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_NATIVE_VOICE_PERMISSION)
+            return
+        }
+        startNativeVoiceTypingWithPermission()
+    }
+
+    private fun startNativeVoiceTypingWithPermission() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            notifyNativeVoiceTyping("", "This phone does not have a speech recognition service available.", "")
+            return
+        }
+        try {
+            releaseVoiceTypingRecognizer()
+            voiceTypingActive = true
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            voiceTypingRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    notifyNativeVoiceTyping("", "", "Listening. Speak now.")
+                }
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() {
+                    notifyNativeVoiceTyping("", "", "Recognizing your speech...")
+                }
+                override fun onError(error: Int) {
+                    voiceTypingActive = false
+                    notifyNativeVoiceTyping("", "Voice typing stopped or could not recognize speech. Please try again. Error: $error", "")
+                    releaseVoiceTypingRecognizer()
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    if (spoken.isNotBlank()) {
+                        notifyNativeVoiceTyping(spoken, "", "Voice text added.")
+                    } else {
+                        notifyNativeVoiceTyping("", "No speech was recognized. Please try again.", "")
+                    }
+                    voiceTypingActive = false
+                    notifyNativeVoiceTyping("", "", "Voice typing stopped. Tap the microphone to speak again.")
+                    releaseVoiceTypingRecognizer()
+                }
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceTypingLanguage)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceTypingLanguage)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            recognizer.startListening(intent)
+        } catch (error: Exception) {
+            voiceTypingActive = false
+            notifyNativeVoiceTyping("", "Voice typing could not start. Check microphone permission and speech services.", "")
+            releaseVoiceTypingRecognizer()
+        }
+    }
+
+    private fun stopNativeVoiceTyping() {
+        voiceTypingActive = false
+        try {
+            voiceTypingRecognizer?.stopListening()
+        } catch (_: Exception) {
+            releaseVoiceTypingRecognizer()
+        }
+        notifyNativeVoiceTyping("", "", "Voice typing stopped.")
+    }
+
+    private fun notifyNativeVoiceTyping(text: String, error: String, message: String) {
+        if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val script = "window.indianNativeVoiceTypingResult && window.indianNativeVoiceTypingResult(" +
+            JSONObject.quote(text) + "," + JSONObject.quote(error) + "," + JSONObject.quote(message) + ");"
+        webView.post { webView.evaluateJavascript(script, null) }
+    }
+
+    private fun releaseVoiceTypingRecognizer() {
+        try { voiceTypingRecognizer?.cancel() } catch (_: Exception) { }
+        try { voiceTypingRecognizer?.destroy() } catch (_: Exception) { }
+        voiceTypingRecognizer = null
     }
 
     @Deprecated("Deprecated in Android 6.0; kept for compatibility with the app's Activity base class")
@@ -287,6 +462,16 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == REQUEST_NATIVE_VOICE_PERMISSION) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startNativeVoiceTypingWithPermission()
+            } else {
+                voiceTypingActive = false
+                notifyNativeVoiceTyping("", "Microphone permission was denied. Allow Microphone permission in Android App Settings.", "")
+            }
+            return
+        }
 
         if (requestCode == REQUEST_WEB_GEOLOCATION_PERMISSION) {
             val callback = pendingGeolocationCallback
@@ -349,6 +534,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         authSyncHandler.removeCallbacks(oneSignalIdentitySync)
+        voiceTypingActive = false
+        releaseVoiceTypingRecognizer()
         pendingWebPermissionRequest?.deny()
         pendingWebPermissionRequest = null
         pendingGeolocationCallback?.let { callback ->

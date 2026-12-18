@@ -36,18 +36,6 @@ async function seed(path, data) {
   });
 }
 
-const testEncryptedMessage = {
-  version: 1,
-  algorithm: "ECDH-P256-HKDF-SHA256-AES256GCM",
-  senderPublicKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
-  payloadIv: "iv",
-  ciphertext: "ciphertext",
-  keyEnvelopes: {
-    alice: { salt: "s", iv: "i", wrappedKey: "k" },
-    bob: { salt: "s", iv: "i", wrappedKey: "k" }
-  }
-};
-
 test("E2EE key material: public keys are signed-in readable and owner writable; recovery backups are owner-only", async () => {
   await assertSucceeds(setDoc(doc(db("alice"), "e2eePublicKeys/alice"), {
     uid: "alice",
@@ -73,30 +61,39 @@ test("E2EE key material: public keys are signed-in readable and owner writable; 
   await assertFails(getDocs(collection(db("alice"), "userEncryptionKeys")));
 });
 
-test("E2EE group messages: only current group members receive key envelopes", async () => {
-  await seed("groups/secure-group", {
-    name: "Secure", createdBy: "alice", members: ["alice", "bob"],
+test("Group messages: plaintext text and photo/video attachments are available only to members", async () => {
+  await seed("groups/plain-group", {
+    name: "Plain", createdBy: "alice", members: ["alice", "bob"],
     admins: ["alice"], createdAt: new Date(), updatedAt: new Date(), updatedAtMs: 1
   });
-  const encrypted = {
-    version: 1,
-    algorithm: "ECDH-P256-HKDF-SHA256-AES256GCM",
-    senderPublicKey: { kty: "EC", crv: "P-256", x: "x", y: "y" },
-    payloadIv: "iv",
-    ciphertext: "ciphertext",
-    keyEnvelopes: { alice: { salt: "s", iv: "i", wrappedKey: "k" }, bob: { salt: "s", iv: "i", wrappedKey: "k" } }
-  };
-  await assertSucceeds(setDoc(doc(db("alice"), "groups/secure-group/messages/secure-1"), {
+  await assertSucceeds(setDoc(doc(db("alice"), "groups/plain-group/messages/plain-1"), {
     senderId: "alice", senderName: "Alice",
     senderPhotoURL: "https://res.cloudinary.com/example/alice.webp",
-    text: "", e2ee: encrypted, createdAt: serverTimestamp(), createdAtMs: 100
+    text: "Hello group", createdAt: serverTimestamp(), createdAtMs: 100
   }));
-  await assertFails(setDoc(doc(db("alice"), "groups/secure-group/messages/secure-2"), {
-    senderId: "alice", senderName: "Alice", text: "", e2ee: {
-      ...encrypted,
-      keyEnvelopes: { alice: encrypted.keyEnvelopes.alice }
-    }, createdAt: serverTimestamp(), createdAtMs: 101,
-    senderPhotoURL: "https://res.cloudinary.com/example/alice.webp"
+  await assertSucceeds(setDoc(doc(db("bob"), "groups/plain-group/messages/photo-1"), {
+    senderId: "bob", senderName: "Bob", senderPhotoURL: "",
+    text: "Photo", attachment: {
+      type: "image", name: "photo.webp",
+      url: "https://res.cloudinary.com/example/photo.webp", publicId: "example/photo"
+    },
+    createdAt: serverTimestamp(), createdAtMs: 101
+  }));
+  await assertFails(setDoc(doc(db("carol"), "groups/plain-group/messages/outsider"), {
+    senderId: "carol", senderName: "Carol", senderPhotoURL: "",
+    text: "I am not a member", createdAt: serverTimestamp(), createdAtMs: 102
+  }));
+  await assertFails(setDoc(doc(db("alice"), "groups/plain-group/messages/bad-attachment"), {
+    senderId: "alice", senderName: "Alice", senderPhotoURL: "",
+    text: "", attachment: {
+      type: "audio", name: "song.mp3",
+      url: "https://res.cloudinary.com/example/song.mp3", publicId: "example/song"
+    },
+    createdAt: serverTimestamp(), createdAtMs: 103
+  }));
+  await assertFails(setDoc(doc(db("alice"), "groups/plain-group/messages/encrypted-new"), {
+    senderId: "alice", senderName: "Alice", senderPhotoURL: "",
+    text: "", e2ee: { version: 1 }, createdAt: serverTimestamp(), createdAtMs: 104
   }));
 });
 
@@ -412,10 +409,10 @@ test("Chat Requests: direct messages are blocked until the recipient accepts", a
   await assertSucceeds(batch.commit());
 
   await assertSucceeds(setDoc(doc(db("alice"), "messages/after-accept"), {
-    senderId: "alice", receiverId: "bob", text: "", e2ee: testEncryptedMessage
+    senderId: "alice", receiverId: "bob", text: "Now we can chat"
   }));
   await assertSucceeds(setDoc(doc(db("bob"), "messages/after-accept-reply"), {
-    senderId: "bob", receiverId: "alice", text: "", e2ee: testEncryptedMessage
+    senderId: "bob", receiverId: "alice", text: "Reply"
   }));
   await assertSucceeds(setDoc(doc(db("alice"), "calls/call-after-accept"), {
     callerId: "alice", calleeId: "bob", callType: "audio", status: "preparing", createdAtMs: 2
@@ -462,7 +459,7 @@ test("Chat Connections: a real legacy message can preserve an old conversation",
     legacyMessageId: "old-chat-message", createdAt: serverTimestamp()
   }));
   await assertSucceeds(setDoc(doc(db("bob"), "messages/new-chat-message"), {
-    senderId: "bob", receiverId: "alice", text: "", e2ee: testEncryptedMessage
+    senderId: "bob", receiverId: "alice", text: "Old chat continues"
   }));
 });
 
@@ -499,11 +496,11 @@ test("Help acceptance system messages remain available only for the accepted hel
     requestId: "help-1", requesterUid: "alice", helperUid: "bob", status: "accepted"
   });
   await assertSucceeds(setDoc(doc(db("alice"), "messages/help-system-message"), {
-    senderId: "alice", receiverId: "bob", text: "", e2ee: testEncryptedMessage,
+    senderId: "alice", receiverId: "bob", text: "Help Request Accepted",
     systemType: "help_request_accepted", helpRequestId: "help-1"
   }));
   await assertFails(setDoc(doc(db("alice"), "messages/help-system-message-invalid"), {
-    senderId: "alice", receiverId: "carol", text: "", e2ee: testEncryptedMessage,
+    senderId: "alice", receiverId: "carol", text: "Help Request Accepted",
     systemType: "help_request_accepted", helpRequestId: "help-1"
   }));
 });

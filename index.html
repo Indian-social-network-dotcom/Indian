@@ -3101,34 +3101,23 @@ async function validateIndianMessageAttachment(file,type){
         if(!(pdf||office||textFile))throw new Error("Sirf PDF, TXT, CSV, DOCX, XLSX ya PPTX allowed hain. ZIP aur executable files blocked hain.");
     }
 }
-async function uploadIndianMessageAttachment(file,type,recipientUids){
-    if(!file)return null;
-    await validateIndianMessageAttachment(file,type);
-    if(!window.IndianMessageCrypto||!(await window.IndianMessageCrypto.ensureReady()))throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
-    const encrypted=await window.IndianMessageCrypto.encryptAttachment(file,recipientUids||[]);
-    const encryptedBlob=new Blob([encrypted.ciphertext],{type:"application/octet-stream"});
-    const form=new FormData();
-    form.append("file",encryptedBlob,"indian-message-attachment.enc");
-    form.append("upload_preset","indian_social_upload");
-    form.append("folder","indian_social/messages-encrypted");
-    const response=await fetch("https://api.cloudinary.com/v1_1/k4cyxxet/raw/upload",{method:"POST",body:form});
-    const result=await response.json();
-    if(!response.ok||!result.secure_url)throw new Error((result.error&&result.error.message)||"Encrypted attachment upload nahi ho saka.");
-    return {type,name:file.name,url:result.secure_url,publicId:result.public_id||"",encrypted:true,crypto:encrypted.metadata};
+async function uploadIndianMessageAttachment(file, type){
+    if(!file) return null;
+    const isVideo = type === "video";
+    const maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+    if(file.size > maxBytes) throw new Error(isVideo ? "Video maximum 50 MB ka ho sakta hai." : "Photo maximum 10 MB ka ho sakta hai.");
+    if(isVideo && !["video/mp4", "video/webm"].includes(file.type)) throw new Error("Sirf MP4 ya WebM video bhejein.");
+    if(!isVideo && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Photo JPG, PNG ya WebP format mein honi chahiye.");
+    const endpoint = "https://api.cloudinary.com/v1_1/k4cyxxet/" + (isVideo ? "video" : "image") + "/upload";
+    const form = new FormData();
+    form.append("file", file);
+    form.append("upload_preset", "indian_social_upload");
+    form.append("folder", "indian_social/messages");
+    const response = await fetch(endpoint, {method:"POST", body:form});
+    const result = await response.json();
+    if(!response.ok || !result.secure_url) throw new Error((result.error && result.error.message) || "Photo/video upload nahi ho saka.");
+    return {type:isVideo ? "video" : "image", name:file.name, url:result.secure_url, publicId:result.public_id || ""};
 }
-window.uploadIndianMessageAttachment = uploadIndianMessageAttachment;
-window.getIndianSelectedMessageAttachment = function(){
-    if(selectedMessagePhoto)return {file:selectedMessagePhoto,type:"image"};
-    if(selectedMessageVideo)return {file:selectedMessageVideo,type:"video"};
-    if(selectedMessageAudio)return {file:selectedMessageAudio,type:"audio"};
-    if(selectedMessageDocument)return {file:selectedMessageDocument,type:"document"};
-    return null;
-};
-window.clearIndianSelectedMessageAttachment = function(){
-    selectedMessagePhoto=null;selectedMessageVideo=null;selectedMessageAudio=null;selectedMessageDocument=null;
-    ["messagePhotoInput","messageVideoInput","messageAudioInput","messageDocumentInput"].forEach(id=>{const el=document.getElementById(id);if(el)el.value="";});
-    updateMessageAttachmentLabels();
-};
 
 async function sendMessage(){
     // Prevent rapid double-click / Enter+click duplicate sends without changing the existing send flow.
@@ -3166,7 +3155,7 @@ async function sendMessageCore(){
 
     // A duplicate click/event can arrive after the first send has already cleared the composer.
     // In that brief window, ignore the empty follow-up call instead of showing a false alert.
-    if(!text && !selectedMessagePhoto && !selectedMessageVideo && !selectedMessageAudio && !selectedMessageDocument &&
+    if(!text && !selectedMessagePhoto && !selectedMessageVideo &&
        window.__indianMessageLastSuccessfulSendAt &&
        Date.now() - window.__indianMessageLastSuccessfulSendAt < 2500){
         return;
@@ -6133,12 +6122,12 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
     if(!recipientUid) return null;
 
     const safeText = sanitizePlainText(text, 2000);
-    if(!safeText && !attachment) throw new Error("Write a message or attach a supported file.");
+    if(!safeText && !attachment) throw new Error("Write a message or attach a photo/video.");
 
     const payload = {
         senderId: firebaseCurrentUser.uid,
         receiverId: recipientUid,
-        text: "",
+        text: safeText,
         edited: false,
         read: false,
         createdAt: serverTimestamp(),
@@ -6146,30 +6135,30 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
     };
     const safeSchedule=Number(scheduledAtMs)||0;
     if(safeSchedule>Date.now())payload.scheduledAtMs=safeSchedule;
-    const safePoll = poll && typeof poll==="object" ? {
-        question:sanitizePlainText(poll.question,180),
-        options:Array.isArray(poll.options)?poll.options.slice(0,4).map(value=>sanitizePlainText(value,80)).filter(Boolean):[]
-    } : null;
-    const content = {
-        text: safeText,
-        replyTo: replyTo ? {
-            senderName:sanitizePlainText(replyTo.senderName,60),
-            text:sanitizePlainText(replyTo.text,500)
-        } : null,
-        poll: safePoll && safePoll.question && safePoll.options.length>=2 ? safePoll : null,
-        attachment: attachment && attachment.url && attachment.url.indexOf("https://res.cloudinary.com/")===0 ? {
-            type:["image","video","audio","document"].includes(attachment.type)?attachment.type:"image",
-            name:sanitizePlainText(attachment.name||(attachment.type==="video"?"video":"photo"),180),
-            url:attachment.url,
-            publicId:sanitizePlainText(attachment.publicId||"",240),
-            encrypted:attachment.encrypted===true,
-            crypto:attachment.encrypted===true && attachment.crypto ? attachment.crypto : null
-        } : null
-    };
-    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())){
-        throw new Error("Secure Messages setup zaroori hai. Pehle Recovery Code banayein ya restore karein.");
+    if(poll&&typeof poll==="object"){
+        const safeOptions=Array.isArray(poll.options)?poll.options.slice(0,4).map(value=>sanitizePlainText(value,80)).filter(Boolean):[];
+        const safeQuestion=sanitizePlainText(poll.question,180);
+        if(safeQuestion&&safeOptions.length>=2){
+            payload.text="INDIAN_POLL_V1:"+JSON.stringify({
+                question:safeQuestion,
+                options:safeOptions,
+                createdByUid:firebaseCurrentUser.uid,
+                createdAtMs:Date.now()
+            });
+        }
     }
-    payload.e2ee = await window.IndianMessageCrypto.encryptForRecipients(content,[recipientUid]);
+    if(attachment && attachment.url && attachment.url.indexOf("https://res.cloudinary.com/") === 0){
+        payload.attachment = {
+            type: attachment.type === "video" ? "video" : "image",
+            name: sanitizePlainText(attachment.name || (attachment.type === "video" ? "video" : "photo"), 180),
+            url: attachment.url,
+            publicId: sanitizePlainText(attachment.publicId || "", 240)
+        };
+    }
+    if(replyTo) payload.replyTo = {
+        senderName: sanitizePlainText(replyTo.senderName, 60),
+        text: sanitizePlainText(replyTo.text, 500)
+    };
 
     const ref = await addDoc(collection(firebaseDb, "messages"), payload);
 
@@ -6221,21 +6210,10 @@ async function saveFirestoreMessage(personId, text, replyTo, attachment, schedul
 
 async function updateFirestoreMessage(message){
     if(!firebaseDb || !message || !message.firestoreId) return false;
-    const peerUid=message.senderUid===firebaseCurrentUser.uid?message.receiverUid:message.senderUid;
-    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup zaroori hai.");
-    const oldAttachment = message.attachment || null;
-    const safeAttachment = oldAttachment && oldAttachment.url ? {
-        type:["image","video","audio","document"].includes(oldAttachment.type)?oldAttachment.type:"image",
-        name:sanitizePlainText(oldAttachment.name||"attachment",180),
-        url:oldAttachment.url,
-        publicId:sanitizePlainText(oldAttachment.publicId||"",240),
-        encrypted:oldAttachment.encrypted===true,
-        crypto:oldAttachment.encrypted===true && oldAttachment.crypto ? oldAttachment.crypto : null
-    } : null;
-    const e2ee=await window.IndianMessageCrypto.encryptForRecipients({
-        text:sanitizePlainText(message.text,2000),replyTo:message.replyTo||null,poll:message.poll||null,attachment:safeAttachment
-    },[peerUid]);
-    await updateDoc(doc(firebaseDb, "messages", message.firestoreId), {text:"",e2ee:e2ee,edited:true});
+    await updateDoc(doc(firebaseDb, "messages", message.firestoreId), {
+        text: sanitizePlainText(message.text, 2000),
+        edited: true
+    });
     return true;
 }
 
@@ -6267,18 +6245,15 @@ window.indianVoteInMessagePoll=async function(messageId,optionId,personId){
     if(!/^\d$/.test(choice)||Number(choice)>=options.length)throw new Error("Invalid poll option.");
     const peerUid=message.senderUid===firebaseCurrentUser.uid?message.receiverUid:message.senderUid;
     if(!peerUid)throw new Error("Chat participant information is missing.");
-    const voteContent={pollVote:{pollId:id,optionId:choice}};
-    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
-    const e2ee=await window.IndianMessageCrypto.encryptForRecipients(voteContent,[peerUid]);
+    const voteText="INDIAN_POLL_VOTE_V1:"+id+":"+choice;
     const existingVote=messages.find(function(item){return item.pollVote&&item.pollVote.pollId===id&&item.senderUid===firebaseCurrentUser.uid;});
     if(existingVote&&existingVote.firestoreId){
-        await updateDoc(doc(firebaseDb,"messages",existingVote.firestoreId),{text:"",e2ee:e2ee});
+        await updateDoc(doc(firebaseDb,"messages",existingVote.firestoreId),{text:voteText});
     }else{
         await addDoc(collection(firebaseDb,"messages"),{
             senderId:firebaseCurrentUser.uid,
             receiverId:peerUid,
-            text:"",
-            e2ee:e2ee,
+            text:voteText,
             edited:false,
             read:false,
             createdAt:serverTimestamp(),

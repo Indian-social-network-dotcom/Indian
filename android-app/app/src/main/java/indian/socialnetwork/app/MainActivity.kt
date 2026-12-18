@@ -74,10 +74,20 @@ class MainActivity : Activity() {
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
         private const val REQUEST_NATIVE_VOICE_PERMISSION = 4105
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
+        @Volatile private var pendingNotificationUrl: String? = null
+        private var activeInstance: MainActivity? = null
+
+        fun handleNotificationClick(url: String) {
+            pendingNotificationUrl = url
+            activeInstance?.let { activity ->
+                activity.runOnUiThread { activity.consumePendingNotificationUrl() }
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeInstance = this
 
         webView = WebView(this)
         webView.webViewClient = object : WebViewClient() {
@@ -209,10 +219,16 @@ class MainActivity : Activity() {
 
         setContentView(webView)
 
+        val notificationUrl = pendingNotificationUrl
+        pendingNotificationUrl = null
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
+            if (notificationUrl != null && isTrustedNotificationUrl(notificationUrl)) webView.loadUrl(notificationUrl)
         } else {
-            webView.loadUrl("https://indian-social-network-dotcom.github.io/Indian/")
+            webView.loadUrl(
+                notificationUrl?.takeIf { isTrustedNotificationUrl(it) }
+                    ?: "https://indian-social-network-dotcom.github.io/Indian/"
+            )
         }
 
         requestStartupMediaPermissionsIfNeeded()
@@ -250,6 +266,23 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         syncAssistantStateToPage()
+        consumePendingNotificationUrl()
+    }
+
+    private fun isTrustedNotificationUrl(url: String): Boolean {
+        val uri = Uri.parse(url)
+        return uri.scheme == "https" && uri.host == INDIAN_HOST &&
+            (uri.path == "/Indian" || uri.path == "/Indian/")
+    }
+
+    private fun consumePendingNotificationUrl() {
+        val target = pendingNotificationUrl ?: return
+        if (!isTrustedNotificationUrl(target)) {
+            pendingNotificationUrl = null
+            return
+        }
+        pendingNotificationUrl = null
+        if (::webView.isInitialized && !isFinishing && !isDestroyed) webView.loadUrl(target)
     }
 
     private fun hasLocationPermission(): Boolean {
@@ -551,6 +584,7 @@ class MainActivity : Activity() {
         }
         pendingGeolocationCallback = null
         pendingGeolocationOrigin = null
+        if (activeInstance === this) activeInstance = null
         if (::webView.isInitialized) {
             webView.destroy()
         }

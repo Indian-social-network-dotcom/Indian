@@ -19,7 +19,9 @@ import android.webkit.WebResourceRequest
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import com.onesignal.Continue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.onesignal.OneSignal
 import org.json.JSONTokener
 import org.json.JSONObject
@@ -321,12 +323,14 @@ class MainActivity : Activity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
-        try {
-            // Use OneSignal's permission flow so its subscription state stays in sync
-            // with Android's POST_NOTIFICATIONS permission.
-            OneSignal.getNotifications().requestPermission(false, Continue.none())
-        } catch (error: Exception) {
-            android.util.Log.w("IndianNotifications", "OneSignal permission request could not start", error)
+        // Use OneSignal's own permission flow so its subscription state stays in sync
+        // with Android's POST_NOTIFICATIONS permission.
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                OneSignal.Notifications.requestPermission(false)
+            } catch (error: Exception) {
+                android.util.Log.w("IndianNotifications", "OneSignal permission request could not start", error)
+            }
         }
     }
 

@@ -8696,6 +8696,9 @@ window.openIndianGames=function(){window.location.href='games.html';};
   function byId(id){return document.getElementById(id);}
   function appIsSignedOut(){return document.body.classList.contains('auth-required');}
   function shouldShowNotificationSetup(){
+    // The native Android app asks for notifications through OneSignal's Android SDK.
+    // Do not show the separate browser notification setup page inside its WebView.
+    if(/IndianAndroidApp/i.test(navigator.userAgent||'')) return false;
     if(!window.isSecureContext || !('serviceWorker' in navigator) || !('Notification' in window)) return false;
     if(Notification.permission === 'denied') return false;
     var OneSignal = window.__indianOneSignalInstance;

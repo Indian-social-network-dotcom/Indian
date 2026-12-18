@@ -487,7 +487,6 @@ class MainActivity : Activity() {
                         else -> "Voice typing could not recognize speech. Please try again. Error: $error"
                     }
                     notifyNativeVoiceTyping("", message, "")
-                    notifyNativeVoiceTyping("", "", "Voice typing stopped. Tap the microphone to speak again.")
                     releaseVoiceTypingRecognizer()
                 }
                 override fun onResults(results: Bundle?) {

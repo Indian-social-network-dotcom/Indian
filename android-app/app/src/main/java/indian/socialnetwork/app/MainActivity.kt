@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.KeyEvent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -72,7 +73,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_WEB_MEDIA_PERMISSIONS = 4101
-        private const val REQUEST_STARTUP_MEDIA_PERMISSIONS = 4103
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
         private const val REQUEST_NATIVE_VOICE_PERMISSION = 4105
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
@@ -233,7 +233,7 @@ class MainActivity : Activity() {
             )
         }
 
-        requestStartupMediaPermissionsIfNeeded()
+        requestNotificationPermissionIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
     }
 
@@ -290,24 +290,6 @@ class MainActivity : Activity() {
     private fun hasLocationPermission(): Boolean {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun requestStartupMediaPermissionsIfNeeded() {
-        val missingPermissions = arrayOf(
-            Manifest.permission.CAMERA,
-            Manifest.permission.RECORD_AUDIO
-        ).filter { permission ->
-            checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
-        }.toTypedArray()
-
-        if (missingPermissions.isNotEmpty()) {
-            requestPermissions(
-                missingPermissions,
-                REQUEST_STARTUP_MEDIA_PERMISSIONS
-            )
-        } else {
-            requestNotificationPermissionIfNeeded()
-        }
     }
 
     private fun allowedWebResources(request: PermissionRequest): Array<String> {
@@ -538,11 +520,6 @@ class MainActivity : Activity() {
             return
         }
 
-        if (requestCode == REQUEST_STARTUP_MEDIA_PERMISSIONS) {
-            requestNotificationPermissionIfNeeded()
-            return
-        }
-
         if (requestCode == REQUEST_WEB_MEDIA_PERMISSIONS) {
             val request = pendingWebPermissionRequest
             val requestedAndroidPermissions = pendingAndroidPermissions
@@ -578,11 +555,28 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
-        if (::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
+        if (!::webView.isInitialized) {
             super.onBackPressed()
+            return
         }
+        webView.evaluateJavascript(
+            "(function(){return window.indianHandleSystemBack && window.indianHandleSystemBack() ? 'handled' : 'unhandled';})()"
+        ) { result ->
+            if (result == "\"handled\"") return@evaluateJavascript
+            if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT &&
+            event.isAltPressed &&
+            ::webView.isInitialized
+        ) {
+            onBackPressed()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {

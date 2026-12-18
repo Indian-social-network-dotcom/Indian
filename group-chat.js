@@ -544,8 +544,11 @@ import {
     if (box.dataset.indianOlderScrollBound !== "true") {
       box.dataset.indianOlderScrollBound = "true";
       box.addEventListener("scroll", () => {
-        if (box.scrollTop <= 36 && document.body.classList.contains("indian-chat-group")) {
+        if (box.scrollTop > 36) return;
+        if (document.body.classList.contains("indian-chat-group")) {
           loadOlderGroupMessages();
+        } else if (typeof window.indianLoadOlderPersonalMessages === "function") {
+          window.indianLoadOlderPersonalMessages(window.indianSelectedConversationPersonId);
         }
       }, { passive: true });
     }

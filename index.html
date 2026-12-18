@@ -2393,9 +2393,9 @@ function renderChat(personId){
 
     if(searchInfo){
         if(messageSearchQuery.trim()){
-            searchInfo.textContent = displayed.length + " matching message" + (displayed.length === 1 ? "" : "s") + " found.";
+            searchInfo.textContent = displayed.length + " matching loaded message" + (displayed.length === 1 ? "" : "s") + " found. Load older messages to search further back.";
         } else {
-            searchInfo.textContent = allMessages.length + " message" + (allMessages.length === 1 ? "" : "s") + " in this chat.";
+            searchInfo.textContent = allMessages.length + " recent message" + (allMessages.length === 1 ? "" : "s") + " loaded. Scroll up or use Load older messages for earlier messages.";
         }
     }
 
@@ -2680,7 +2680,7 @@ function renderChat(personId){
     updateMessageComposerStatus();
     updateConversationControlButtons(personId);
     const paging=window.indianChatPagingState instanceof Map ? window.indianChatPagingState.get(String(personId)) : null;
-    if(paging&&paging.initialized&&(paging.outgoingHasMore||paging.incomingHasMore)){
+    if(paging&&paging.initialized&&(paging.outgoingHasMore||paging.incomingHasMore||Number(paging.loadedTotal||0)>Number(paging.visibleCount||20))){
         const olderButton=document.createElement("button");
         olderButton.type="button";
         olderButton.className="action indianLoadOlderMessages";
@@ -5955,6 +5955,7 @@ function applyFirestoreConversation(personId){
         return (a.timestampValue || 0) - (b.timestampValue || 0);
     });
     const paging=firestoreMessagePaging.get(key);
+    if(paging)paging.loadedTotal=messages.length;
     const visibleCount=paging?Math.max(20,Number(paging.visibleCount)||20):20;
     const visibleMessages=messages.slice(-visibleCount);
     if(typeof window.replaceIndianConversationMessages === "function") {
@@ -5990,8 +5991,16 @@ async function loadOlderFirestoreMessages(personId){
     const key=String(personId);
     const paging=firestoreMessagePaging.get(key);
     const bucket=firestoreMessageBuckets.get(key);
-    if(!paging||!bucket||paging.loadingOlder||(!paging.outgoingHasMore&&!paging.incomingHasMore)) return false;
+    if(!paging||!bucket||paging.loadingOlder) return false;
     if(!paging.initialized) return false;
+    const alreadyLoadedOlder=Math.max(0,Number(paging.loadedTotal||0)-Number(paging.visibleCount||20));
+    if(alreadyLoadedOlder>0){
+        paging.visibleCount+=Math.min(FIRESTORE_CHAT_PAGE_SIZE,alreadyLoadedOlder);
+        window.__indianPreserveChatScrollAdjustment=true;
+        applyFirestoreConversation(personId);
+        return true;
+    }
+    if(!paging.outgoingHasMore&&!paging.incomingHasMore) return false;
     paging.loadingOlder=true;
     const currentUid=firebaseCurrentUser&&firebaseCurrentUser.uid;
     const recipientUid=getFirestoreMessagePersonUid(personId);
@@ -6026,7 +6035,7 @@ async function loadOlderFirestoreMessages(personId){
         const counts=await Promise.all(tasks);
         const added=counts.reduce((sum,count)=>sum+count,0);
         if(added){
-            paging.visibleCount+=added;
+            paging.visibleCount+=Math.min(FIRESTORE_CHAT_PAGE_SIZE,added);
             window.__indianPreserveChatScrollAdjustment=true;
             applyFirestoreConversation(personId);
         }

@@ -59,7 +59,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
     if (!currentUser) throw new Error("Sign in first.");
     if (privateKey) return true;
     const ready = await loadDeviceKey(currentUser.uid);
-    if (!ready) throw new Error("Is device par purani encryption key nahi mili. Purani encrypted chat ke liye Recovery Code ki zaroorat ho sakti hai.");
+    if (!ready) throw new Error("Is device par purani encryption key nahi mili. Purana encrypted message yahan padhna filhaal mumkin nahi.");
     return true;
   }
 

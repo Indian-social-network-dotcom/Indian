@@ -453,6 +453,22 @@ test("Chat Requests: sender may retry twice, but the third decline blocks future
   }));
 });
 
+test("Legacy encrypted personal messages can be converted to plaintext by their sender", async () => {
+  await seed("messages/legacy-encrypted", {
+    senderId: "alice", receiverId: "bob", text: "",
+    e2ee: { version: 1 }, edited: false, read: false
+  });
+  await assertSucceeds(updateDoc(doc(db("alice"), "messages/legacy-encrypted"), {
+    text: "Edited on the old chat",
+    e2ee: deleteField(),
+    edited: true
+  }));
+  await assertSucceeds(getDoc(doc(db("bob"), "messages/legacy-encrypted")));
+  await assertFails(updateDoc(doc(db("bob"), "messages/legacy-encrypted"), {
+    text: "Forged edit", e2ee: deleteField(), edited: true
+  }));
+});
+
 test("Chat Connections: a real legacy message can preserve an old conversation", async () => {
   await seed("messages/old-chat-message", {
     senderId: "alice", receiverId: "bob", text: "Old conversation", edited: false

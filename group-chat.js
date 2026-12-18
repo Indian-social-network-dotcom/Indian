@@ -928,30 +928,24 @@ import {
     const send = el("indianUnifiedGroupSend");
     if (send) send.disabled = true;
     try {
-      if (!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) {
-        throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
-      }
-      const recipients = Array.from(new Set((activeGroup?.members || []).filter(uid => typeof uid === "string" && uid)));
-      if (!recipients.includes(currentUser.uid)) recipients.push(currentUser.uid);
       const attachment = selectedAttachment
-        ? await window.uploadIndianMessageAttachment(selectedAttachment.file, selectedAttachment.type, recipients)
+        ? await window.uploadIndianMessageAttachment(selectedAttachment.file, selectedAttachment.type)
         : null;
-      const e2ee = await window.IndianMessageCrypto.encryptForRecipients({
-        text: message,
-        attachment: attachment ? {
-          type: attachment.type, name: attachment.name, url: attachment.url,
-          publicId: attachment.publicId, encrypted: true, crypto: attachment.crypto
-        } : null
-      }, recipients);
-      await addDoc(collection(db, "groups", activeGroupId, "messages"), {
+      const payload = {
         senderId: currentUser.uid,
         senderName: safe(currentUser.displayName || currentUser.email || "Indian User", 60),
         senderPhotoURL: currentPhoto(),
-        text: "",
-        e2ee,
+        text: message,
         createdAt: serverTimestamp(),
         createdAtMs: Date.now()
-      });
+      };
+      if (attachment) payload.attachment = {
+        type: attachment.type === "video" ? "video" : "image",
+        name: safe(attachment.name || (attachment.type === "video" ? "video" : "photo"), 180),
+        url: attachment.url,
+        publicId: safe(attachment.publicId || "", 240)
+      };
+      await addDoc(collection(db, "groups", activeGroupId, "messages"), payload);
       if (input) input.value = "";
       window.clearIndianSelectedMessageAttachment?.();
       if (send) { send.hidden = true; send.style.display = "none"; }

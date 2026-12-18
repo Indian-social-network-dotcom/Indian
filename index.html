@@ -8799,8 +8799,8 @@ window.openIndianGames=function(){window.location.href='games.html';};
   };
   window.addEventListener('keydown',function(event){
     if(event.altKey && !event.ctrlKey && !event.metaKey && event.key==='ArrowLeft'){
-      event.preventDefault();
-      if(window.indianHandleSystemBack) window.indianHandleSystemBack();
+      var handled=window.indianHandleSystemBack && window.indianHandleSystemBack();
+      if(handled) event.preventDefault();
     }
   },true);
   window.openIndianHome=function(){navigate('home');};

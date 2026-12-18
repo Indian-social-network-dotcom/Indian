@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private var pendingVoiceTypingLanguage = "hi-IN"
     private var voiceSilenceRunnable: Runnable? = null
     private var voiceStopRequested = false
+    private var lastVoicePartialResult = ""
 
     private val oneSignalIdentitySync = object : Runnable {
         override fun run() {
@@ -350,7 +351,7 @@ class MainActivity : Activity() {
                   var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
                   var prefix = field.value.slice(0, start);
                   var suffix = field.value.slice(end);
-                  var spacer = prefix && !/\\s$/.test(prefix) ? ' ' : '';
+                  var spacer = prefix && !/\s$/.test(prefix) ? ' ' : '';
                   field.value = prefix + spacer + text + suffix;
                   var position = (prefix + spacer + text).length;
                   try { field.setSelectionRange(position, position); } catch (e) {}
@@ -441,6 +442,7 @@ class MainActivity : Activity() {
             releaseVoiceTypingRecognizer()
             voiceTypingActive = true
             voiceStopRequested = false
+            lastVoicePartialResult = ""
             val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             voiceTypingRecognizer = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
@@ -464,7 +466,17 @@ class MainActivity : Activity() {
                         return
                     }
                     voiceTypingActive = false
-                    if (!voiceStopRequested) playNativeVoiceCue(false)
+                    if (voiceStopRequested) {
+                        val partial = lastVoicePartialResult
+                        if (partial.isNotBlank()) {
+                            notifyNativeVoiceTyping(partial, "", "Voice typing stopped. Recognized text added.")
+                        } else {
+                            notifyNativeVoiceTyping("", "", "Voice typing stopped. No speech was recognized.")
+                        }
+                        releaseVoiceTypingRecognizer()
+                        return
+                    }
+                    playNativeVoiceCue(false)
                     val message = when (error) {
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs an internet connection. Check your connection and try again."
@@ -483,11 +495,16 @@ class MainActivity : Activity() {
                         releaseVoiceTypingRecognizer()
                         return
                     }
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val finalResult = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty()
+                    val spoken = finalResult.ifBlank {
+                        if (voiceStopRequested) lastVoicePartialResult else ""
+                    }
                     if (spoken.isNotBlank()) {
                         notifyNativeVoiceTyping(spoken, "", "Voice text added.")
-                    } else if (!voiceStopRequested) {
+                    } else if (voiceStopRequested) {
+                        notifyNativeVoiceTyping("", "", "Voice typing stopped. No speech was recognized.")
+                    } else {
                         notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "")
                     }
                     voiceTypingActive = false
@@ -499,6 +516,7 @@ class MainActivity : Activity() {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull().orEmpty()
                     if (partial.isNotBlank() && voiceTypingActive && !voiceStopRequested) {
+                        lastVoicePartialResult = partial
                         armNativeVoiceSilenceTimeout()
                     }
                 }
@@ -589,6 +607,7 @@ class MainActivity : Activity() {
 
     private fun releaseVoiceTypingRecognizer() {
         clearNativeVoiceSilenceTimeout()
+        lastVoicePartialResult = ""
         try { voiceTypingRecognizer?.cancel() } catch (_: Exception) { }
         try { voiceTypingRecognizer?.destroy() } catch (_: Exception) { }
         voiceTypingRecognizer = null

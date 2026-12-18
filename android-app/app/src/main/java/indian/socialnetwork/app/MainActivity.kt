@@ -309,12 +309,16 @@ class MainActivity : Activity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
-        // Use OneSignal's own permission flow so its subscription state stays in sync
-        // with Android's POST_NOTIFICATIONS permission.
+        // Ask automatically only once on first launch. The in-app notification settings
+        // remain available if the user chooses to enable notifications later.
+        val preferences = getSharedPreferences("indian_permissions", MODE_PRIVATE)
+        if (preferences.getBoolean("notification_prompt_shown", false)) return
+        preferences.edit().putBoolean("notification_prompt_shown", true).apply()
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 OneSignal.Notifications.requestPermission(false)
             } catch (error: Exception) {
+                preferences.edit().putBoolean("notification_prompt_shown", false).apply()
                 android.util.Log.w("IndianNotifications", "OneSignal permission request could not start", error)
             }
         }

@@ -725,7 +725,7 @@ Search registered users, places, posts or help requests:
 </div>
 </div>
 <div id="chatTypingStatus" class="messageTypingStatus" aria-live="polite"></div>
-<div id="chatMessages" class="chatMessages" aria-live="polite"><p class="chatEmpty">Select a chat to see messages.</p></div>
+<div id="chatMessages" class="chatMessages" aria-live="off"><p class="chatEmpty">Select a chat to see messages.</p></div>
 <div id="messageComposer" style="display:none;">
 <div id="messageEditNotice" class="messageEditNotice" aria-live="polite" style="display:none;">
 <span id="messageEditText"></span>
@@ -2221,6 +2221,8 @@ function openConversation(personId){
     if(messagesLayout) messagesLayout.style.display = "";
 
     markConversationRead(personId);
+    const chatMessageBox=document.getElementById("chatMessages");
+    if(chatMessageBox){chatMessageBox.dataset.indianChatInitialized="false";chatMessageBox.scrollTop=0;}
 
     const section = document.getElementById("messagesSection");
     if(section) section.style.display = "block";
@@ -2362,7 +2364,15 @@ function renderChat(personId){
     if(typing) typing.textContent = meta.typing ? person.name + " is typing..." : "";
     if(searchBar) searchBar.style.display = "block";
 
-    container.innerHTML = "";
+    const previousScrollTop=container.scrollTop;
+    const previousScrollHeight=container.scrollHeight;
+    const wasAtBottom=previousScrollHeight-container.clientHeight-previousScrollTop<70;
+    const wasInitialized=container.dataset.indianChatInitialized==="true";
+    const activeElement=document.activeElement;
+    const focusedBubble=activeElement&&container.contains(activeElement)?activeElement.closest(".chatMessage"):null;
+    const focusedMessageId=focusedBubble?focusedBubble.dataset.messageId:"";
+    const focusedAriaLabel=activeElement&&focusedBubble?activeElement.getAttribute("aria-label"):"";
+    container.replaceChildren();
 
     const displayed = getDisplayedChatMessages(personId);
     const allMessages = getMessagesForPerson(personId).filter(function(message){
@@ -2389,6 +2399,7 @@ function renderChat(personId){
             const index = item.index;
             const bubble = document.createElement("div");
             bubble.className = "chatMessage " + (message.sender === "me" ? "mine" : "theirs");
+            bubble.dataset.messageId = String(message.firestoreId || ("local-"+index));
             bubble.setAttribute("tabindex", "0");
 
             const author = document.createElement("div");
@@ -2656,7 +2667,36 @@ function renderChat(personId){
     updateMessageComposerMode();
     updateMessageComposerStatus();
     updateConversationControlButtons(personId);
-    container.scrollTop = container.scrollHeight;
+    const paging=firestoreMessagePaging.get(String(personId));
+    if(paging&&paging.initialized&&(paging.outgoingHasMore||paging.incomingHasMore)){
+        const olderButton=document.createElement("button");
+        olderButton.type="button";
+        olderButton.className="action indianLoadOlderMessages";
+        olderButton.textContent=paging.loadingOlder?"Loading older messages…":"Load older messages";
+        olderButton.disabled=!!paging.loadingOlder;
+        olderButton.setAttribute("aria-label","Load 20 older messages");
+        olderButton.addEventListener("click",function(){loadOlderFirestoreMessages(personId);});
+        container.insertBefore(olderButton,container.firstChild);
+    }
+    const newScrollHeight=container.scrollHeight;
+    if(!wasInitialized){
+        container.scrollTop=container.scrollHeight;
+        container.dataset.indianChatInitialized="true";
+    }else if(wasAtBottom){
+        container.scrollTop=container.scrollHeight;
+    }else if(window.__indianPreserveChatScrollAdjustment){
+        container.scrollTop=previousScrollTop+(newScrollHeight-previousScrollHeight);
+    }else{
+        container.scrollTop=previousScrollTop;
+    }
+    window.__indianPreserveChatScrollAdjustment=false;
+    if(focusedMessageId){
+        const target=Array.from(container.querySelectorAll(".chatMessage")).find(node=>node.dataset.messageId===focusedMessageId);
+        if(target){
+            const focusTarget=focusedAriaLabel?Array.from(target.querySelectorAll("[aria-label]")).find(node=>node.getAttribute("aria-label")===focusedAriaLabel):null;
+            (focusTarget||target).focus({preventScroll:true});
+        }
+    }
 }
 
 function ensureMessageReactions(message){
@@ -5151,6 +5191,9 @@ import {
     deleteField,
     query,
     where,
+    orderBy,
+    limit,
+    startAfter,
     onSnapshot,
     serverTimestamp,
     connectFirestoreEmulator
@@ -5887,19 +5930,21 @@ async function convertFirestoreMessage(docSnap, currentUid, person){
 function applyFirestoreConversation(personId){
     const person = typeof window.getIndianPersonById === "function" ? window.getIndianPersonById(personId) : null;
     if(!person || !firebaseCurrentUser) return;
-    const bucket = firestoreMessageBuckets.get(String(personId));
+    const key=String(personId);
+    const bucket = firestoreMessageBuckets.get(key);
     if(!bucket) return;
 
     const merged = new Map();
-    bucket.outgoing.forEach(function(value, key){ merged.set(key, value); });
-    bucket.incoming.forEach(function(value, key){ merged.set(key, value); });
-
+    bucket.outgoing.forEach(function(value, id){ merged.set(id, value); });
+    bucket.incoming.forEach(function(value, id){ merged.set(id, value); });
     const messages = Array.from(merged.values()).filter(function(message){return !message.hiddenSystemMessage;}).sort(function(a,b){
         return (a.timestampValue || 0) - (b.timestampValue || 0);
     });
-
+    const paging=firestoreMessagePaging.get(key);
+    const visibleCount=paging?Math.max(20,Number(paging.visibleCount)||20):20;
+    const visibleMessages=messages.slice(-visibleCount);
     if(typeof window.replaceIndianConversationMessages === "function") {
-        window.replaceIndianConversationMessages(personId, messages);
+        window.replaceIndianConversationMessages(personId, visibleMessages);
     }
 }
 
@@ -5923,91 +5968,163 @@ async function markFirestoreIncomingMessagesRead(personId){
     if(updates.length) await Promise.all(updates);
 }
 
+const firestoreMessagePaging = new Map();
+const FIRESTORE_CHAT_PAGE_SIZE = 20;
+
+async function loadOlderFirestoreMessages(personId){
+    const key=String(personId);
+    const paging=firestoreMessagePaging.get(key);
+    const bucket=firestoreMessageBuckets.get(key);
+    if(!paging||!bucket||paging.loadingOlder||(!paging.outgoingHasMore&&!paging.incomingHasMore)) return false;
+    if(!paging.initialized) return false;
+    paging.loadingOlder=true;
+    const currentUid=firebaseCurrentUser&&firebaseCurrentUser.uid;
+    const recipientUid=getFirestoreMessagePersonUid(personId);
+    const person=typeof window.getIndianPersonById==="function"?window.getIndianPersonById(personId):null;
+    if(!currentUid||!recipientUid||!person){paging.loadingOlder=false;return false;}
+    const tasks=[];
+    if(paging.outgoingHasMore&&paging.outgoingCursor){
+        const q=query(collection(firebaseDb,"messages"),
+            where("senderId","==",currentUid),where("receiverId","==",recipientUid),
+            orderBy("createdAt","desc"),startAfter(paging.outgoingCursor),limit(FIRESTORE_CHAT_PAGE_SIZE));
+        tasks.push(getDocs(q).then(async snapshot=>{
+            if(snapshot.docs.length) paging.outgoingCursor=snapshot.docs[snapshot.docs.length-1];
+            if(snapshot.docs.length<FIRESTORE_CHAT_PAGE_SIZE) paging.outgoingHasMore=false;
+            const converted=await Promise.all(snapshot.docs.map(docSnap=>convertFirestoreMessage(docSnap,currentUid,person)));
+            converted.forEach(message=>bucket.outgoing.set(message.firestoreId,message));
+            return converted.length;
+        }));
+    }
+    if(paging.incomingHasMore&&paging.incomingCursor){
+        const q=query(collection(firebaseDb,"messages"),
+            where("senderId","==",recipientUid),where("receiverId","==",currentUid),
+            orderBy("createdAt","desc"),startAfter(paging.incomingCursor),limit(FIRESTORE_CHAT_PAGE_SIZE));
+        tasks.push(getDocs(q).then(async snapshot=>{
+            if(snapshot.docs.length) paging.incomingCursor=snapshot.docs[snapshot.docs.length-1];
+            if(snapshot.docs.length<FIRESTORE_CHAT_PAGE_SIZE) paging.incomingHasMore=false;
+            const converted=await Promise.all(snapshot.docs.map(docSnap=>convertFirestoreMessage(docSnap,currentUid,person)));
+            converted.forEach(message=>bucket.incoming.set(message.firestoreId,message));
+            return converted.length;
+        }));
+    }
+    try{
+        const counts=await Promise.all(tasks);
+        const added=counts.reduce((sum,count)=>sum+count,0);
+        if(added){
+            paging.visibleCount+=added;
+            window.__indianPreserveChatScrollAdjustment=true;
+            applyFirestoreConversation(personId);
+        }
+        return added>0;
+    }catch(error){
+        console.warn("Older personal chat messages could not load:",error);
+        setFirebaseMessageStatus("Older messages could not load. Please try again.");
+        return false;
+    }finally{
+        paging.loadingOlder=false;
+        if(typeof window.updateIndianChatOlderButton==="function")window.updateIndianChatOlderButton();
+    }
+}
+window.indianLoadOlderPersonalMessages=loadOlderFirestoreMessages;
+
 function subscribeFirestoreMessages(personId){
     if(!firebaseDb || !firebaseCurrentUser){
         setFirebaseMessageStatus("Sign in to start chatting.");
         return false;
     }
-
     const recipientUid = getFirestoreMessagePersonUid(personId);
     if(!recipientUid){
         setFirebaseMessageStatus("This chat is available on this device.");
         return false;
     }
-
     const key = String(personId);
     if(firestoreMessageUnsubs.has(key)){
         markFirestoreIncomingMessagesRead(personId).catch(function(error){
-            console.warn("Incoming message Read Receipt update failed:", error);
+            console.warn("Incoming message Read Receipt update failed:",error);
         });
         return true;
     }
-
     const currentUid = firebaseCurrentUser.uid;
     const person = typeof window.getIndianPersonById === "function" ? window.getIndianPersonById(personId) : null;
     const bucket = {outgoing:new Map(), incoming:new Map()};
+    const paging={outgoingCursor:null,incomingCursor:null,outgoingHasMore:true,incomingHasMore:true,
+        visibleCount:FIRESTORE_CHAT_PAGE_SIZE,loadingOlder:false,initialized:false};
     firestoreMessageBuckets.set(key, bucket);
+    firestoreMessagePaging.set(key,paging);
 
     const outgoingQuery = query(
         collection(firebaseDb, "messages"),
         where("senderId", "==", currentUid),
-        where("receiverId", "==", recipientUid)
+        where("receiverId", "==", recipientUid),
+        orderBy("createdAt","desc"),limit(FIRESTORE_CHAT_PAGE_SIZE)
     );
     const incomingQuery = query(
         collection(firebaseDb, "messages"),
         where("senderId", "==", recipientUid),
-        where("receiverId", "==", currentUid)
+        where("receiverId", "==", currentUid),
+        orderBy("createdAt","desc"),limit(FIRESTORE_CHAT_PAGE_SIZE)
     );
-
     let outgoingReady = false;
     let incomingReady = false;
     let outUnsub = null;
     let inUnsub = null;
-
     function cleanup(){
         try{ if(outUnsub) outUnsub(); }catch(e){}
         try{ if(inUnsub) inUnsub(); }catch(e){}
         firestoreMessageUnsubs.delete(key);
         firestoreMessageBuckets.delete(key);
+        firestoreMessagePaging.delete(key);
     }
-
     outUnsub = onSnapshot(outgoingQuery, async function(snapshot){
-        bucket.outgoing.clear();
-        const converted = await Promise.all(snapshot.docs.map(function(docSnap){
-            return convertFirestoreMessage(docSnap, currentUid, person);
-        }));
-        converted.forEach(function(message){bucket.outgoing.set(message.firestoreId,message);});
-        outgoingReady = true;
-        applyFirestoreConversation(personId);
-        if(outgoingReady && incomingReady) setFirebaseMessageStatus("Chat connected.");
+        try{
+            if(!paging.initialized){
+                paging.outgoingCursor=snapshot.docs.length?snapshot.docs[snapshot.docs.length-1]:null;
+                paging.outgoingHasMore=snapshot.docs.length===FIRESTORE_CHAT_PAGE_SIZE;
+            }
+            const converted = await Promise.all(snapshot.docs.map(function(docSnap){
+                return convertFirestoreMessage(docSnap, currentUid, person);
+            }));
+            converted.forEach(function(message){bucket.outgoing.set(message.firestoreId,message);});
+            outgoingReady = true;
+            if(incomingReady&&!paging.initialized){
+                paging.initialized=true;
+            }
+            applyFirestoreConversation(personId);
+            if(outgoingReady && incomingReady) setFirebaseMessageStatus("Chat connected.");
+        }catch(error){console.warn("Outgoing chat messages could not be prepared:",error);}
     }, function(error){
         setFirebaseMessageStatus("Firebase Messages read failed: " + sanitizePlainText(error.message, 250));
         cleanup();
     });
-
     inUnsub = onSnapshot(incomingQuery, async function(snapshot){
-        bucket.incoming.clear();
-        const converted = await Promise.all(snapshot.docs.map(function(docSnap){
-            return convertFirestoreMessage(docSnap, currentUid, person);
-        }));
-        converted.forEach(function(message){bucket.incoming.set(message.firestoreId,message);});
-        incomingReady = true;
-        applyFirestoreConversation(personId);
-        if(String(selectedConversationPersonId) === key){
-            markFirestoreIncomingMessagesRead(personId).catch(function(error){
-                console.warn("Incoming message Read Receipt update failed:", error);
-            });
-        }
-        if(outgoingReady && incomingReady) setFirebaseMessageStatus("Firebase Messages connected for " + (person ? person.name : "this user") + ".");
+        try{
+            if(!paging.initialized){
+                paging.incomingCursor=snapshot.docs.length?snapshot.docs[snapshot.docs.length-1]:null;
+                paging.incomingHasMore=snapshot.docs.length===FIRESTORE_CHAT_PAGE_SIZE;
+            }
+            const converted = await Promise.all(snapshot.docs.map(function(docSnap){
+                return convertFirestoreMessage(docSnap, currentUid, person);
+            }));
+            converted.forEach(function(message){bucket.incoming.set(message.firestoreId,message);});
+            incomingReady = true;
+            if(outgoingReady&&!paging.initialized){
+                paging.initialized=true;
+            }
+            applyFirestoreConversation(personId);
+            if(String(selectedConversationPersonId) === key){
+                markFirestoreIncomingMessagesRead(personId).catch(function(error){
+                    console.warn("Incoming message Read Receipt update failed:",error);
+                });
+            }
+            if(outgoingReady && incomingReady) setFirebaseMessageStatus("Firebase Messages connected for " + (person ? person.name : "this user") + ".");
+        }catch(error){console.warn("Incoming chat messages could not be prepared:",error);}
     }, function(error){
         setFirebaseMessageStatus("Firebase Messages read failed: " + sanitizePlainText(error.message, 250));
         cleanup();
     });
-
     firestoreMessageUnsubs.set(key, cleanup);
     return true;
 }
-
 async function saveFirestoreMessage(personId, text, replyTo, attachment, scheduledAtMs, poll){
     if(!firebaseDb || !firebaseCurrentUser) return null;
     const recipientUid = getFirestoreMessagePersonUid(personId);

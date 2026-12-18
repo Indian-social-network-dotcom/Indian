@@ -2552,7 +2552,7 @@ function renderChat(personId){
                             image.src = attachment.localBlobUrl;
                             image.alt = "Attached photo: " + attachment.name;
                         }).catch(function(error){
-                            image.alt = "Secure photo could not be decrypted. Restore your Recovery Code.";
+                            image.alt = "Secure photo could not be decrypted. Use the original device that has the old encryption key.";
                             const failed = document.createElement("p");
                             failed.textContent = "Secure photo unavailable: " + String(error && error.message || error).slice(0,140);
                             attachmentWrap.appendChild(failed);
@@ -2579,7 +2579,7 @@ function renderChat(personId){
                             video.src = attachment.localBlobUrl;
                             loading.remove();
                         }).catch(function(error){
-                            loading.textContent = "Secure video unavailable. Restore your Recovery Code. " + String(error && error.message || error).slice(0,120);
+                            loading.textContent = "Secure video unavailable. Use the original device that has the old encryption key. " + String(error && error.message || error).slice(0,120);
                         }).finally(function(){ attachment.decrypting = false; });
                     }
                 }
@@ -7309,13 +7309,10 @@ async function indianSaveCallChatLog(call){
   if(!call || call.role !== "caller" || !firebaseDb || !firebaseCurrentUser || !call.remoteUid) return null;
   try{
     const callText = call.callType === "video" ? "📹 Video call" : "📞 Voice call";
-    if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages key is not ready.");
-    const encryptedCallText=await window.IndianMessageCrypto.encryptForRecipients({text:callText},[call.remoteUid]);
     const messageRef = await addDoc(collection(firebaseDb, "messages"), {
       senderId: firebaseCurrentUser.uid,
       receiverId: call.remoteUid,
-      text: "",
-      e2ee: encryptedCallText,
+      text: callText,
       edited: false,
       read: false,
       createdAt: serverTimestamp(),
@@ -7785,13 +7782,10 @@ else{
      "Category: "+category+"\n"+
      "Problem: "+problem+"\n"+
      "Help Request ID: "+clean(requestId,120);
-   if(!window.IndianMessageCrypto || !(await window.IndianMessageCrypto.ensureReady())) throw new Error("Secure Messages setup karein ya Recovery Code restore karein.");
-   const encryptedHelpText=await window.IndianMessageCrypto.encryptForRecipients({text:messageText.slice(0,2000)},[String(helperUid)]);
    const messageRef=await addDoc(collection(db,"messages"),{
      senderId:currentUser.uid,
      receiverId:String(helperUid),
-     text:"",
-     e2ee:encryptedHelpText,
+     text:messageText.slice(0,2000),
      systemType:"help_request_accepted",
      helpRequestId:String(requestId),
      edited:false,

@@ -10673,8 +10673,10 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
   var media=navigator.mediaDevices;
   if(!media||typeof media.getUserMedia!=='function'||media.__indianPermissionPageInstalled)return;
   var nativeGetUserMedia=media.getUserMedia.bind(media);
+  var grantedThisSession={camera:false,microphone:false};
   media.__indianPermissionPageInstalled=true;
   function alreadyGranted(name){
+    if(grantedThisSession[name])return Promise.resolve(true);
     var nativeFlag=name==='camera'?'__indianNativeCameraPermissionGranted':'__indianNativeMicrophonePermissionGranted';
     if(typeof window[nativeFlag]==='boolean')return Promise.resolve(window[nativeFlag]);
     if(!navigator.permissions||typeof navigator.permissions.query!=='function')return Promise.resolve(false);
@@ -10711,7 +10713,10 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
       cancel.addEventListener('click',function(){clean();reject(new DOMException('Permission was cancelled.','NotAllowedError'));});
       proceed.addEventListener('click',function(){
         proceed.disabled=true;proceed.textContent='Opening permission…';clean();
-        nativeGetUserMedia(constraints).then(resolve,reject);
+        nativeGetUserMedia(constraints).then(function(stream){
+          missing.forEach(function(name){grantedThisSession[name]=true;});
+          resolve(stream);
+        },reject);
       });
       dialog.addEventListener('cancel',function(event){event.preventDefault();cancel.click();});
       try{dialog.showModal();window.setTimeout(function(){heading.focus();},40);}

@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -37,6 +39,9 @@ class MainActivity : Activity() {
     private var voiceTypingRecognizer: SpeechRecognizer? = null
     private var voiceTypingActive = false
     private var pendingVoiceTypingLanguage = "hi-IN"
+    private var voiceSilenceRunnable: Runnable? = null
+    private var voiceStopRequested = false
+
 
     private val oneSignalIdentitySync = object : Runnable {
         override fun run() {
@@ -342,26 +347,21 @@ class MainActivity : Activity() {
             (function(){
               if (window.__indianNativeVoiceBridgeInstalled) return;
               window.__indianNativeVoiceBridgeInstalled = true;
+              window.__indianNativeVoiceTarget = null;
+              window.__indianNativeVoiceTypingActive = false;
               window.__indianNativeVoiceTypingResult = function(text, error, message) {
-                var field = document.body.classList.contains('indian-chat-group')
-                  ? document.getElementById('indianUnifiedGroupText')
-                  : document.getElementById('messageText');
-                var button = document.getElementById('indianChatVoiceTypingButton');
-                var status = document.getElementById('messageDraftStatus');
+                var target = window.__indianNativeVoiceTarget || {};
+                var field = target.field;
+                var button = target.button;
+                var status = target.status;
                 if (message && status) status.textContent = message;
-                if (message && message.indexOf('Voice typing stopped') >= 0) {
-                  window.__indianNativeVoiceTypingActive = false;
-                }
-                if (error) {
-                  window.__indianNativeVoiceTypingActive = false;
-                  if (status) status.textContent = error;
-                }
+                if (error && status) status.textContent = error;
                 if (text && field) {
                   var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
                   var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
                   var prefix = field.value.slice(0, start);
                   var suffix = field.value.slice(end);
-                  var spacer = prefix && !/\s$/.test(prefix) ? ' ' : '';
+                  var spacer = prefix && !/\\s$/.test(prefix) ? ' ' : '';
                   field.value = prefix + spacer + text + suffix;
                   var position = (prefix + spacer + text).length;
                   try { field.setSelectionRange(position, position); } catch (e) {}
@@ -369,43 +369,61 @@ class MainActivity : Activity() {
                   field.focus();
                   if (typeof window.indianUpdateChatSendVisibility === 'function') window.indianUpdateChatSendVisibility();
                 }
-                if (!window.__indianNativeVoiceTypingActive || error) {
+                if (error || (message && message.indexOf('Voice typing stopped') >= 0)) {
                   window.__indianNativeVoiceTypingActive = false;
                   if (button) {
-                    button.textContent = '🎙';
-                    button.setAttribute('aria-pressed', 'false');
-                    button.setAttribute('aria-label', 'Start voice typing');
+                    button.setAttribute('aria-pressed','false');
+                    button.setAttribute('aria-label', target.chat ? 'Start voice typing' : 'Start voice typing in Hindi');
+                    button.textContent = target.chat ? '🎙' : '🎤 Start voice typing (Hindi)';
                   }
                 }
               };
-              window.indianStartChatVoiceTyping = function() {
-                var button = document.getElementById('indianChatVoiceTypingButton');
-                var status = document.getElementById('messageDraftStatus');
-                var language = document.getElementById('indianChatVoiceTypingLanguage');
-                var field = document.body.classList.contains('indian-chat-group')
-                  ? document.getElementById('indianUnifiedGroupText')
-                  : document.getElementById('messageText');
-                if (!field) return;
+              window.indianStartNativeVoiceForField = function(field, button, language, status) {
+                if (!field || !button) return;
                 if (window.__indianNativeVoiceTypingActive) {
-                  window.__indianNativeVoiceTypingActive = false;
-                  if (button) { button.textContent = '🎙'; button.setAttribute('aria-pressed', 'false'); }
-                  if (status) status.textContent = 'Voice typing stopped.';
+                  if (status) status.textContent = 'Stopping voice typing...';
                   window.location.href = 'indianvoice://stop';
                   return;
                 }
+                var chat = button.id === 'indianChatVoiceTypingButton';
+                window.__indianNativeVoiceTarget = {field:field,button:button,status:status,chat:chat};
                 var lang = language && language.value ? language.value : 'hi-IN';
                 window.__indianNativeVoiceTypingActive = true;
-                if (button) { button.textContent = '■'; button.setAttribute('aria-pressed', 'true'); button.setAttribute('aria-label', 'Stop voice typing'); }
-                if (status) status.textContent = 'Microphone starting. Please speak after the phone begins listening.';
+                button.textContent = chat ? '■' : '■ Stop voice typing';
+                button.setAttribute('aria-pressed','true');
+                button.setAttribute('aria-label','Stop voice typing for ' + (field.getAttribute('aria-label') || field.id || 'text field'));
+                if (status) status.textContent = 'Listening. Five seconds of silence will stop the microphone.';
                 window.location.href = 'indianvoice://start?lang=' + encodeURIComponent(lang);
+              };
+              window.indianStartChatVoiceTyping = function() {
+                var field = document.body.classList.contains('indian-chat-group')
+                  ? document.getElementById('indianUnifiedGroupText')
+                  : document.getElementById('messageText');
+                var button = document.getElementById('indianChatVoiceTypingButton');
+                var language = document.getElementById('indianChatVoiceTypingLanguage');
+                var status = document.getElementById('messageDraftStatus');
+                window.indianStartNativeVoiceForField(field,button,language,status);
               };
               document.addEventListener('click', function(event) {
                 var target = event.target;
-                var button = target && target.closest ? target.closest('#indianChatVoiceTypingButton') : null;
+                var chatButton = target && target.closest ? target.closest('#indianChatVoiceTypingButton') : null;
+                var genericButton = target && target.closest ? target.closest('.voice-entry-tools button') : null;
+                var button = chatButton || genericButton;
                 if (!button) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                window.indianStartChatVoiceTyping();
+                if (chatButton) {
+                  window.indianStartChatVoiceTyping();
+                  return;
+                }
+                var row = button.closest('.voice-entry-tools');
+                var field = row && row.previousElementSibling;
+                if (!field || !/^(TEXTAREA|INPUT)$/.test(field.tagName)) {
+                  field = row && row.parentElement ? row.parentElement.querySelector('textarea,input') : null;
+                }
+                var language = row && row.querySelector('select');
+                var status = row && row.querySelector('.voice-entry-status');
+                window.indianStartNativeVoiceForField(field,button,language,status);
               }, true);
             })();
         """.trimIndent()
@@ -433,16 +451,22 @@ class MainActivity : Activity() {
         try {
             releaseVoiceTypingRecognizer()
             voiceTypingActive = true
+            voiceStopRequested = false
             val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             voiceTypingRecognizer = recognizer
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    notifyNativeVoiceTyping("", "", "Listening. Speak now.")
+                    playNativeVoiceCue(true)
+                    notifyNativeVoiceTyping("", "", "Listening. Five seconds of silence will stop the microphone.")
+                    armNativeVoiceSilenceTimeout()
                 }
-                override fun onBeginningOfSpeech() = Unit
+                override fun onBeginningOfSpeech() {
+                    armNativeVoiceSilenceTimeout()
+                }
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() {
+                    clearNativeVoiceSilenceTimeout()
                     notifyNativeVoiceTyping("", "", "Recognizing your speech...")
                 }
                 override fun onError(error: Int) {
@@ -451,6 +475,7 @@ class MainActivity : Activity() {
                         return
                     }
                     voiceTypingActive = false
+                    if (!voiceStopRequested) playNativeVoiceCue(false)
                     val message = when (error) {
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs an internet connection. Check your connection and try again."
@@ -462,6 +487,7 @@ class MainActivity : Activity() {
                         else -> "Voice typing could not recognize speech. Please try again. Error: $error"
                     }
                     notifyNativeVoiceTyping("", message, "")
+                    notifyNativeVoiceTyping("", "", "Voice typing stopped. Tap the microphone to speak again.")
                     releaseVoiceTypingRecognizer()
                 }
                 override fun onResults(results: Bundle?) {
@@ -473,14 +499,21 @@ class MainActivity : Activity() {
                         ?.firstOrNull().orEmpty()
                     if (spoken.isNotBlank()) {
                         notifyNativeVoiceTyping(spoken, "", "Voice text added.")
-                    } else {
+                    } else if (!voiceStopRequested) {
                         notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "")
                     }
                     voiceTypingActive = false
+                    if (!voiceStopRequested) playNativeVoiceCue(false)
                     notifyNativeVoiceTyping("", "", "Voice typing stopped. Tap the microphone to speak again.")
                     releaseVoiceTypingRecognizer()
                 }
-                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    if (partial.isNotBlank() && voiceTypingActive && !voiceStopRequested) {
+                        armNativeVoiceSilenceTimeout()
+                    }
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             })
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -488,25 +521,75 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceTypingLanguage)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, pendingVoiceTypingLanguage)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 5000L)
             }
             recognizer.startListening(intent)
         } catch (error: Exception) {
             voiceTypingActive = false
+            playNativeVoiceCue(false)
             notifyNativeVoiceTyping("", "Voice typing could not start. Check microphone permission and speech services.", "")
             releaseVoiceTypingRecognizer()
         }
     }
 
+    private fun armNativeVoiceSilenceTimeout() {
+        clearNativeVoiceSilenceTimeout()
+        val timeout = Runnable {
+            if (voiceTypingActive && !voiceStopRequested) {
+                voiceStopRequested = true
+                playNativeVoiceCue(false)
+                notifyNativeVoiceTyping("", "", "Voice typing stopped after five seconds of silence. Finishing text...")
+                try {
+                    voiceTypingRecognizer?.stopListening()
+                } catch (_: Exception) {
+                    voiceTypingActive = false
+                    releaseVoiceTypingRecognizer()
+                    notifyNativeVoiceTyping("", "", "Voice typing stopped.")
+                }
+            }
+        }
+        voiceSilenceRunnable = timeout
+        authSyncHandler.postDelayed(timeout, 5000L)
+    }
+
+    private fun clearNativeVoiceSilenceTimeout() {
+        voiceSilenceRunnable?.let { authSyncHandler.removeCallbacks(it) }
+        voiceSilenceRunnable = null
+    }
+
+    private fun playNativeVoiceCue(starting: Boolean) {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 70)
+            tone.startTone(
+                if (starting) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_ACK,
+                120
+            )
+            authSyncHandler.postDelayed({ try { tone.release() } catch (_: Exception) {} }, 250L)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun stopNativeVoiceTyping() {
-        voiceTypingActive = false
+        if (!voiceTypingActive) {
+            releaseVoiceTypingRecognizer()
+            return
+        }
+        if (!voiceStopRequested) {
+            voiceStopRequested = true
+            clearNativeVoiceSilenceTimeout()
+            playNativeVoiceCue(false)
+        }
+        notifyNativeVoiceTyping("", "", "Stopping voice typing and finishing recognized text...")
         try {
             voiceTypingRecognizer?.stopListening()
         } catch (_: Exception) {
+            voiceTypingActive = false
             releaseVoiceTypingRecognizer()
+            notifyNativeVoiceTyping("", "", "Voice typing stopped.")
         }
-        notifyNativeVoiceTyping("", "", "Voice typing stopped.")
     }
 
     private fun notifyNativeVoiceTyping(text: String, error: String, message: String) {
@@ -517,6 +600,7 @@ class MainActivity : Activity() {
     }
 
     private fun releaseVoiceTypingRecognizer() {
+        clearNativeVoiceSilenceTimeout()
         try { voiceTypingRecognizer?.cancel() } catch (_: Exception) { }
         try { voiceTypingRecognizer?.destroy() } catch (_: Exception) { }
         voiceTypingRecognizer = null

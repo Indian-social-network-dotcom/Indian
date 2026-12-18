@@ -345,6 +345,9 @@ class MainActivity : Activity() {
                 var button = document.getElementById('indianChatVoiceTypingButton');
                 var status = document.getElementById('messageDraftStatus');
                 if (message && status) status.textContent = message;
+                if (message && message.indexOf('Voice typing stopped') >= 0) {
+                  window.__indianNativeVoiceTypingActive = false;
+                }
                 if (error) {
                   window.__indianNativeVoiceTypingActive = false;
                   if (status) status.textContent = error;
@@ -354,7 +357,7 @@ class MainActivity : Activity() {
                   var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
                   var prefix = field.value.slice(0, start);
                   var suffix = field.value.slice(end);
-                  var spacer = prefix && !/\\s$/.test(prefix) ? ' ' : '';
+                  var spacer = prefix && !/\s$/.test(prefix) ? ' ' : '';
                   field.value = prefix + spacer + text + suffix;
                   var position = (prefix + spacer + text).length;
                   try { field.setSelectionRange(position, position); } catch (e) {}
@@ -419,6 +422,7 @@ class MainActivity : Activity() {
 
     private fun startNativeVoiceTypingWithPermission() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceTypingActive = false
             notifyNativeVoiceTyping("", "This phone does not have a speech recognition service available.", "")
             return
         }
@@ -438,6 +442,10 @@ class MainActivity : Activity() {
                     notifyNativeVoiceTyping("", "", "Recognizing your speech...")
                 }
                 override fun onError(error: Int) {
+                    if (!voiceTypingActive) {
+                        releaseVoiceTypingRecognizer()
+                        return
+                    }
                     voiceTypingActive = false
                     notifyNativeVoiceTyping("", "Voice typing stopped or could not recognize speech. Please try again. Error: $error", "")
                     releaseVoiceTypingRecognizer()

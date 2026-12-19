@@ -397,7 +397,6 @@ class MainActivity : Activity() {
               window.indianStartNativeVoiceForField = function(field, button, language, status) {
                 if (!field || !button) return;
                 if (window.__indianNativeVoiceTypingActive) {
-                  if (status) status.textContent = 'Stopping voice typing...';
                   window.location.href = 'indianvoice://stop';
                   return;
                 }
@@ -496,7 +495,7 @@ class MainActivity : Activity() {
                         if (partial.isNotBlank()) {
                             notifyNativeVoiceTyping(partial, "", "")
                         } else {
-                            notifyNativeVoiceTyping("", "", "")
+                            notifyNativeVoiceTyping("", "", "Voice typing stopped")
                         }
                         releaseVoiceTypingRecognizer()
                         return
@@ -534,7 +533,7 @@ class MainActivity : Activity() {
                     }
                     voiceTypingActive = false
                     if (!voiceStopRequested) playNativeVoiceCue(false)
-                    notifyNativeVoiceTyping("", "", "")
+                    notifyNativeVoiceTyping("", "", "Voice typing stopped")
                     releaseVoiceTypingRecognizer()
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -622,6 +621,13 @@ class MainActivity : Activity() {
             releaseVoiceTypingRecognizer()
             notifyNativeVoiceTyping("", "", "Voice typing stopped.")
         }
+    }
+
+    private fun notifyNativeVoiceTypingPartial(text: String) {
+        if (!::webView.isInitialized || isFinishing || isDestroyed) return
+        val script = "window.indianNativeVoiceTypingPartial && window.indianNativeVoiceTypingPartial(" +
+            JSONObject.quote(text) + ");"
+        webView.post { webView.evaluateJavascript(script, null) }
     }
 
     private fun notifyNativeVoiceTyping(text: String, error: String, message: String) {

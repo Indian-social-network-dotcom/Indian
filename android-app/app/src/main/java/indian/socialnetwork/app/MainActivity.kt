@@ -344,7 +344,6 @@ class MainActivity : Activity() {
                 var field = target.field;
                 var button = target.button;
                 var status = target.status;
-                if (message && status) status.textContent = message;
                 if (error && status) status.textContent = error;
                 if (text && field) {
                   var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
@@ -355,8 +354,8 @@ class MainActivity : Activity() {
                   field.value = prefix + spacer + text + suffix;
                   var position = (prefix + spacer + text).length;
                   try { field.setSelectionRange(position, position); } catch (e) {}
+                  // Preserve TalkBack/NVDA focus; do not force a focus jump after dictation.
                   field.dispatchEvent(new Event('input', {bubbles:true}));
-                  field.focus();
                   if (typeof window.indianUpdateChatSendVisibility === 'function') window.indianUpdateChatSendVisibility();
                 }
                 if (error || (message && message.indexOf('Voice typing stopped') >= 0)) {
@@ -368,21 +367,21 @@ class MainActivity : Activity() {
                   }
                 }
               };
-              window.indianStartNativeVoiceForField = function(field, button, language, status) {
+partial JS callback              window.indianStartNativeVoiceForField = function(field, button, language, status) {
                 if (!field || !button) return;
                 if (window.__indianNativeVoiceTypingActive) {
-                  if (status) status.textContent = 'Stopping voice typing...';
                   window.location.href = 'indianvoice://stop';
                   return;
                 }
                 var chat = button.id === 'indianChatVoiceTypingButton';
-                window.__indianNativeVoiceTarget = {field:field,button:button,status:status,chat:chat};
+                window.__indianNativeVoiceTarget = {
+                  field:field,button:button,status:status,chat:chat
+                };
                 var lang = language && language.value ? language.value : 'hi-IN';
                 window.__indianNativeVoiceTypingActive = true;
                 button.textContent = chat ? '■' : '■ Stop voice typing';
                 button.setAttribute('aria-pressed','true');
                 button.setAttribute('aria-label','Stop voice typing for ' + (field.getAttribute('aria-label') || field.id || 'text field'));
-                if (status) status.textContent = 'Listening. Five seconds of silence will stop the microphone.';
                 window.location.href = 'indianvoice://start?lang=' + encodeURIComponent(lang);
               };
               window.indianStartChatVoiceTyping = function() {
@@ -448,17 +447,12 @@ class MainActivity : Activity() {
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     playNativeVoiceCue(true)
-                    notifyNativeVoiceTyping("", "", "Listening. Five seconds of silence will stop the microphone.")
-                    armNativeVoiceSilenceTimeout()
                 }
-                override fun onBeginningOfSpeech() {
-                    armNativeVoiceSilenceTimeout()
-                }
+                override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() {
                     clearNativeVoiceSilenceTimeout()
-                    notifyNativeVoiceTyping("", "", "Recognizing your speech...")
                 }
                 override fun onError(error: Int) {
                     if (!voiceTypingActive) {
@@ -469,9 +463,9 @@ class MainActivity : Activity() {
                     if (voiceStopRequested) {
                         val partial = lastVoicePartialResult
                         if (partial.isNotBlank()) {
-                            notifyNativeVoiceTyping(partial, "", "Voice typing stopped. Recognized text added.")
+                            notifyNativeVoiceTyping(partial, "", "Voice typing stopped")
                         } else {
-                            notifyNativeVoiceTyping("", "", "Voice typing stopped. No speech was recognized.")
+                            notifyNativeVoiceTyping("", "", "Voice typing stopped")
                         }
                         releaseVoiceTypingRecognizer()
                         return
@@ -501,15 +495,14 @@ class MainActivity : Activity() {
                         if (voiceStopRequested) lastVoicePartialResult else ""
                     }
                     if (spoken.isNotBlank()) {
-                        notifyNativeVoiceTyping(spoken, "", "Voice text added.")
+                        notifyNativeVoiceTyping(spoken, "", "Voice typing stopped")
                     } else if (voiceStopRequested) {
-                        notifyNativeVoiceTyping("", "", "Voice typing stopped. No speech was recognized.")
+                        notifyNativeVoiceTyping("", "", "Voice typing stopped")
                     } else {
-                        notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "")
+                        notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "Voice typing stopped")
                     }
                     voiceTypingActive = false
                     if (!voiceStopRequested) playNativeVoiceCue(false)
-                    notifyNativeVoiceTyping("", "", "Voice typing stopped. Tap the microphone to speak again.")
                     releaseVoiceTypingRecognizer()
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -517,7 +510,8 @@ class MainActivity : Activity() {
                         ?.firstOrNull().orEmpty()
                     if (partial.isNotBlank() && voiceTypingActive && !voiceStopRequested) {
                         lastVoicePartialResult = partial
-                        armNativeVoiceSilenceTimeout()
+                        // Avoid sending interim text into the WebView repeatedly.
+                        // The final recognized text is inserted once in onResults().
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -547,13 +541,13 @@ class MainActivity : Activity() {
             if (voiceTypingActive && !voiceStopRequested) {
                 voiceStopRequested = true
                 playNativeVoiceCue(false)
-                notifyNativeVoiceTyping("", "", "Voice typing stopped after five seconds of silence. Finishing text...")
+                // Stop quietly after silence; do not announce routine status to screen readers.
                 try {
                     voiceTypingRecognizer?.stopListening()
                 } catch (_: Exception) {
                     voiceTypingActive = false
                     releaseVoiceTypingRecognizer()
-                    notifyNativeVoiceTyping("", "", "Voice typing stopped.")
+                    notifyNativeVoiceTyping("", "", "Voice typing stopped")
                 }
             }
         }
@@ -588,7 +582,7 @@ class MainActivity : Activity() {
             clearNativeVoiceSilenceTimeout()
             playNativeVoiceCue(false)
         }
-        notifyNativeVoiceTyping("", "", "Stopping voice typing and finishing recognized text...")
+        // Finish quietly; routine status messages are intentionally suppressed.
         try {
             voiceTypingRecognizer?.stopListening()
         } catch (_: Exception) {

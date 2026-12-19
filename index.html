@@ -2115,24 +2115,50 @@ function filterConversationList(){
 
 async function indianOpenMessageFromNotification(messageId){
     if(!messageId || !firebaseDb) return false;
+    if(window.__indianOpeningNotificationMessageId === String(messageId)) return false;
+    window.__indianOpeningNotificationMessageId = String(messageId);
     try {
+        // The WebView may become authenticated before the public-profile list is ready.
+        // Wait for profile hydration instead of giving up after the old 8-second window.
         const snap = await getDoc(doc(firebaseDb, "messages", messageId));
         if(!snap.exists()) return false;
         const msg = snap.data() || {};
-        const otherUid = msg.senderId === window.firebaseCurrentUid ? msg.receiverId : msg.senderId;
-        if(!otherUid) return false;
+        const currentUid = String(window.firebaseCurrentUid || "");
+        const otherUid = String(msg.senderId || "") === currentUid
+            ? String(msg.receiverId || "") : String(msg.senderId || "");
+        if(!otherUid || !currentUid || (msg.senderId !== currentUid && msg.receiverId !== currentUid)) return false;
+
         let person = null;
-        // Public profiles may still be loading immediately after a notification opens the app.
-        for(let attempt=0; attempt<20 && !person; attempt++){
+        for(let attempt=0; attempt<90 && !person; attempt++){
             person = (peopleData || []).find(function(p){
-                return String(getFirestoreMessagePersonUid(p.id) || "") === String(otherUid);
+                let profileUid = String(p.firebaseUid || "");
+                if(!profileUid && typeof getFirestoreMessagePersonUid === "function"){
+                    try { profileUid = String(getFirestoreMessagePersonUid(p.id) || ""); } catch(e) {}
+                }
+                return profileUid === otherUid || String(p.id) === otherUid;
             }) || null;
-            if(!person) await new Promise(function(resolve){setTimeout(resolve,400);});
+            if(!person) await new Promise(function(resolve){setTimeout(resolve,500);});
         }
-        if(!person) return false;
-        openConversation(person.id);
+        if(!person) {
+            const status = document.getElementById("firebaseMessageStatus");
+            if(status) status.textContent = "Message notification received. The contact list is still loading; open Messages and try again.";
+            return false;
+        }
+
+        // Switch the app route first; opening the chat alone can leave the Home route visible.
+        const messagesNav = document.querySelector('[data-route="messages"]');
+        if(messagesNav && typeof messagesNav.click === "function") messagesNav.click();
+        const opened = openConversation(person.id);
+        if(!opened) return false;
         return true;
-    } catch(error) { console.warn("Could not open message notification target", error); return false; }
+    } catch(error) {
+        console.warn("Could not open message notification target", error);
+        return false;
+    } finally {
+        if(window.__indianOpeningNotificationMessageId === String(messageId)){
+            window.__indianOpeningNotificationMessageId = "";
+        }
+    }
 }
 window.indianOpenMessageFromNotification = indianOpenMessageFromNotification;
 
@@ -7603,10 +7629,13 @@ if(firebaseAuth){
       startIndianCallInbox(user.uid);
       const requestedMessageId = new URLSearchParams(window.location.search).get("indianMessageId");
       if(requestedMessageId){
-        window.setTimeout(async function(){
-          const opened = await indianOpenMessageFromNotification(requestedMessageId);
-          if(opened){ const cleanUrl = new URL(window.location.href); cleanUrl.searchParams.delete("indianMessageId"); window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash); }
-        }, 1200);
+        indianOpenMessageFromNotification(requestedMessageId).then(function(opened){
+          if(opened){
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete("indianMessageId");
+            window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          }
+        });
       }
     } else { stopIndianCallInbox(); window.__indianCallInboxUid = ""; if(indianActiveCall) indianFinishActiveCall("Signed out. Call ended."); }
   });

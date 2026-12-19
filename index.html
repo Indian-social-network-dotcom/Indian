@@ -1057,7 +1057,7 @@ Explore places and their local communities.
     <button type="button" class="action" onclick="declineIndianIncomingCall()" aria-label="Decline incoming call" style="min-height:56px;min-width:140px;background:#c62828;color:#fff;border:2px solid #ef9a9a;">Decline Call</button>
   </div>
 </div>
-<div id="indianActiveCallPanel" role="dialog" aria-modal="true" aria-labelledby="indianActiveCallTitle" tabindex="-1" onkeydown="indianCallDialogKeydown(event)" style="display:none;position:fixed;z-index:10050;inset:0;width:100%;height:100vh;height:100dvh;box-sizing:border-box;overflow:auto;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));background:#101820;color:#fff;">
+<div id="indianActiveCallPanel" role="dialog" aria-modal="true" aria-label="Indian full-screen call page" aria-labelledby="indianActiveCallTitle" tabindex="-1" onkeydown="indianCallDialogKeydown(event)" style="display:none;position:fixed;z-index:10050;inset:0;width:100%;height:100vh;height:100dvh;box-sizing:border-box;overflow:auto;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));background:#101820;color:#fff;">
   <h2 id="indianActiveCallTitle" tabindex="-1" style="margin:0;font-size:1.5rem;text-align:center;">Indian Call</h2>
   <img id="indianCallPersonPhoto" alt="Other participant profile photo" hidden style="width:clamp(112px,25vw,190px);height:clamp(112px,25vw,190px);border-radius:50%;object-fit:cover;border:3px solid #fff;">
   <p id="indianCallPersonName" style="margin:0;font-size:1.35rem;font-weight:700;text-align:center;">Indian user</p>
@@ -7076,7 +7076,32 @@ function indianUpdateCallControls(){
     camera.style.display = call && call.callType === "video" ? "inline-flex" : "none";
   }
 }
+function indianOpenCallRoute(){
+  if(window.__indianCallRouteOpen) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set("indianCallScreen","1");
+  window.history.pushState(Object.assign({},window.history.state||{},{indianCallScreen:true}),"",url.pathname+url.search+url.hash);
+  window.__indianCallRouteOpen = true;
+}
+function indianCloseCallRoute(){
+  if(!window.__indianCallRouteOpen) return;
+  window.__indianCallRouteOpen = false;
+  if(window.history.state && window.history.state.indianCallScreen){
+    window.history.back();
+    return;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.delete("indianCallScreen");
+  window.history.replaceState(window.history.state||{},"",url.pathname+url.search+url.hash);
+}
+window.addEventListener("popstate",function(){
+  if(!window.__indianCallRouteOpen) return;
+  window.__indianCallRouteOpen = false;
+  if(indianActiveCall) endIndianCall();
+  else if(indianIncomingCall) declineIndianIncomingCall();
+});
 function showIndianCallPanel(message, videoMode){
+  indianOpenCallRoute();
   const panel = $("indianActiveCallPanel");
   const title = $("indianActiveCallTitle");
   const localVideo = $("indianLocalCallVideo");
@@ -7252,6 +7277,7 @@ function indianCallParticipantName(personId, fallback){
   return sanitizePlainText((person && person.name) || fallback || "Indian user", 70);
 }
 function indianSetIncomingPanel(callData, callId){
+  indianOpenCallRoute();
   indianIncomingCall = {id:callId, data:callData, ref:indianCallRef(callId)};
   const panel = $("indianIncomingCallPanel");
   const text = $("indianIncomingCallText");
@@ -7327,7 +7353,7 @@ function startIndianCallInbox(uid){
       .sort(function(a,b){return Number(b.data.createdAtMs)-Number(a.data.createdAtMs);});
     if(indianIncomingCall){
       const stillRinging = candidates.find(function(item){return item.id === indianIncomingCall.id;});
-      if(!stillRinging){ indianIncomingCall=null; hideIndianIncomingPanel(); }
+      if(!stillRinging){ indianIncomingCall=null; hideIndianIncomingPanel(); if(!indianActiveCall) indianCloseCallRoute(); }
     }
     if(!indianIncomingCall && !indianActiveCall && candidates.length){
       const requestedCallId = new URLSearchParams(window.location.search).get("indianCallId");
@@ -7356,16 +7382,24 @@ function indianAttachCallMedia(call){
   if(remoteAudio){ remoteAudio.srcObject = call.remoteStream || null; remoteAudio.muted = speakerMuted; }
 }
 async function indianCreatePeerConnection(call){
-  // Free direct peer-to-peer connection only. Do not wait for paid TURN credentials.
-  const iceServers = [
-    {urls:"stun:stun.cloudflare.com:3478"},
-    {urls:"stun:stun.l.google.com:19302"},
-    {urls:"stun:stun1.l.google.com:19302"}
-  ];
+  // Get short-lived Cloudflare TURN credentials from the authenticated Worker.
+  // The TURN key secret never reaches the browser.
+  if(indianActiveCall !== call || call.cancelledLocally) return null;
+  const idToken = await firebaseCurrentUser.getIdToken();
+  const turnResponse = await fetch("https://indian-message-push.sadrealam892075.workers.dev/", {
+    method:"POST",
+    headers:{"Authorization":"Bearer " + idToken,"Content-Type":"application/json"},
+    body:JSON.stringify({action:"getTurnCredentials"})
+  });
+  const turnData = await turnResponse.json().catch(function(){return {};});
+  if(!turnResponse.ok || !Array.isArray(turnData.iceServers) || !turnData.iceServers.length){
+    throw new Error(turnData.error || "Free TURN relay is not configured. Add TURN_KEY_ID and TURN_KEY_API_TOKEN to the Cloudflare Worker secrets.");
+  }
   if(indianActiveCall !== call || call.cancelledLocally) return null;
   const pc = new RTCPeerConnection({
-    iceServers:iceServers,
-    iceCandidatePoolSize:4
+    iceServers:turnData.iceServers,
+    iceCandidatePoolSize:4,
+    iceTransportPolicy:"all"
   });
   call.pc = pc;
   if(call.localStream) call.localStream.getTracks().forEach(function(track){pc.addTrack(track, call.localStream);});
@@ -7479,6 +7513,7 @@ function indianWatchActiveCallDoc(call){
 }
 function indianFinishActiveCall(message){
   indianStopCallTone();
+  indianCloseCallRoute();
   const call = indianActiveCall;
   indianActiveCall = null;
   if(call){
@@ -7604,7 +7639,7 @@ async function startIndianCall(callType){
   }catch(error){
     console.error("Indian call start failed", error);
     if(indianActiveCall) indianFinishActiveCall(indianCallErrorText(error));
-    else setIndianCallStatus(indianCallErrorText(error));
+    else { indianCloseCallRoute(); setIndianCallStatus(indianCallErrorText(error)); }
   }
 }
 window.startIndianVoiceCall = function(){ return startIndianCall("audio"); };
@@ -7647,6 +7682,7 @@ async function declineIndianIncomingCall(){
   indianIncomingCall = null;
   indianStopCallTone();
   hideIndianIncomingPanel();
+  if(!indianActiveCall) indianCloseCallRoute();
   if(incoming && firebaseDb){
     try{await updateDoc(incoming.ref,{status:"declined",updatedAtMs:Date.now()});setIndianCallStatus("Incoming call declined.");}
     catch(error){setIndianCallStatus("Could not decline the call: " + sanitizePlainText(error.message,160));}

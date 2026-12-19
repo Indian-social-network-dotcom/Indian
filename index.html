@@ -7300,10 +7300,16 @@ function indianAttachCallMedia(call){
   if(remoteAudio){ remoteAudio.srcObject = call.remoteStream || null; }
 }
 function indianCreatePeerConnection(call){
-  const pc = new RTCPeerConnection({iceServers:[
-    {urls:"stun:stun.l.google.com:19302"},
-    {urls:"stun:stun1.l.google.com:19302"}
-  ]});
+  // Direct peer-to-peer ICE only. STUN discovers network addresses; no TURN
+  // relay or paid media service is configured in this build.
+  const pc = new RTCPeerConnection({
+    iceServers:[
+      {urls:"stun:stun.cloudflare.com:3478"},
+      {urls:"stun:stun.l.google.com:19302"},
+      {urls:"stun:stun1.l.google.com:19302"}
+    ],
+    iceCandidatePoolSize:4
+  });
   call.pc = pc;
   if(call.localStream) call.localStream.getTracks().forEach(function(track){pc.addTrack(track, call.localStream);});
   pc.ontrack = function(event){
@@ -7325,11 +7331,35 @@ function indianCreatePeerConnection(call){
       setIndianCallStatus("Network candidate could not be saved. Check the Firestore calls rules: " + sanitizePlainText(error.message,160));
     });
   };
+  pc.onicecandidateerror = function(event){
+    console.warn("Indian direct-call STUN candidate error:", {
+      url:event.url, code:event.errorCode, text:event.errorText
+    });
+  };
   pc.onconnectionstatechange = function(){
-    if(pc.connectionState === "connected"){ indianStopCallTone(); indianSetCallStatusForBoth("Call connected. Keep this page open during the call."); }
-    else if(pc.connectionState === "connecting") indianSetCallStatusForBoth("Connecting call…");
-    else if(pc.connectionState === "failed") indianSetCallStatusForBoth("Connection failed. This test uses STUN only; some networks need a TURN relay server.");
-    else if(pc.connectionState === "disconnected") indianSetCallStatusForBoth("Call temporarily disconnected. Waiting for the connection…");
+    if(pc.connectionState === "connected"){
+      indianStopCallTone();
+      indianSetCallStatusForBoth("Call connected directly between devices. Keep this page open during the call.");
+      pc.getStats().then(function(stats){
+        let selectedPair = null;
+        stats.forEach(function(report){
+          if(report.type === "candidate-pair" && report.state === "succeeded" &&
+             (report.nominated || report.selected)) selectedPair = report;
+        });
+        if(selectedPair){
+          const local = stats.get(selectedPair.localCandidateId);
+          const remote = stats.get(selectedPair.remoteCandidateId);
+          console.info("Indian direct P2P path:", {
+            localCandidateType:local && local.candidateType,
+            remoteCandidateType:remote && remote.candidateType,
+            protocol:selectedPair.protocol
+          });
+        }
+      }).catch(function(error){console.warn("Indian call path diagnostics unavailable",error);});
+    }
+    else if(pc.connectionState === "connecting") indianSetCallStatusForBoth("Trying to connect the two devices directly…");
+    else if(pc.connectionState === "failed") indianSetCallStatusForBoth("Direct connection failed. This Wi-Fi or mobile network may block peer-to-peer calls. No TURN relay is configured.");
+    else if(pc.connectionState === "disconnected") indianSetCallStatusForBoth("Call temporarily disconnected. Checking the direct connection…");
   };
   return pc;
 }

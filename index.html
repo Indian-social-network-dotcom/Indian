@@ -2113,7 +2113,7 @@ function filterConversationList(){
     }
 }
 
-async function indianOpenMessageFromNotification(messageId){
+async function indianOpenMessageFromNotification(messageId, authenticatedUid){
     if(!messageId || !firebaseDb) return false;
     if(window.__indianOpeningNotificationMessageId === String(messageId)) return false;
     window.__indianOpeningNotificationMessageId = String(messageId);
@@ -2123,7 +2123,7 @@ async function indianOpenMessageFromNotification(messageId){
         const snap = await getDoc(doc(firebaseDb, "messages", messageId));
         if(!snap.exists()) return false;
         const msg = snap.data() || {};
-        const currentUid = String(window.firebaseCurrentUid || "");
+        const currentUid = String(authenticatedUid || window.firebaseCurrentUid || (firebaseCurrentUser && firebaseCurrentUser.uid) || "");
         const otherUid = String(msg.senderId || "") === currentUid
             ? String(msg.receiverId || "") : String(msg.senderId || "");
         if(!otherUid || !currentUid || (msg.senderId !== currentUid && msg.receiverId !== currentUid)) return false;
@@ -2166,11 +2166,17 @@ async function indianOpenMessageFromNotification(messageId){
             return false;
         }
 
-        // Switch the app route first; opening the chat alone can leave the Home route visible.
-        const messagesNav = document.querySelector('[data-route="messages"]');
-        if(messagesNav && typeof messagesNav.click === "function") messagesNav.click();
+        // Open Messages immediately, then switch to the requested chat without a
+        // smooth-scroll race that can leave the previous Home view on screen.
+        if(typeof openMessages === "function") openMessages();
+        const messagesSection = document.getElementById("messagesSection");
+        if(messagesSection){
+            messagesSection.style.display = "block";
+            messagesSection.scrollIntoView({behavior:"instant", block:"start"});
+        }
         const opened = openConversation(person.id);
         if(!opened) return false;
+        if(messagesSection) messagesSection.scrollIntoView({behavior:"instant", block:"start"});
         return true;
     } catch(error) {
         console.warn("Could not open message notification target", error);
@@ -7055,12 +7061,14 @@ function indianUpdateCallControls(){
   const speaker = $("indianCallSpeakerButton");
   const camera = $("indianCallCameraButton");
   if(mute){
-    mute.textContent = call && call.muted ? "Unmute Microphone" : "Mute Microphone";
+    mute.textContent = call && call.waitingForAnswer ? "Microphone Muted Until Answer" : (call && call.muted ? "Unmute Microphone" : "Mute Microphone");
     mute.setAttribute("aria-pressed", call && call.muted ? "true" : "false");
+    mute.disabled = !!(call && call.waitingForAnswer);
   }
   if(speaker){
-    speaker.textContent = call && call.speakerEnabled === false ? "Speaker Off" : "Speaker On";
+    speaker.textContent = call && call.waitingForAnswer ? "Speaker Muted Until Answer" : (call && call.speakerEnabled === false ? "Speaker Off" : "Speaker On");
     speaker.setAttribute("aria-pressed", call && call.speakerEnabled !== false ? "true" : "false");
+    speaker.disabled = !!(call && call.waitingForAnswer);
   }
   if(camera){
     camera.textContent = call && call.cameraEnabled === false ? "Camera On" : "Camera Off";
@@ -7116,7 +7124,7 @@ function indianCallDialogKeydown(event){
 }
 function indianToggleCallMute(){
   const call = indianActiveCall;
-  if(!call || !call.localStream) return;
+  if(!call || !call.localStream || call.waitingForAnswer) return;
   call.muted = !call.muted;
   call.localStream.getAudioTracks().forEach(function(track){ track.enabled = !call.muted; });
   indianUpdateCallControls();
@@ -7342,19 +7350,21 @@ function indianAttachCallMedia(call){
   const localVideo = $("indianLocalCallVideo");
   const remoteVideo = $("indianRemoteCallVideo");
   const remoteAudio = $("indianRemoteCallAudio");
+  const speakerMuted = !!(call && (call.waitingForAnswer || call.speakerEnabled === false));
   if(localVideo){ localVideo.srcObject = call.localStream || null; localVideo.muted = true; }
-  if(remoteVideo){ remoteVideo.srcObject = call.remoteStream || null; }
-  if(remoteAudio){ remoteAudio.srcObject = call.remoteStream || null; }
+  if(remoteVideo){ remoteVideo.srcObject = call.remoteStream || null; remoteVideo.muted = speakerMuted; }
+  if(remoteAudio){ remoteAudio.srcObject = call.remoteStream || null; remoteAudio.muted = speakerMuted; }
 }
-function indianCreatePeerConnection(call){
-  // Direct peer-to-peer ICE only. STUN discovers network addresses; no TURN
-  // relay or paid media service is configured in this build.
+async function indianCreatePeerConnection(call){
+  // Free direct peer-to-peer connection only. Do not wait for paid TURN credentials.
+  const iceServers = [
+    {urls:"stun:stun.cloudflare.com:3478"},
+    {urls:"stun:stun.l.google.com:19302"},
+    {urls:"stun:stun1.l.google.com:19302"}
+  ];
+  if(indianActiveCall !== call || call.cancelledLocally) return null;
   const pc = new RTCPeerConnection({
-    iceServers:[
-      {urls:"stun:stun.cloudflare.com:3478"},
-      {urls:"stun:stun.l.google.com:19302"},
-      {urls:"stun:stun1.l.google.com:19302"}
-    ],
+    iceServers:iceServers,
     iceCandidatePoolSize:4
   });
   call.pc = pc;
@@ -7447,6 +7457,12 @@ function indianWatchActiveCallDoc(call){
       try{
         await call.pc.setRemoteDescription(new RTCSessionDescription(data.answer));
         call.remoteDescriptionApplied = true;
+        call.waitingForAnswer = false;
+        call.muted = false;
+        call.speakerEnabled = true;
+        if(call.localStream) call.localStream.getAudioTracks().forEach(function(track){track.enabled=true;});
+        indianAttachCallMedia(call);
+        indianUpdateCallControls();
         // The ringing timeout must stop once the callee answers.
         if(call.ringTimer){ clearTimeout(call.ringTimer); call.ringTimer = null; }
         await indianFlushRemoteCandidates(call);
@@ -7519,15 +7535,24 @@ async function startIndianCall(callType){
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection){ setIndianCallStatus("This browser does not support WebRTC calls. Open the HTTPS website in a current browser."); return; }
   const personName = indianCallParticipantName(selectedConversationPersonId, "Indian user");
   const buttonMessage = callType === "video" ? "Starting video call…" : "Starting voice call…";
+  const callRef = doc(collection(firebaseDb, "calls"));
+  const call = {id:callRef.id,ref:callRef,role:"caller",callType:callType,remoteUid:recipientUid,remoteName:personName,remotePhotoURL:indianCallParticipantPhoto(recipientUid),muted:true,speakerEnabled:false,cameraEnabled:callType === "video",waitingForAnswer:true,localStream:null,remoteStream:new MediaStream(),pc:null,unsubs:[],pendingRemoteCandidates:[],remoteDescriptionApplied:false,ringTimer:null};
+  indianActiveCall = call;
+  showIndianCallPanel("Calling " + personName + "…", callType === "video");
   setIndianCallStatus(buttonMessage);
   try{
+    // Show the calling screen as soon as the user taps Call. Keep microphone
+    // muted while ringing; the browser or Android system handles permission.
     const localStream = await navigator.mediaDevices.getUserMedia({audio:true, video:callType === "video"});
-    const callRef = doc(collection(firebaseDb, "calls"));
-    const call = {id:callRef.id,ref:callRef,role:"caller",callType:callType,remoteUid:recipientUid,remoteName:personName,remotePhotoURL:indianCallParticipantPhoto(recipientUid),muted:false,speakerEnabled:true,cameraEnabled:callType === "video",localStream:localStream,remoteStream:new MediaStream(),pc:null,unsubs:[],pendingRemoteCandidates:[],remoteDescriptionApplied:false,ringTimer:null};
-    indianActiveCall = call;
-    showIndianCallPanel(buttonMessage, callType === "video");
+    if(indianActiveCall !== call || call.cancelledLocally){
+      localStream.getTracks().forEach(function(track){track.stop();});
+      return;
+    }
+    call.localStream = localStream;
+    localStream.getAudioTracks().forEach(function(track){track.enabled=false;});
     indianAttachCallMedia(call);
-    indianCreatePeerConnection(call);
+    await indianCreatePeerConnection(call);
+    if(indianActiveCall !== call || call.cancelledLocally || !call.pc) return;
     await setDoc(callRef, {
       callerId: firebaseCurrentUser.uid,
       calleeId: recipientUid,
@@ -7538,6 +7563,7 @@ async function startIndianCall(callType){
       status: "preparing",
       createdAtMs: Date.now()
     });
+    call.callDocCreated = true;
     // One shared chat entry is created by the caller and appears in both users' chats.
     // The recent-message listener updates the conversation preview and order.
     indianSaveCallChatLog(call);
@@ -7593,12 +7619,13 @@ async function acceptIndianIncomingCall(){
   setIndianCallStatus("Answering the call…");
   try{
     const localStream = await navigator.mediaDevices.getUserMedia({audio:true,video:data.callType === "video"});
-    const call = {id:incoming.id,ref:incoming.ref,role:"callee",callType:data.callType,remoteUid:data.callerId,remoteName:data.callerName || "Indian user",remotePhotoURL:String(data.callerPhotoURL || indianCallParticipantPhoto(data.callerId) || ""),muted:false,speakerEnabled:true,cameraEnabled:data.callType === "video",localStream:localStream,remoteStream:new MediaStream(),pc:null,unsubs:[],pendingRemoteCandidates:[],remoteDescriptionApplied:true,ringTimer:null};
+    const call = {id:incoming.id,ref:incoming.ref,role:"callee",callType:data.callType,remoteUid:data.callerId,remoteName:data.callerName || "Indian user",remotePhotoURL:String(data.callerPhotoURL || indianCallParticipantPhoto(data.callerId) || ""),muted:false,speakerEnabled:true,cameraEnabled:data.callType === "video",waitingForAnswer:false,localStream:localStream,remoteStream:new MediaStream(),pc:null,unsubs:[],pendingRemoteCandidates:[],remoteDescriptionApplied:true,ringTimer:null};
     indianActiveCall = call;
     indianIncomingCall = null;
     showIndianCallPanel("Answering the call…", call.callType === "video");
     indianAttachCallMedia(call);
-    indianCreatePeerConnection(call);
+    await indianCreatePeerConnection(call);
+    if(!call.pc) throw new Error("Call connection could not be prepared.");
     indianWatchRemoteCandidates(call);
     indianWatchActiveCallDoc(call);
     await call.pc.setRemoteDescription(new RTCSessionDescription(data.offer));
@@ -7631,9 +7658,14 @@ async function endIndianCall(){
   if(!call) return;
   const finalStatus = call.role === "caller" && !call.remoteDescriptionApplied ? "cancelled" : "ended";
   const endedAtMs = Date.now();
+  call.cancelledLocally = true;
 
   // Stop local media immediately; do not keep the call alive while Firestore syncs.
   indianFinishActiveCall("Call ended.");
+
+  // A user can close the calling screen while the OS permission prompt is open.
+  // In that case no call document exists yet, so do not issue an update to it.
+  if(call.role === "caller" && !call.callDocCreated) return;
 
   // Then notify the other participant through the shared call document.
   try{
@@ -7650,7 +7682,7 @@ if(firebaseAuth){
       startIndianCallInbox(user.uid);
       const requestedMessageId = new URLSearchParams(window.location.search).get("indianMessageId");
       if(requestedMessageId){
-        indianOpenMessageFromNotification(requestedMessageId).then(function(opened){
+        indianOpenMessageFromNotification(requestedMessageId, user.uid).then(function(opened){
           if(opened){
             const cleanUrl = new URL(window.location.href);
             cleanUrl.searchParams.delete("indianMessageId");
@@ -10757,82 +10789,6 @@ window.dispatchEvent(new Event('indian-uran-cloud-ready'));
 <script type="module" src="chat-requests.js"></script>
 <!-- Uran editor and upload flow are loaded only when the upload wizard is opened. -->
 
-<script id="indianAccessibleMediaPermissionPage">
-(function(){
-  'use strict';
-  var media=navigator.mediaDevices;
-  if(!media||typeof media.getUserMedia!=='function'||media.__indianPermissionPageInstalled)return;
-  var nativeGetUserMedia=media.getUserMedia.bind(media);
-  var grantedThisSession={camera:false,microphone:false};
-  media.__indianPermissionPageInstalled=true;
-  function alreadyGranted(name){
-    if(grantedThisSession[name])return Promise.resolve(true);
-    var nativeFlag=name==='camera'?'__indianNativeCameraPermissionGranted':'__indianNativeMicrophonePermissionGranted';
-    if(typeof window[nativeFlag]==='boolean')return Promise.resolve(window[nativeFlag]);
-    if(!navigator.permissions||typeof navigator.permissions.query!=='function')return Promise.resolve(false);
-    return navigator.permissions.query({name:name}).then(function(p){return p.state==='granted';}).catch(function(){return false;});
-  }
-  function permissionPage(constraints,missing){
-    return new Promise(function(resolve,reject){
-      var dialog=document.createElement('dialog');
-      dialog.id='indianMediaPermissionPage';
-      dialog.setAttribute('aria-labelledby','indianMediaPermissionTitle');
-      dialog.setAttribute('aria-describedby','indianMediaPermissionDescription');
-      dialog.style.cssText='width:min(92vw,520px);max-width:520px;max-height:90vh;padding:0;border:1px solid #cbd8d0;border-radius:18px;color:#173126;background:#fff;box-shadow:0 18px 60px rgba(0,0,0,.28);';
-      var inner=document.createElement('div');
-      inner.style.cssText='padding:22px;display:grid;gap:14px;';
-      var heading=document.createElement('h2');
-      heading.id='indianMediaPermissionTitle';
-      heading.tabIndex=-1;
-      heading.textContent=missing.length===2?'Camera aur Microphone permission':'Microphone permission';
-      var description=document.createElement('p');
-      description.id='indianMediaPermissionDescription';
-      description.textContent=missing.length===2
-        ?'Video call shuru karne ke liye Indian ko camera aur microphone ki zaroorat hai. Continue dabane par device ya browser permission poochhega.'
-        :'Voice call shuru karne ke liye Indian ko microphone ki zaroorat hai. Continue dabane par device ya browser permission poochhega.';
-      var note=document.createElement('p');
-      note.textContent='Aap permission nahi dena chahte to Cancel chunein. Permission diye bina call connect nahi hogi.';
-      var actions=document.createElement('div');
-      actions.style.cssText='display:flex;gap:10px;flex-wrap:wrap;';
-      var cancel=document.createElement('button');
-      cancel.type='button';cancel.textContent='Cancel';cancel.style.cssText='min-height:46px;padding:10px 18px;border:1px solid #64756b;border-radius:10px;background:#fff;color:#173126;font:inherit;';
-      var proceed=document.createElement('button');
-      proceed.type='button';proceed.textContent='Continue';proceed.style.cssText='min-height:46px;padding:10px 18px;border:0;border-radius:10px;background:#176b45;color:#fff;font:inherit;font-weight:700;';
-      actions.append(cancel,proceed);inner.append(heading,description,note,actions);dialog.appendChild(inner);document.body.appendChild(dialog);
-      function clean(){try{dialog.close();}catch(e){}dialog.remove();}
-      cancel.addEventListener('click',function(){clean();reject(new DOMException('Permission was cancelled.','NotAllowedError'));});
-      proceed.addEventListener('click',function(){
-        proceed.disabled=true;proceed.textContent='Opening permission…';clean();
-        nativeGetUserMedia(constraints).then(function(stream){
-          missing.forEach(function(name){grantedThisSession[name]=true;});
-          resolve(stream);
-        },reject);
-      });
-      dialog.addEventListener('cancel',function(event){event.preventDefault();cancel.click();});
-      try{dialog.showModal();window.setTimeout(function(){heading.focus();},40);}
-      catch(error){dialog.remove();reject(error);}
-    });
-  }
-  media.getUserMedia=function(constraints){
-    constraints=constraints||{};
-    var needs=[];
-    if(constraints.audio)needs.push('microphone');
-    if(constraints.video)needs.push('camera');
-    if(!needs.length)return nativeGetUserMedia(constraints);
-    return Promise.all(needs.map(alreadyGranted)).then(function(states){
-      var missing=needs.filter(function(name,index){return !states[index];});
-      return missing.length?permissionPage(constraints,missing):nativeGetUserMedia(constraints);
-    });
-  };
-})();
-</script>
-<style>
-#indianMediaPermissionPage::backdrop{background:rgba(10,25,17,.62);}
-@media(max-width:600px){
-  #indianMediaPermissionPage{position:fixed;inset:0;width:100%;max-width:none;height:100%;max-height:none;margin:0;border:0;border-radius:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);}
-  #indianMediaPermissionPage>div{min-height:100%;align-content:center;padding:24px;}
-}
-</style>
 
 </body>
 </html>

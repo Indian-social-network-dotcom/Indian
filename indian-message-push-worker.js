@@ -850,7 +850,7 @@ if (action === "leaveUnfundedStarChallenge") {
           web_url: `${INDIAN_SITE_URL}?indianCallId=${encodeURIComponent(callId)}`,
           // Route Android call pushes to the high-importance native ringtone channel
           // created by IncomingCallNotificationChannel in the Indian Android app.
-          android_channel_id: "indian_incoming_calls_v1",
+          existing_android_channel_id: "indian_incoming_calls_v1",
           priority: 10,
           ttl: 120,
           ...(safeCallerPhoto ? { chrome_web_icon: safeCallerPhoto } : {}),

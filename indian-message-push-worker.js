@@ -617,7 +617,7 @@ export default {
 
     // A harmless GET status response is useful for opening/testing the Worker URL directly.
     if (request.method === "GET") {
-      return json({ service: "indian-message-push", status: "ready", configured: !!(env.FIREBASE_WEB_API_KEY && env.ONESIGNAL_REST_API_KEY) }, 200, origin);
+      return json({ service: "indian-message-push", status: "ready", configured: !!(env.FIREBASE_WEB_API_KEY && env.ONESIGNAL_REST_API_KEY), turnConfigured: !!(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN) }, 200, origin);
     }
     if (request.method === "OPTIONS") {
       if (origin !== ALLOWED_ORIGIN) return new Response(null, { status: 403 });
@@ -653,6 +653,28 @@ export default {
     const action = typeof body.action === "string" ? body.action.trim() : "";
     if (action) {
       try {
+        if (action === "getTurnCredentials") {
+          if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+            return json({ error: "Free Cloudflare TURN is not configured. Add TURN_KEY_ID and TURN_KEY_API_TOKEN as Worker secrets." }, 503, origin);
+          }
+          const turnResponse = await fetch(
+            "https://rtc.live.cloudflare.com/v1/turn/keys/" + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/generate-ice-servers",
+            {
+              method: "POST",
+              headers: {
+                "Authorization": "Bearer " + env.TURN_KEY_API_TOKEN,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({ ttl: 86400 })
+            }
+          );
+          const turnData = await turnResponse.json().catch(() => ({}));
+          if (!turnResponse.ok || !Array.isArray(turnData.iceServers) || !turnData.iceServers.length) {
+            console.error("Cloudflare TURN credential request failed:", turnResponse.status);
+            return json({ error: "Cloudflare TURN could not create temporary call credentials (" + turnResponse.status + ")." }, 502, origin);
+          }
+          return json({ success: true, iceServers: turnData.iceServers }, 200, origin);
+        }
 if (action === "leaveUnfundedStarChallenge") {
           const roomId = typeof body.roomId === "string" ? body.roomId.trim().toUpperCase() : "";
           const result = await leaveUnfundedStarChallenge(env, roomId, callerUid);

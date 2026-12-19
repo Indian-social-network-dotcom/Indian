@@ -7353,7 +7353,7 @@ function startIndianCallInbox(uid){
       .sort(function(a,b){return Number(b.data.createdAtMs)-Number(a.data.createdAtMs);});
     if(indianIncomingCall){
       const stillRinging = candidates.find(function(item){return item.id === indianIncomingCall.id;});
-      if(!stillRinging){ indianIncomingCall=null; hideIndianIncomingPanel(); }
+      if(!stillRinging){ indianIncomingCall=null; hideIndianIncomingPanel(); if(!indianActiveCall) indianCloseCallRoute(); }
     }
     if(!indianIncomingCall && !indianActiveCall && candidates.length){
       const requestedCallId = new URLSearchParams(window.location.search).get("indianCallId");
@@ -7639,7 +7639,7 @@ async function startIndianCall(callType){
   }catch(error){
     console.error("Indian call start failed", error);
     if(indianActiveCall) indianFinishActiveCall(indianCallErrorText(error));
-    else setIndianCallStatus(indianCallErrorText(error));
+    else { indianCloseCallRoute(); setIndianCallStatus(indianCallErrorText(error)); }
   }
 }
 window.startIndianVoiceCall = function(){ return startIndianCall("audio"); };

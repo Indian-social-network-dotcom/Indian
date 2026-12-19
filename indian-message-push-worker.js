@@ -653,6 +653,36 @@ export default {
     const action = typeof body.action === "string" ? body.action.trim() : "";
     if (action) {
       try {
+        if (action === "getTurnCredentials") {
+          if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+            return json({ error: "Cloudflare TURN secrets are not configured." }, 503, origin);
+          }
+          try {
+            const turnResponse = await fetch(
+              "https://rtc.live.cloudflare.com/v1/turn/keys/" +
+                encodeURIComponent(env.TURN_KEY_ID) +
+                "/credentials/generate-ice-servers",
+              {
+                method: "POST",
+                headers: {
+                  "Authorization": "Bearer " + env.TURN_KEY_API_TOKEN,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ ttl: 86400 })
+              }
+            );
+            const turnData = await turnResponse.json().catch(() => ({}));
+            if (!turnResponse.ok || !Array.isArray(turnData.iceServers) || !turnData.iceServers.length) {
+              console.error("Cloudflare TURN credential request failed:", turnResponse.status);
+              return json({ error: "Cloudflare TURN credentials could not be generated." }, 502, origin);
+            }
+            return json({ success: true, iceServers: turnData.iceServers }, 200, origin);
+          } catch (error) {
+            console.error("Cloudflare TURN credential request failed:", String(error && error.message || error).slice(0, 180));
+            return json({ error: "Cloudflare TURN credentials could not be generated." }, 502, origin);
+          }
+        }
+
 if (action === "leaveUnfundedStarChallenge") {
           const roomId = typeof body.roomId === "string" ? body.roomId.trim().toUpperCase() : "";
           const result = await leaveUnfundedStarChallenge(env, roomId, callerUid);

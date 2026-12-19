@@ -7543,6 +7543,10 @@ async function startIndianCall(callType){
     // Show the calling screen as soon as the user taps Call. Keep microphone
     // muted while ringing; the browser or Android system handles permission.
     const localStream = await navigator.mediaDevices.getUserMedia({audio:true, video:callType === "video"});
+    if(indianActiveCall !== call || call.cancelledLocally){
+      localStream.getTracks().forEach(function(track){track.stop();});
+      return;
+    }
     call.localStream = localStream;
     localStream.getAudioTracks().forEach(function(track){track.enabled=false;});
     indianAttachCallMedia(call);
@@ -7557,6 +7561,7 @@ async function startIndianCall(callType){
       status: "preparing",
       createdAtMs: Date.now()
     });
+    call.callDocCreated = true;
     // One shared chat entry is created by the caller and appears in both users' chats.
     // The recent-message listener updates the conversation preview and order.
     indianSaveCallChatLog(call);
@@ -7650,9 +7655,14 @@ async function endIndianCall(){
   if(!call) return;
   const finalStatus = call.role === "caller" && !call.remoteDescriptionApplied ? "cancelled" : "ended";
   const endedAtMs = Date.now();
+  call.cancelledLocally = true;
 
   // Stop local media immediately; do not keep the call alive while Firestore syncs.
   indianFinishActiveCall("Call ended.");
+
+  // A user can close the calling screen while the OS permission prompt is open.
+  // In that case no call document exists yet, so do not issue an update to it.
+  if(call.role === "caller" && !call.callDocCreated) return;
 
   // Then notify the other participant through the shared call document.
   try{

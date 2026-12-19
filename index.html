@@ -7299,11 +7299,41 @@ function indianAttachCallMedia(call){
   if(remoteVideo){ remoteVideo.srcObject = call.remoteStream || null; }
   if(remoteAudio){ remoteAudio.srcObject = call.remoteStream || null; }
 }
-function indianCreatePeerConnection(call){
-  const pc = new RTCPeerConnection({iceServers:[
+async function indianGetTurnIceServers(){
+  const fallbackIceServers = [
     {urls:"stun:stun.l.google.com:19302"},
     {urls:"stun:stun1.l.google.com:19302"}
-  ]});
+  ];
+  try{
+    if(!firebaseCurrentUser) throw new Error("Sign in is required for TURN credentials.");
+    const token = await firebaseCurrentUser.getIdToken();
+    const response = await fetch("https://indian-message-push.sadrealam892075.workers.dev/", {
+      method:"POST",
+      headers:{
+        "Authorization":"Bearer " + token,
+        "Content-Type":"application/json"
+      },
+      body:JSON.stringify({action:"getTurnCredentials"})
+    });
+    const data = await response.json().catch(function(){return {};});
+    if(!response.ok || !Array.isArray(data.iceServers) || !data.iceServers.length){
+      throw new Error(data.error || "TURN credentials are unavailable.");
+    }
+    const hasTurn = data.iceServers.some(function(server){
+      const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+      return urls.some(function(url){return typeof url === "string" && /^turns?:/i.test(url);});
+    });
+    if(!hasTurn) throw new Error("Cloudflare did not return a TURN relay server.");
+    return data.iceServers;
+  }catch(error){
+    console.warn("Indian TURN relay credentials unavailable; trying STUN only.", error);
+    indianSetCallStatusForBoth("TURN relay is unavailable. Trying a direct connection…");
+    return fallbackIceServers;
+  }
+}
+async function indianCreatePeerConnection(call){
+  const iceServers = await indianGetTurnIceServers();
+  const pc = new RTCPeerConnection({iceServers:iceServers});
   call.pc = pc;
   if(call.localStream) call.localStream.getTracks().forEach(function(track){pc.addTrack(track, call.localStream);});
   pc.ontrack = function(event){
@@ -7450,7 +7480,7 @@ async function startIndianCall(callType){
     indianActiveCall = call;
     showIndianCallPanel(buttonMessage, callType === "video");
     indianAttachCallMedia(call);
-    indianCreatePeerConnection(call);
+    await indianCreatePeerConnection(call);
     await setDoc(callRef, {
       callerId: firebaseCurrentUser.uid,
       calleeId: recipientUid,
@@ -7521,7 +7551,7 @@ async function acceptIndianIncomingCall(){
     indianIncomingCall = null;
     showIndianCallPanel("Answering the call…", call.callType === "video");
     indianAttachCallMedia(call);
-    indianCreatePeerConnection(call);
+    await indianCreatePeerConnection(call);
     indianWatchRemoteCandidates(call);
     indianWatchActiveCallDoc(call);
     await call.pc.setRemoteDescription(new RTCSessionDescription(data.offer));

@@ -493,7 +493,7 @@ class MainActivity : Activity() {
                     if (voiceStopRequested) {
                         val partial = lastVoicePartialResult
                         if (partial.isNotBlank()) {
-                            notifyNativeVoiceTyping(partial, "", "")
+                            notifyNativeVoiceTyping(partial, "", "Voice typing stopped")
                         } else {
                             notifyNativeVoiceTyping("", "", "Voice typing stopped")
                         }
@@ -578,7 +578,7 @@ class MainActivity : Activity() {
                 } catch (_: Exception) {
                     voiceTypingActive = false
                     releaseVoiceTypingRecognizer()
-                    notifyNativeVoiceTyping("", "", "")
+                    notifyNativeVoiceTyping("", "", "Voice typing stopped")
                 }
             }
         }

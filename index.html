@@ -2129,19 +2129,40 @@ async function indianOpenMessageFromNotification(messageId){
         if(!otherUid || !currentUid || (msg.senderId !== currentUid && msg.receiverId !== currentUid)) return false;
 
         let person = null;
-        for(let attempt=0; attempt<90 && !person; attempt++){
-            person = (peopleData || []).find(function(p){
+        const findNotificationPerson = function(){
+            return (peopleData || []).find(function(p){
                 let profileUid = String(p.firebaseUid || "");
                 if(!profileUid && typeof getFirestoreMessagePersonUid === "function"){
                     try { profileUid = String(getFirestoreMessagePersonUid(p.id) || ""); } catch(e) {}
                 }
                 return profileUid === otherUid || String(p.id) === otherUid;
             }) || null;
-            if(!person) await new Promise(function(resolve){setTimeout(resolve,500);});
+        };
+        person = findNotificationPerson();
+
+        // If the normal people list has not hydrated this contact, load the
+        // participant's public profile directly from Firestore and register it.
+        if(!person){
+            try {
+                const profileSnap = await getDoc(doc(firebaseDb, "publicProfiles", otherUid));
+                if(profileSnap.exists() && typeof window.addFirebasePeopleToIndian === "function"){
+                    window.addFirebasePeopleToIndian([Object.assign({}, profileSnap.data() || {}, {uid:otherUid})]);
+                    person = findNotificationPerson();
+                }
+            } catch(profileError) {
+                console.warn("Could not load notification chat profile directly", profileError);
+            }
+        }
+
+        // Allow the normal profile listener a short time to finish if the
+        // direct profile lookup did not return a usable contact.
+        for(let attempt=0; attempt<20 && !person; attempt++){
+            await new Promise(function(resolve){setTimeout(resolve,500);});
+            person = findNotificationPerson();
         }
         if(!person) {
             const status = document.getElementById("firebaseMessageStatus");
-            if(status) status.textContent = "Message notification received. The contact list is still loading; open Messages and try again.";
+            if(status) status.textContent = "Message notification received, but the sender profile could not be loaded. Open Messages and refresh the contact list.";
             return false;
         }
 

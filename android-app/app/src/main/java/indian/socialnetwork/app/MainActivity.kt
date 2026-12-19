@@ -346,25 +346,16 @@ class MainActivity : Activity() {
                 var status = target.status;
                 if (error && status) status.textContent = error;
                 if (text && field) {
-                  var prefix = target.partialPrefix;
-                  var suffix = target.partialSuffix;
-                  var spacer = target.partialSpacer || '';
-                  if (typeof prefix !== 'string' || typeof suffix !== 'string') {
-                    var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
-                    var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
-                    prefix = field.value.slice(0, start);
-                    suffix = field.value.slice(end);
-                    spacer = prefix && !/\s$/.test(prefix) ? ' ' : '';
-                  }
+                  var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
+                  var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
+                  var prefix = field.value.slice(0, start);
+                  var suffix = field.value.slice(end);
+                  var spacer = prefix && !/\s$/.test(prefix) ? ' ' : '';
                   field.value = prefix + spacer + text + suffix;
                   var position = (prefix + spacer + text).length;
-                  target.partialText = '';
-                  target.partialPrefix = null;
-                  target.partialSuffix = null;
-                  target.partialSpacer = '';
                   try { field.setSelectionRange(position, position); } catch (e) {}
+                  // Preserve TalkBack/NVDA focus; do not force a focus jump after dictation.
                   field.dispatchEvent(new Event('input', {bubbles:true}));
-                  field.focus();
                   if (typeof window.indianUpdateChatSendVisibility === 'function') window.indianUpdateChatSendVisibility();
                 }
                 if (error || (message && message.indexOf('Voice typing stopped') >= 0)) {
@@ -376,25 +367,7 @@ class MainActivity : Activity() {
                   }
                 }
               };
-              window.indianNativeVoiceTypingPartial = function(text) {
-                var target = window.__indianNativeVoiceTarget || {};
-                var field = target.field;
-                if (!field || !text) return;
-                if (typeof target.partialPrefix !== 'string' || typeof target.partialSuffix !== 'string') {
-                  var start = typeof field.selectionStart === 'number' ? field.selectionStart : field.value.length;
-                  var end = typeof field.selectionEnd === 'number' ? field.selectionEnd : field.value.length;
-                  target.partialPrefix = field.value.slice(0, start);
-                  target.partialSuffix = field.value.slice(end);
-                  target.partialSpacer = target.partialPrefix && !/\s$/.test(target.partialPrefix) ? ' ' : '';
-                }
-                target.partialText = text;
-                field.value = target.partialPrefix + target.partialSpacer + text + target.partialSuffix;
-                var position = (target.partialPrefix + target.partialSpacer + text).length;
-                try { field.setSelectionRange(position, position); } catch (e) {}
-                field.dispatchEvent(new Event('input', {bubbles:true}));
-                if (typeof window.indianUpdateChatSendVisibility === 'function') window.indianUpdateChatSendVisibility();
-              };
-              window.indianStartNativeVoiceForField = function(field, button, language, status) {
+partial JS callback              window.indianStartNativeVoiceForField = function(field, button, language, status) {
                 if (!field || !button) return;
                 if (window.__indianNativeVoiceTypingActive) {
                   window.location.href = 'indianvoice://stop';
@@ -402,8 +375,7 @@ class MainActivity : Activity() {
                 }
                 var chat = button.id === 'indianChatVoiceTypingButton';
                 window.__indianNativeVoiceTarget = {
-                  field:field,button:button,status:status,chat:chat,
-                  partialText:'',partialPrefix:null,partialSuffix:null,partialSpacer:''
+                  field:field,button:button,status:status,chat:chat
                 };
                 var lang = language && language.value ? language.value : 'hi-IN';
                 window.__indianNativeVoiceTypingActive = true;
@@ -476,9 +448,7 @@ class MainActivity : Activity() {
                 override fun onReadyForSpeech(params: Bundle?) {
                     playNativeVoiceCue(true)
                 }
-                override fun onBeginningOfSpeech() {
-                    armNativeVoiceSilenceTimeout()
-                }
+                override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() {
@@ -525,15 +495,14 @@ class MainActivity : Activity() {
                         if (voiceStopRequested) lastVoicePartialResult else ""
                     }
                     if (spoken.isNotBlank()) {
-                        notifyNativeVoiceTyping(spoken, "", "")
+                        notifyNativeVoiceTyping(spoken, "", "Voice typing stopped")
                     } else if (voiceStopRequested) {
-                        notifyNativeVoiceTyping("", "", "")
+                        notifyNativeVoiceTyping("", "", "Voice typing stopped")
                     } else {
-                        notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "")
+                        notifyNativeVoiceTyping("", "No speech was recognized. Tap the microphone and try again.", "Voice typing stopped")
                     }
                     voiceTypingActive = false
                     if (!voiceStopRequested) playNativeVoiceCue(false)
-                    notifyNativeVoiceTyping("", "", "Voice typing stopped")
                     releaseVoiceTypingRecognizer()
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -541,8 +510,8 @@ class MainActivity : Activity() {
                         ?.firstOrNull().orEmpty()
                     if (partial.isNotBlank() && voiceTypingActive && !voiceStopRequested) {
                         lastVoicePartialResult = partial
-                        notifyNativeVoiceTypingPartial(partial)
-                        armNativeVoiceSilenceTimeout()
+                        // Avoid sending interim text into the WebView repeatedly.
+                        // The final recognized text is inserted once in onResults().
                     }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -621,13 +590,6 @@ class MainActivity : Activity() {
             releaseVoiceTypingRecognizer()
             notifyNativeVoiceTyping("", "", "Voice typing stopped.")
         }
-    }
-
-    private fun notifyNativeVoiceTypingPartial(text: String) {
-        if (!::webView.isInitialized || isFinishing || isDestroyed) return
-        val script = "window.indianNativeVoiceTypingPartial && window.indianNativeVoiceTypingPartial(" +
-            JSONObject.quote(text) + ");"
-        webView.post { webView.evaluateJavascript(script, null) }
     }
 
     private fun notifyNativeVoiceTyping(text: String, error: String, message: String) {

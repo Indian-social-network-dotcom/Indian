@@ -2,9 +2,12 @@ package indian.socialnetwork.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
 import android.media.ToneGenerator
 import android.media.AudioManager
 import android.view.KeyEvent
@@ -241,7 +244,36 @@ class MainActivity : Activity() {
         }
 
         requestNotificationPermissionIfNeeded()
+        requestFullScreenCallAccessIfNeeded()
         authSyncHandler.post(oneSignalIdentitySync)
+    }
+
+    private fun requestFullScreenCallAccessIfNeeded() {
+        if (Build.VERSION.SDK_INT < 34) return
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.canUseFullScreenIntent()) return
+
+        val preferences = getSharedPreferences("indian_call_notifications", MODE_PRIVATE)
+        if (preferences.getBoolean("fullscreen_access_prompted", false)) return
+        preferences.edit().putBoolean("fullscreen_access_prompted", true).apply()
+
+        AlertDialog.Builder(this)
+            .setTitle("Allow full-screen incoming calls")
+            .setMessage("To show an incoming call page over the lock screen, allow Indian to use full-screen notifications on the next screen.")
+            .setPositiveButton("Open settings") { _, _ ->
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                } catch (_: Exception) {
+                    // The regular call notification remains available if this setting is unavailable.
+                }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
     }
 
     private fun launchAssistantPageAction(enabled: Boolean?) {

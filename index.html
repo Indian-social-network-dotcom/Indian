@@ -1057,7 +1057,7 @@ Explore places and their local communities.
     <button type="button" class="action" onclick="declineIndianIncomingCall()" aria-label="Decline incoming call" style="min-height:56px;min-width:140px;background:#c62828;color:#fff;border:2px solid #ef9a9a;">Decline Call</button>
   </div>
 </div>
-<div id="indianActiveCallPanel" role="dialog" aria-modal="true" aria-label="Indian full-screen call page" aria-labelledby="indianActiveCallTitle" tabindex="-1" onkeydown="indianCallDialogKeydown(event)" style="display:none;position:fixed;z-index:10050;inset:0;width:100%;height:100vh;height:100dvh;box-sizing:border-box;overflow:auto;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));background:#101820;color:#fff;">
+<div id="indianActiveCallPanel" role="main" aria-label="Indian Calling Page" aria-labelledby="indianActiveCallTitle" tabindex="-1" onkeydown="indianCallDialogKeydown(event)" style="display:none;position:fixed;z-index:10050;inset:0;width:100%;height:100vh;height:100dvh;box-sizing:border-box;overflow:auto;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(24px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));background:#101820;color:#fff;">
   <h2 id="indianActiveCallTitle" tabindex="-1" style="margin:0;font-size:1.5rem;text-align:center;">Indian Call</h2>
   <img id="indianCallPersonPhoto" alt="Other participant profile photo" hidden style="width:clamp(112px,25vw,190px);height:clamp(112px,25vw,190px);border-radius:50%;object-fit:cover;border:3px solid #fff;">
   <p id="indianCallPersonName" style="margin:0;font-size:1.35rem;font-weight:700;text-align:center;">Indian user</p>
@@ -1069,7 +1069,7 @@ Explore places and their local communities.
     <button type="button" class="action" id="indianCallMuteButton" onclick="indianToggleCallMute()" aria-label="Mute microphone" aria-pressed="false" style="min-height:52px;">Mute Microphone</button>
     <button type="button" class="action" id="indianCallSpeakerButton" onclick="indianToggleCallSpeaker()" aria-label="Speaker on or off" aria-pressed="true" style="min-height:52px;">Speaker On</button>
     <button type="button" class="action" id="indianCallCameraButton" onclick="indianToggleCallCamera()" aria-label="Turn camera off or on" aria-pressed="true" style="display:none;min-height:52px;">Camera Off</button>
-    <button type="button" class="action" onclick="endIndianCall()" aria-label="End call" style="min-height:52px;background:#c62828;color:#fff;border:2px solid #ef9a9a;">End Call</button>
+    <button type="button" class="action" id="indianCallEndButton" onclick="endIndianCall()" aria-label="End call" style="min-height:52px;background:#c62828;color:#fff;border:2px solid #ef9a9a;">End Call</button>
   </div>
 </div>
 
@@ -7060,6 +7060,11 @@ function indianUpdateCallControls(){
   const mute = $("indianCallMuteButton");
   const speaker = $("indianCallSpeakerButton");
   const camera = $("indianCallCameraButton");
+  const endButton = $("indianCallEndButton");
+  if(endButton){
+    endButton.textContent = call && call.waitingForAnswer ? "Cancel Call" : "End Call";
+    endButton.setAttribute("aria-label", call && call.waitingForAnswer ? "Cancel outgoing call before answer" : "End call");
+  }
   if(mute){
     mute.textContent = call && call.waitingForAnswer ? "Microphone Muted Until Answer" : (call && call.muted ? "Unmute Microphone" : "Mute Microphone");
     mute.setAttribute("aria-pressed", call && call.muted ? "true" : "false");
@@ -7111,6 +7116,8 @@ function showIndianCallPanel(message, videoMode){
   const personPhoto = $("indianCallPersonPhoto");
   const call = indianActiveCall;
   if(panel) panel.style.display = "flex";
+  if(typeof window.__indianCallPreviousTitle === "undefined") window.__indianCallPreviousTitle = document.title;
+  document.title = (videoMode ? "Video Calling" : "Voice Calling") + " • Indian";
   if(typeof window.__indianCallPreviousFocus === "undefined") window.__indianCallPreviousFocus = document.activeElement;
   if(title) title.textContent = videoMode ? "Indian Video Call" : "Indian Voice Call";
   if(personName) personName.textContent = call && call.remoteName ? call.remoteName : "Indian user";
@@ -7528,6 +7535,10 @@ function indianFinishActiveCall(message){
   if(panel) panel.style.display = "none";
   const previousFocus = window.__indianCallPreviousFocus;
   delete window.__indianCallPreviousFocus;
+  if(typeof window.__indianCallPreviousTitle !== "undefined"){
+    document.title = window.__indianCallPreviousTitle;
+    delete window.__indianCallPreviousTitle;
+  }
   if(previousFocus && previousFocus !== document.body && previousFocus.isConnected && typeof previousFocus.focus === "function"){
     try{ previousFocus.focus(); }catch(e){}
   }

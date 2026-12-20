@@ -7393,7 +7393,7 @@ async function indianCreatePeerConnection(call){
   });
   const turnData = await turnResponse.json().catch(function(){return {};});
   if(!turnResponse.ok || !Array.isArray(turnData.iceServers) || !turnData.iceServers.length){
-    throw new Error(turnData.error || "Free TURN relay is not configured. Add TURN_KEY_ID and TURN_KEY_API_TOKEN to the Cloudflare Worker secrets.");
+    throw new Error(turnData.error || "ExpressTURN is not configured. Add TURN_USERNAME and TURN_PASSWORD as secrets in the Cloudflare Worker.");
   }
   if(indianActiveCall !== call || call.cancelledLocally) return null;
   const pc = new RTCPeerConnection({

@@ -82,6 +82,7 @@ class MainActivity : Activity() {
         private const val REQUEST_NATIVE_VOICE_PERMISSION = 4105
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
         const val EXTRA_INCOMING_CALL_ID = "indian_incoming_call_id"
+        const val EXTRA_NOTIFICATION_MESSAGE_ID = "indian_notification_message_id"
         private const val INDIAN_SITE_URL = "https://indian-social-network-dotcom.github.io/Indian/"
         @Volatile private var pendingNotificationUrl: String? = null
         private var activeInstance: MainActivity? = null
@@ -250,7 +251,9 @@ class MainActivity : Activity() {
 
         setContentView(webView)
 
-        val notificationUrl = incomingCallUrlFromIntent(intent) ?: pendingNotificationUrl
+        val notificationUrl = incomingCallUrlFromIntent(intent)
+            ?: messageNotificationUrlFromIntent(intent)
+            ?: pendingNotificationUrl
         pendingNotificationUrl = null
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -303,7 +306,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val target = incomingCallUrlFromIntent(intent)
+        val target = incomingCallUrlFromIntent(intent) ?: messageNotificationUrlFromIntent(intent)
         if (target != null && isTrustedNotificationUrl(target)) {
             if (::webView.isInitialized && !isFinishing && !isDestroyed) {
                 webView.loadUrl(target)
@@ -318,6 +321,15 @@ class MainActivity : Activity() {
             ?.takeIf { it.isNotBlank() } ?: return null
         return Uri.parse(INDIAN_SITE_URL).buildUpon()
             .appendQueryParameter("indianCallId", callId)
+            .build()
+            .toString()
+    }
+
+    private fun messageNotificationUrlFromIntent(intent: Intent?): String? {
+        val messageId = intent?.getStringExtra(EXTRA_NOTIFICATION_MESSAGE_ID)
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return Uri.parse(INDIAN_SITE_URL).buildUpon()
+            .appendQueryParameter("indianMessageId", messageId)
             .build()
             .toString()
     }

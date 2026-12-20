@@ -145,6 +145,11 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                // Fetch the current GitHub Pages call experience after an app update.
+                // Re-enable normal caching after the main document has loaded.
+                if (url?.startsWith("https://$INDIAN_HOST/Indian") == true) {
+                    view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                }
                 syncAssistantStateToPage()
                 installNativeVoiceTypingBridge()
             }
@@ -237,7 +242,11 @@ class MainActivity : Activity() {
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
             userAgentString = "${WebSettings.getDefaultUserAgent(this@MainActivity)} IndianAndroidApp"
+            // Avoid loading an old cached call script after the website has been updated.
+            cacheMode = WebSettings.LOAD_NO_CACHE
         }
+        // Clear only WebView's HTTP resource cache; keep cookies and website login data.
+        webView.clearCache(false)
 
         setContentView(webView)
 

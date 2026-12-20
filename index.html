@@ -7409,6 +7409,8 @@ async function indianCreatePeerConnection(call){
     iceTransportPolicy:"all"
   });
   call.pc = pc;
+  call.turnServerConfigured = true;
+  call.iceDiagnostics = {relay:0, srflx:0, host:0, errors:[]};
   if(call.localStream) call.localStream.getTracks().forEach(function(track){pc.addTrack(track, call.localStream);});
   pc.ontrack = function(event){
     if(event.streams && event.streams[0]) call.remoteStream = event.streams[0];
@@ -7423,21 +7425,37 @@ async function indianCreatePeerConnection(call){
     if(mediaElement && typeof mediaElement.play === "function") mediaElement.play().catch(function(){indianSetCallStatusForBoth("Call connected. Press Play on the remote media player if audio does not start automatically.");});
   };
   pc.onicecandidate = function(event){
-    if(!event.candidate || !firebaseDb || !call.id) return;
+    if(!event.candidate){
+      console.info("Indian ICE gathering completed:", call.iceDiagnostics);
+      return;
+    }
+    const candidateType = event.candidate.type ||
+      ((String(event.candidate.candidate || "").match(/ typ (host|srflx|prflx|relay)(?: |$)/) || [])[1]) || "unknown";
+    if(Object.prototype.hasOwnProperty.call(call.iceDiagnostics, candidateType)){
+      call.iceDiagnostics[candidateType] += 1;
+    }
+    if(candidateType === "relay"){
+      console.info("Indian TURN relay candidate received.");
+    }
+    if(!firebaseDb || !call.id) return;
     const side = call.role === "caller" ? "callerCandidates" : "calleeCandidates";
     addDoc(collection(firebaseDb, "calls", call.id, side), event.candidate.toJSON()).catch(function(error){
       setIndianCallStatus("Network candidate could not be saved. Check the Firestore calls rules: " + sanitizePlainText(error.message,160));
     });
   };
   pc.onicecandidateerror = function(event){
-    console.warn("Indian direct-call STUN candidate error:", {
-      url:event.url, code:event.errorCode, text:event.errorText
-    });
+    const detail = {
+      url:String(event.url || "").slice(0,180),
+      code:Number(event.errorCode || 0),
+      text:String(event.errorText || "").slice(0,180)
+    };
+    call.iceDiagnostics.errors.push(detail);
+    console.warn("Indian ICE server candidate error:", detail);
   };
   pc.onconnectionstatechange = function(){
     if(pc.connectionState === "connected"){
       indianStopCallTone();
-      indianSetCallStatusForBoth("Call connected directly between devices. Keep this page open during the call.");
+      indianSetCallStatusForBoth("Call connected. Keep this page open during the call.");
       pc.getStats().then(function(stats){
         let selectedPair = null;
         stats.forEach(function(report){
@@ -7447,7 +7465,7 @@ async function indianCreatePeerConnection(call){
         if(selectedPair){
           const local = stats.get(selectedPair.localCandidateId);
           const remote = stats.get(selectedPair.remoteCandidateId);
-          console.info("Indian direct P2P path:", {
+          console.info("Indian selected ICE path:", {
             localCandidateType:local && local.candidateType,
             remoteCandidateType:remote && remote.candidateType,
             protocol:selectedPair.protocol
@@ -7455,9 +7473,30 @@ async function indianCreatePeerConnection(call){
         }
       }).catch(function(error){console.warn("Indian call path diagnostics unavailable",error);});
     }
-    else if(pc.connectionState === "connecting") indianSetCallStatusForBoth("Trying to connect the two devices directly…");
-    else if(pc.connectionState === "failed") indianSetCallStatusForBoth("Direct connection failed. This Wi-Fi or mobile network may block peer-to-peer calls. No TURN relay is configured.");
-    else if(pc.connectionState === "disconnected") indianSetCallStatusForBoth("Call temporarily disconnected. Checking the direct connection…");
+    else if(pc.connectionState === "connecting") indianSetCallStatusForBoth("Connecting the call using direct or relay network paths…");
+    else if(pc.connectionState === "failed"){
+      pc.getStats().then(function(stats){
+        let relayCandidates = 0;
+        stats.forEach(function(report){
+          if(report.type === "local-candidate" && report.candidateType === "relay") relayCandidates += 1;
+        });
+        const errorCode = call.iceDiagnostics.errors.length
+          ? call.iceDiagnostics.errors[call.iceDiagnostics.errors.length - 1].code : 0;
+        console.warn("Indian call connection failed; TURN diagnostics:", {
+          relayCandidates:relayCandidates,
+          gathered:call.iceDiagnostics,
+          lastIceErrorCode:errorCode
+        });
+        if(relayCandidates > 0 || call.iceDiagnostics.relay > 0){
+          indianSetCallStatusForBoth("Relay server was reached, but the two devices could not complete the call. Checking call-network signaling.");
+        }else{
+          indianSetCallStatusForBoth("No TURN relay candidate was received. ExpressTURN credentials or network access to its relay ports may be failing.");
+        }
+      }).catch(function(){
+        indianSetCallStatusForBoth("Call connection failed. TURN relay candidates were not confirmed; check the free ExpressTURN connection.");
+      });
+    }
+    else if(pc.connectionState === "disconnected") indianSetCallStatusForBoth("Call temporarily disconnected. Checking the network path…");
   };
   return pc;
 }

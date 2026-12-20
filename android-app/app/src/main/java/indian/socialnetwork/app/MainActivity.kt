@@ -81,6 +81,9 @@ class MainActivity : Activity() {
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
         private const val REQUEST_NATIVE_VOICE_PERMISSION = 4105
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
+        const val EXTRA_INCOMING_CALL_ID = "indian_incoming_call_id"
+        const val EXTRA_NOTIFICATION_MESSAGE_ID = "indian_notification_message_id"
+        private const val INDIAN_SITE_URL = "https://indian-social-network-dotcom.github.io/Indian/"
         @Volatile private var pendingNotificationUrl: String? = null
         private var activeInstance: MainActivity? = null
 
@@ -95,6 +98,19 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeInstance = this
+
+        if (!intent.getStringExtra(EXTRA_INCOMING_CALL_ID).isNullOrBlank()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(
+                    android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                        android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                )
+            }
+        }
 
         webView = WebView(this)
         webView.webViewClient = object : WebViewClient() {
@@ -130,6 +146,11 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                // Fetch the current GitHub Pages call experience after an app update.
+                // Re-enable normal caching after the main document has loaded.
+                if (url?.startsWith("https://$INDIAN_HOST/Indian") == true) {
+                    view?.settings?.cacheMode = WebSettings.LOAD_DEFAULT
+                }
                 syncAssistantStateToPage()
                 installNativeVoiceTypingBridge()
             }
@@ -222,11 +243,17 @@ class MainActivity : Activity() {
             setGeolocationEnabled(true)
             mediaPlaybackRequiresUserGesture = true
             userAgentString = "${WebSettings.getDefaultUserAgent(this@MainActivity)} IndianAndroidApp"
+            // Avoid loading an old cached call script after the website has been updated.
+            cacheMode = WebSettings.LOAD_NO_CACHE
         }
+        // Clear only WebView's HTTP resource cache; keep cookies and website login data.
+        webView.clearCache(false)
 
         setContentView(webView)
 
-        val notificationUrl = pendingNotificationUrl
+        val notificationUrl = incomingCallUrlFromIntent(intent)
+            ?: messageNotificationUrlFromIntent(intent)
+            ?: pendingNotificationUrl
         pendingNotificationUrl = null
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
@@ -274,6 +301,37 @@ class MainActivity : Activity() {
         super.onResume()
         syncAssistantStateToPage()
         consumePendingNotificationUrl()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val target = incomingCallUrlFromIntent(intent) ?: messageNotificationUrlFromIntent(intent)
+        if (target != null && isTrustedNotificationUrl(target)) {
+            if (::webView.isInitialized && !isFinishing && !isDestroyed) {
+                webView.loadUrl(target)
+            } else {
+                pendingNotificationUrl = target
+            }
+        }
+    }
+
+    private fun incomingCallUrlFromIntent(intent: Intent?): String? {
+        val callId = intent?.getStringExtra(EXTRA_INCOMING_CALL_ID)
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return Uri.parse(INDIAN_SITE_URL).buildUpon()
+            .appendQueryParameter("indianCallId", callId)
+            .build()
+            .toString()
+    }
+
+    private fun messageNotificationUrlFromIntent(intent: Intent?): String? {
+        val messageId = intent?.getStringExtra(EXTRA_NOTIFICATION_MESSAGE_ID)
+            ?.takeIf { it.isNotBlank() } ?: return null
+        return Uri.parse(INDIAN_SITE_URL).buildUpon()
+            .appendQueryParameter("indianMessageId", messageId)
+            .build()
+            .toString()
     }
 
     private fun isTrustedNotificationUrl(url: String): Boolean {

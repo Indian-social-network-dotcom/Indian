@@ -24,7 +24,7 @@ class IncomingCallNotificationServiceExtension : INotificationServiceExtension {
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
-            data = Uri.parse("indian://incoming-call/$callId")
+            this.data = Uri.parse("indian://incoming-call/$callId")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP

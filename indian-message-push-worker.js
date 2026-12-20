@@ -617,7 +617,7 @@ export default {
 
     // A harmless GET status response is useful for opening/testing the Worker URL directly.
     if (request.method === "GET") {
-      return json({ service: "indian-message-push", status: "ready", configured: !!(env.FIREBASE_WEB_API_KEY && env.ONESIGNAL_REST_API_KEY), turnConfigured: !!(env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN) }, 200, origin);
+      return json({ service: "indian-message-push", status: "ready", configured: !!(env.FIREBASE_WEB_API_KEY && env.ONESIGNAL_REST_API_KEY), turnConfigured: !!(env.TURN_USERNAME && env.TURN_PASSWORD) }, 200, origin);
     }
     if (request.method === "OPTIONS") {
       if (origin !== ALLOWED_ORIGIN) return new Response(null, { status: 403 });
@@ -654,26 +654,31 @@ export default {
     if (action) {
       try {
         if (action === "getTurnCredentials") {
-          if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
-            return json({ error: "Free Cloudflare TURN is not configured. Add TURN_KEY_ID and TURN_KEY_API_TOKEN as Worker secrets." }, 503, origin);
+          // ExpressTURN free-tier long-term credentials are stored only as Worker secrets.
+          // The authenticated browser receives them only because RTCPeerConnection needs
+          // username/credential to authenticate with the TURN relay.
+          if (!env.TURN_USERNAME || !env.TURN_PASSWORD) {
+            return json({ error: "ExpressTURN is not configured. Add TURN_USERNAME and TURN_PASSWORD as Worker secrets." }, 503, origin);
           }
-          const turnResponse = await fetch(
-            "https://rtc.live.cloudflare.com/v1/turn/keys/" + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/generate-ice-servers",
-            {
-              method: "POST",
-              headers: {
-                "Authorization": "Bearer " + env.TURN_KEY_API_TOKEN,
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({ ttl: 86400 })
-            }
-          );
-          const turnData = await turnResponse.json().catch(() => ({}));
-          if (!turnResponse.ok || !Array.isArray(turnData.iceServers) || !turnData.iceServers.length) {
-            console.error("Cloudflare TURN credential request failed:", turnResponse.status);
-            return json({ error: "Cloudflare TURN could not create temporary call credentials (" + turnResponse.status + ")." }, 502, origin);
+          const username = String(env.TURN_USERNAME).trim();
+          const credential = String(env.TURN_PASSWORD);
+          if (!username || !credential) {
+            return json({ error: "ExpressTURN credentials are empty. Check TURN_USERNAME and TURN_PASSWORD Worker secrets." }, 503, origin);
           }
-          return json({ success: true, iceServers: turnData.iceServers }, 200, origin);
+          return json({
+            success: true,
+            iceServers: [
+              { urls: "stun:stun.expressturn.com:3478" },
+              {
+                urls: [
+                  "turn:free.expressturn.com:3478?transport=udp",
+                  "turn:free.expressturn.com:3478?transport=tcp"
+                ],
+                username: username,
+                credential: credential
+              }
+            ]
+          }, 200, origin);
         }
 if (action === "leaveUnfundedStarChallenge") {
           const roomId = typeof body.roomId === "string" ? body.roomId.trim().toUpperCase() : "";

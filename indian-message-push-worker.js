@@ -670,9 +670,15 @@ export default {
             iceServers: [
               { urls: "stun:stun.expressturn.com:3478" },
               {
+                // Try the normal TURN port first, then firewall-friendly ports.
+                // ExpressTURN documents TCP/UDP support on 3478, 80, and 443.
                 urls: [
                   "turn:free.expressturn.com:3478?transport=udp",
-                  "turn:free.expressturn.com:3478?transport=tcp"
+                  "turn:free.expressturn.com:3478?transport=tcp",
+                  "turn:free.expressturn.com:80?transport=udp",
+                  "turn:free.expressturn.com:80?transport=tcp",
+                  "turn:free.expressturn.com:443?transport=udp",
+                  "turn:free.expressturn.com:443?transport=tcp"
                 ],
                 username: username,
                 credential: credential

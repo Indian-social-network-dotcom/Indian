@@ -81,6 +81,7 @@ class MainActivity : Activity() {
         private const val REQUEST_WEB_GEOLOCATION_PERMISSION = 4104
         private const val REQUEST_NATIVE_VOICE_PERMISSION = 4105
         private const val INDIAN_HOST = "indian-social-network-dotcom.github.io"
+        const val EXTRA_NOTIFICATION_URL = "indian.notification.url"
         @Volatile private var pendingNotificationUrl: String? = null
         private var activeInstance: MainActivity? = null
 
@@ -95,6 +96,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeInstance = this
+        intent.getStringExtra(EXTRA_NOTIFICATION_URL)?.let { pendingNotificationUrl = it }
 
         webView = WebView(this)
         webView.webViewClient = object : WebViewClient() {
@@ -268,6 +270,12 @@ class MainActivity : Activity() {
                 "window.indianAssistantNativeState($enabled, $floating);",
             null
         )
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_NOTIFICATION_URL)?.let { handleNotificationClick(it) }
     }
 
     override fun onResume() {

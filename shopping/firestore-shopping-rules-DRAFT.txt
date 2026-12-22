@@ -1,0 +1,108 @@
+// REVIEW DRAFT ONLY — DO NOT PUBLISH without emulator tests and security review.
+// Paste these match blocks INSIDE service cloud.firestore { match /databases/{database}/documents { ... } }.
+// IMPORTANT: This draft deliberately blocks order creation. A trusted server/Cloud Function
+// must verify product prices, stock, seller ownership, delivery charges and totals before orders
+// can be enabled. Client-supplied prices/totals are not trustworthy.
+
+function shoppingSignedIn() { return request.auth != null; }
+function validShopFields(d) {
+  return d.name is string && d.name.size() >= 2 && d.name.size() <= 80
+    && d.category is string && d.category.size() <= 60
+    && d.country is string && d.country.size() <= 60
+    && d.city is string && d.city.size() <= 80
+    && d.address is string && d.address.size() <= 240
+    && d.description is string && d.description.size() <= 500
+    && d.pickup is bool && d.delivery is bool
+    && d.deliveryCharge is number && d.deliveryCharge >= 0 && d.deliveryCharge <= 100000
+    && d.currency == 'INR'
+    && d.active is bool
+    && (!('shopPhotoUrl' in d) || (d.shopPhotoUrl is string && d.shopPhotoUrl.size() <= 2048))
+    && (!('bannerUrl' in d) || (d.bannerUrl is string && d.bannerUrl.size() <= 2048));
+}
+function validProductFields(d) {
+  return d.name is string && d.name.size() >= 1 && d.name.size() <= 100
+    && d.price is number && d.price > 0 && d.price <= 100000000
+    && d.quantity is number && d.quantity >= 0 && d.quantity <= 1000000
+    && d.unit is string && d.unit.size() <= 30
+    && d.description is string && d.description.size() <= 500
+    && d.currency == 'INR' && d.active is bool
+    && d.photoUrl is string && d.photoUrl.size() <= 2048;
+}
+
+match /shops/{shopId} {
+  allow get, list: if shoppingSignedIn()
+    && (resource.data.active == true || resource.data.ownerUid == request.auth.uid);
+
+  allow create: if shoppingSignedIn()
+    && request.resource.data.keys().hasOnly([
+      'ownerUid','ownerName','name','category','country','city','address','description',
+      'shopPhotoUrl','bannerUrl','pickup','delivery','deliveryCharge','currency',
+      'active','createdAt','updatedAt'
+    ])
+    && request.resource.data.ownerUid == request.auth.uid
+    && request.resource.data.ownerName is string
+    && request.resource.data.ownerName.size() <= 120
+    && validShopFields(request.resource.data);
+
+  allow update: if shoppingSignedIn()
+    && resource.data.ownerUid == request.auth.uid
+    && request.resource.data.ownerUid == resource.data.ownerUid
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      'name','category','country','city','address','description','shopPhotoUrl',
+      'bannerUrl','pickup','delivery','deliveryCharge','active','updatedAt'
+    ])
+    && validShopFields(request.resource.data);
+
+  // Shop deletion is disabled to avoid orphaned products/orders.
+  allow delete: if false;
+}
+
+match /products/{productId} {
+  allow get, list: if shoppingSignedIn()
+    && (resource.data.active == true || resource.data.ownerUid == request.auth.uid);
+
+  allow create: if shoppingSignedIn()
+    && request.resource.data.keys().hasOnly([
+      'shopId','ownerUid','name','price','unit','quantity','description','photoUrl',
+      'currency','active','createdAt','updatedAt'
+    ])
+    && request.resource.data.ownerUid == request.auth.uid
+    && request.resource.data.shopId is string
+    && exists(/databases/$(database)/documents/shops/$(request.resource.data.shopId))
+    && get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.ownerUid == request.auth.uid
+    && validProductFields(request.resource.data);
+
+  allow update: if shoppingSignedIn()
+    && resource.data.ownerUid == request.auth.uid
+    && request.resource.data.ownerUid == resource.data.ownerUid
+    && request.resource.data.shopId == resource.data.shopId
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+      'name','price','unit','quantity','description','photoUrl','active','updatedAt'
+    ])
+    && validProductFields(request.resource.data);
+
+  allow delete: if false;
+}
+
+match /shoppingOrders/{orderId} {
+  // Orders must be created by a trusted backend after checking current product data.
+  allow create: if false;
+
+  allow get, list: if shoppingSignedIn()
+    && (resource.data.buyerUid == request.auth.uid
+      || resource.data.sellerUid == request.auth.uid);
+
+  allow update: if shoppingSignedIn()
+    && resource.data.sellerUid == request.auth.uid
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+    && (
+      (resource.data.status == 'requested'
+        && request.resource.data.status in ['accepted','rejected'])
+      || (resource.data.status == 'accepted'
+        && request.resource.data.status == 'ready')
+      || (resource.data.status == 'ready'
+        && request.resource.data.status == 'completed')
+    );
+
+  allow delete: if false;
+}

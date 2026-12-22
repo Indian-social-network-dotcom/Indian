@@ -1,0 +1,57 @@
+// REVIEW DRAFT ONLY — DO NOT PUBLISH without emulator tests and security review.
+// Add these match blocks inside service cloud.firestore { match /databases/{database}/documents { ... } }
+// This draft is intentionally separate from the live firestore.rules file.
+function shoppingSignedIn() { return request.auth != null; }
+match /shops/{shopId} {
+  allow read: if shoppingSignedIn() && resource.data.active == true;
+  allow create: if shoppingSignedIn()
+    && request.resource.data.ownerUid == request.auth.uid
+    && request.resource.data.name is string
+    && request.resource.data.name.size() >= 2
+    && request.resource.data.name.size() <= 80
+    && request.resource.data.keys().hasOnly(['ownerUid','ownerName','name','category','country','city','address','description','pickup','delivery','deliveryCharge','currency','active','createdAt','updatedAt']);
+  allow update: if shoppingSignedIn()
+    && resource.data.ownerUid == request.auth.uid
+    && request.resource.data.ownerUid == resource.data.ownerUid
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','category','country','city','address','description','pickup','delivery','deliveryCharge','active','updatedAt']);
+  allow delete: if shoppingSignedIn() && resource.data.ownerUid == request.auth.uid;
+}
+match /products/{productId} {
+  allow read: if shoppingSignedIn() && resource.data.active == true;
+  allow create: if shoppingSignedIn()
+    && request.resource.data.ownerUid == request.auth.uid
+    && request.resource.data.shopId is string
+    && exists(/databases/$(database)/documents/shops/$(request.resource.data.shopId))
+    && get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.ownerUid == request.auth.uid
+    && request.resource.data.name is string
+    && request.resource.data.name.size() >= 1
+    && request.resource.data.name.size() <= 100
+    && request.resource.data.price is number
+    && request.resource.data.price > 0
+    && request.resource.data.quantity is number
+    && request.resource.data.quantity >= 0
+    && request.resource.data.keys().hasOnly(['shopId','ownerUid','name','price','unit','quantity','description','photoUrl','currency','active','createdAt','updatedAt']);
+  allow update, delete: if shoppingSignedIn() && resource.data.ownerUid == request.auth.uid;
+}
+match /shoppingOrders/{orderId} {
+  allow create: if shoppingSignedIn()
+    && request.resource.data.buyerUid == request.auth.uid
+    && request.resource.data.sellerUid is string
+    && request.resource.data.shopId is string
+    && exists(/databases/$(database)/documents/shops/$(request.resource.data.shopId))
+    && get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.ownerUid == request.resource.data.sellerUid
+    && request.resource.data.status == 'requested'
+    && request.resource.data.items is list
+    && request.resource.data.items.size() > 0
+    && request.resource.data.items.size() <= 50
+    && request.resource.data.total is number
+    && request.resource.data.total >= 0
+    && request.resource.data.keys().hasOnly(['shopId','sellerUid','buyerUid','buyerName','items','subtotal','deliveryCharge','total','currency','fulfilment','deliveryAddress','status','createdAt','updatedAt']);
+  allow read: if shoppingSignedIn()
+    && (resource.data.buyerUid == request.auth.uid || resource.data.sellerUid == request.auth.uid);
+  allow update: if shoppingSignedIn()
+    && resource.data.sellerUid == request.auth.uid
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+    && request.resource.data.status in ['accepted','rejected','ready','completed'];
+  allow delete: if false;
+}

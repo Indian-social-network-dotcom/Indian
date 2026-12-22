@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#174b35">
+<title>Shopping — Indian</title>
+<link rel="stylesheet" href="./shopping/shopping.css">
+</head>
+<body>
+<header class="shop-header"><a href="../index.html" aria-label="Back to Indian">← Indian</a><div><h1>Shopping</h1><p>Discover local shops. Buy from people nearby.</p></div><span id="shop-user-status" role="status">Checking sign-in…</span></header>
+<main>
+<section class="shop-intro"><h2>Shop local. Sell anywhere.</h2><p>Create a shop, list products, and let customers request pickup or home delivery.</p></section>
+<div id="shop-auth-note" class="notice" role="status">Please sign in to your Indian account to use Shopping.</div>
+<nav class="shop-tabs" aria-label="Shopping sections">
+<button data-tab="explore" class="active">Explore shops</button><button data-tab="myshop">My shop</button><button data-tab="orders">My orders</button><button data-tab="cart">Cart <span id="cart-count">0</span></button>
+</nav>
+<section id="tab-explore" class="tab-panel">
+<div class="section-heading"><div><h2>Shops near you</h2><p>Browse shops and their products.</p></div><input id="shop-search" type="search" placeholder="Search shops or products" aria-label="Search shops or products"></div>
+<div id="shop-list" class="shop-grid" aria-live="polite"><p>Loading shops…</p></div>
+<div id="product-results"></div>
+</section>
+<section id="tab-myshop" class="tab-panel" hidden>
+<div id="my-shop-area"><h2>Create your shop</h2><form id="create-shop-form" class="form-grid">
+<label>Shop name<input name="name" maxlength="80" required></label><label>Shop category<select name="category" required><option value="">Choose category</option><option>Grocery</option><option>Clothing</option><option>Electronics</option><option>Books</option><option>Handmade</option><option>Food</option><option>Farm produce</option><option>Other</option></select></label>
+<label>Country<input name="country" value="India" maxlength="60" required></label><label>City<input name="city" maxlength="80" required></label><label class="wide">Shop address<input name="address" maxlength="240" required></label><label class="wide">About your shop<textarea name="description" maxlength="500" rows="3"></textarea></label>
+<label><input type="checkbox" name="pickup" checked> Customer pickup available</label><label><input type="checkbox" name="delivery"> Home delivery available</label><label>Delivery charge<input name="deliveryCharge" type="number" min="0" step="0.01" value="0"></label>
+<button class="primary" type="submit">Create my shop</button></form><p id="shop-form-status" role="status"></p></div>
+<div id="my-products-area" hidden><div class="section-heading"><h2 id="my-shop-title">My shop</h2><button id="add-product-toggle" class="primary">Add product</button></div>
+<form id="add-product-form" class="form-grid" hidden><label>Product name<input name="name" maxlength="100" required></label><label>Price<input name="price" type="number" min="0.01" step="0.01" required></label><label>Unit<input name="unit" maxlength="30" placeholder="piece, kg, litre"></label><label>Quantity available<input name="quantity" type="number" min="0" step="1" value="1" required></label><label class="wide">Description<textarea name="description" maxlength="500" rows="2"></textarea></label><label class="wide">Product photo (JPG, PNG or WebP, max 10 MB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><button class="primary" type="submit">Save product</button></form><p id="product-form-status" role="status"></p><div id="my-product-list" class="product-grid"></div>
+<h2>Incoming shop orders</h2><div id="incoming-orders"></div></div>
+</section>
+<section id="tab-orders" class="tab-panel" hidden><h2>My orders</h2><div id="my-orders"></div></section>
+<section id="tab-cart" class="tab-panel" hidden><h2>Your cart</h2><div id="cart-items"></div><div id="checkout-area"></div></section>
+</main>
+<footer>Indian Shopping — early working preview. Orders are requests; payment is arranged directly with the shop.</footer>
+<script type="module" src="./shopping/shopping.js"></script>
+</body></html>

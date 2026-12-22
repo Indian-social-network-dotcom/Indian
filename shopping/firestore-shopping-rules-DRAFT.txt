@@ -9,11 +9,11 @@ match /shops/{shopId} {
     && request.resource.data.name is string
     && request.resource.data.name.size() >= 2
     && request.resource.data.name.size() <= 80
-    && request.resource.data.keys().hasOnly(['ownerUid','ownerName','name','category','country','city','address','description','pickup','delivery','deliveryCharge','currency','active','createdAt','updatedAt']);
+    && request.resource.data.keys().hasOnly(['ownerUid','ownerName','name','category','country','city','address','description','shopPhotoUrl','bannerUrl','pickup','delivery','deliveryCharge','currency','active','createdAt','updatedAt']);
   allow update: if shoppingSignedIn()
     && resource.data.ownerUid == request.auth.uid
     && request.resource.data.ownerUid == resource.data.ownerUid
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','category','country','city','address','description','pickup','delivery','deliveryCharge','active','updatedAt']);
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','category','country','city','address','description','shopPhotoUrl','bannerUrl','pickup','delivery','deliveryCharge','active','updatedAt']);
   allow delete: if shoppingSignedIn() && resource.data.ownerUid == request.auth.uid;
 }
 match /products/{productId} {

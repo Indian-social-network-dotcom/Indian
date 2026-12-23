@@ -18,7 +18,7 @@ class NeckbandAccessibilityService : AccessibilityService() {
     private val longPressTasks = mutableMapOf<KeyKind, Runnable>()
     private val longTriggered = mutableSetOf<KeyKind>()
 
-    private enum class KeyKind { VOLUME_UP, VOLUME_DOWN, PLAY_PAUSE }
+    private enum class KeyKind { NEXT, PREVIOUS, PLAY_PAUSE }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -42,14 +42,24 @@ class NeckbandAccessibilityService : AccessibilityService() {
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val kind = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> KeyKind.VOLUME_UP
-            KeyEvent.KEYCODE_VOLUME_DOWN -> KeyKind.VOLUME_DOWN
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_MEDIA_NEXT -> KeyKind.NEXT
+
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyKind.PREVIOUS
+
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
             KeyEvent.KEYCODE_HEADSETHOOK -> KeyKind.PLAY_PAUSE
-            else -> return false
+
+            else -> {
+                saveKeyEvent(event, "UNMAPPED")
+                return false
+            }
         }
 
-        saveKeyEvent(event, kind)
+        saveKeyEvent(event, kind.name)
 
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
@@ -89,35 +99,36 @@ class NeckbandAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun saveKeyEvent(event: KeyEvent, kind: KeyKind) {
+    private fun saveKeyEvent(event: KeyEvent, mappedAs: String) {
         val action = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP"
-        val description = "${kind.name}, $action, device ${event.deviceId}"
+        val keyName = KeyEvent.keyCodeToString(event.keyCode)
+        val description = "$mappedAs: $keyName, $action, repeat ${event.repeatCount}, device ${event.deviceId}"
         getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
             .edit().putString("last_key_event", description).apply()
     }
 
     private fun performSingleAction(kind: KeyKind) {
         when (kind) {
-            KeyKind.VOLUME_UP -> moveAccessibilityFocus(forward = true)
-            KeyKind.VOLUME_DOWN -> moveAccessibilityFocus(forward = false)
+            KeyKind.NEXT -> moveAccessibilityFocus(forward = true)
+            KeyKind.PREVIOUS -> moveAccessibilityFocus(forward = false)
             KeyKind.PLAY_PAUSE -> activateFocusedNode()
         }
     }
 
     private fun performDoubleAction(kind: KeyKind) {
         when (kind) {
-            KeyKind.VOLUME_UP -> performGlobalAction(GLOBAL_ACTION_BACK)
-            KeyKind.VOLUME_DOWN -> performGlobalAction(GLOBAL_ACTION_HOME)
+            KeyKind.NEXT -> performGlobalAction(GLOBAL_ACTION_BACK)
+            KeyKind.PREVIOUS -> performGlobalAction(GLOBAL_ACTION_HOME)
             KeyKind.PLAY_PAUSE -> dispatchMediaPlayPause()
         }
     }
 
     private fun performLongAction(kind: KeyKind) {
         when (kind) {
-            KeyKind.VOLUME_UP -> audioManager.adjustStreamVolume(
+            KeyKind.NEXT -> audioManager.adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0
             )
-            KeyKind.VOLUME_DOWN -> audioManager.adjustStreamVolume(
+            KeyKind.PREVIOUS -> audioManager.adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0
             )
             KeyKind.PLAY_PAUSE -> selectFocusedNode()
@@ -153,7 +164,10 @@ class NeckbandAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo,
         output: MutableList<AccessibilityNodeInfo>
     ) {
-        if (node.isVisibleToUser && (node.isFocusable || node.isClickable || !node.text.isNullOrBlank())) {
+        if (node.isVisibleToUser &&
+            (node.isFocusable || node.isClickable || !node.text.isNullOrBlank() ||
+                !node.contentDescription.isNullOrBlank())
+        ) {
             output.add(AccessibilityNodeInfo.obtain(node))
         }
         for (index in 0 until node.childCount) {

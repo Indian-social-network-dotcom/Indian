@@ -88,6 +88,7 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked ->
                 diagnostics.edit().putBoolean("shortcuts_enabled", checked).commit()
                 text = if (checked) "Neckband shortcuts ON" else "Neckband shortcuts OFF"
+                sendBroadcast(Intent("com.aabhas.vision.UPDATE_SHORTCUTS").setPackage(packageName))
                 refreshStatus()
             }
         }
@@ -178,32 +179,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun hasOtherKeyFilteringService(): Boolean {
-        val expectedClass = NeckbandAccessibilityService::class.java.name
-        val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
-        return manager
-            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { service ->
-                val info = service.resolveInfo?.serviceInfo
-                val isThisService = info?.packageName == packageName && info?.name == expectedClass
-                !isThisService &&
-                    (service.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
-            }
-    }
-
     private fun refreshStatus() {
         if (!::statusText.isInitialized) return
 
         val enabled = isAccessibilityServiceEnabled()
         val connection = diagnostics.getString("service_state", "not_connected")
         val shortcutsOn = diagnostics.getBoolean("shortcuts_enabled", true)
-        val anotherKeyFilter = hasOtherKeyFilteringService()
 
         statusText.text = when {
             !enabled -> "Android Accessibility service: OFF. Enable Aabhas Vision in Android settings."
-            connection == "connected" && anotherKeyFilter -> "Aabhas Vision is connected, but another enabled Accessibility service may already be filtering key events. Android allows only one key-filtering service at a time."
-            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Neckband shortcuts: ON."
-            connection == "connected" -> "Android Accessibility service: ON and connected. Neckband shortcuts: OFF in this app."
+            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Aabhas Vision MediaSession remote-volume control: ON. Volume button commands are in test mode."
+            connection == "connected" -> "Android Accessibility service: ON and connected. Neckband shortcuts: OFF in this app. Normal volume control is released."
             else -> "Android reports the service enabled, but connection is not confirmed."
         }
 

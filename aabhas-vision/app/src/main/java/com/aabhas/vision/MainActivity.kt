@@ -6,6 +6,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.accessibility.AccessibilityManager
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -72,6 +74,9 @@ class MainActivity : Activity() {
         addLine("Double press: Play or pause media", 17f)
         addLine("Long press: Select focused item", 17f, bottom = 24)
 
+        addLine("DIAGNOSTICS", 21f, bottom = 8, bold = true, heading = true)
+        addLine("The service status below is information, not a switch. Use the refresh button to check it again.", 16f, bottom = 8)
+
         statusText = TextView(this).apply {
             textSize = 17f
             setPadding(0, dp(12), 0, dp(12))
@@ -89,6 +94,13 @@ class MainActivity : Activity() {
             if (android.os.Build.VERSION.SDK_INT >= 28) isScreenReaderFocusable = true
         }
         content.addView(lastEventText)
+
+        val refreshButton = Button(this).apply {
+            text = "Refresh status and neckband test"
+            contentDescription = "Refresh Aabhas Vision service status and last neckband button event"
+            setOnClickListener { refreshStatus() }
+        }
+        content.addView(refreshButton)
 
         val settingsButton = Button(this).apply {
             text = "Open Accessibility settings"
@@ -119,28 +131,45 @@ class MainActivity : Activity() {
     }
 
     private fun isAccessibilityServiceEnabled(): Boolean {
-        val expected = ComponentName(this, NeckbandAccessibilityService::class.java)
-            .flattenToString()
+        val expectedClass = NeckbandAccessibilityService::class.java.name
+        val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+        val managerReportsEnabled = manager
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any {
+                val info = it.resolveInfo?.serviceInfo
+                info?.packageName == packageName && info.name == expectedClass
+            }
+
+        if (managerReportsEnabled) return true
+
         val enabled = Settings.Secure.getString(
             contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
-        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+
+        return enabled.split(':').any { flattened ->
+            val component = ComponentName.unflattenFromString(flattened)
+            component?.packageName == packageName &&
+                component.className == expectedClass
+        }
     }
 
     private fun refreshStatus() {
         if (!::statusText.isInitialized) return
 
-        statusText.text = if (isAccessibilityServiceEnabled()) {
-            "Service status: ON. Neckband shortcuts are enabled."
-        } else {
-            "Service status: OFF. Open Accessibility settings and enable Aabhas Vision."
+        val enabled = isAccessibilityServiceEnabled()
+        val prefs = getSharedPreferences("aabhas_vision_diagnostics", MODE_PRIVATE)
+        val connection = prefs.getString("service_state", "not_connected")
+
+        statusText.text = when {
+            !enabled -> "Service status: OFF. Android does not report Aabhas Vision as enabled."
+            connection == "connected" -> "Service status: ON and connected. Now press a neckband button and refresh this screen."
+            else -> "Service status: Enabled in Android settings, but the service connection is not confirmed yet."
         }
 
-        val prefs = getSharedPreferences("aabhas_vision_diagnostics", MODE_PRIVATE)
         val lastEvent = prefs.getString("last_key_event", null)
         lastEventText.text = if (lastEvent.isNullOrBlank()) {
-            "Neckband test: No button event received yet."
+            "Last neckband event: No button event received by the service yet."
         } else {
             "Last neckband event: $lastEvent"
         }

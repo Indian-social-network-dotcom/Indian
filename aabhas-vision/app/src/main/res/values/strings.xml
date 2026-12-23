@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Aabhas Vision</string>
+    <string name="accessibility_service_name">Aabhas Vision Neckband Shortcuts</string>
+    <string name="accessibility_service_description">Use neckband buttons to navigate and control TalkBack.</string>
+</resources>

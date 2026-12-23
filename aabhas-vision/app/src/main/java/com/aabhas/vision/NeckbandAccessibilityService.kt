@@ -23,11 +23,11 @@ class NeckbandAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
+            .edit().putString("service_state", "connected").apply()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Accessibility focus is read from the active window when a shortcut is used.
-    }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() {
         cancelAllPending()
@@ -35,14 +35,12 @@ class NeckbandAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         cancelAllPending()
+        getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
+            .edit().putString("service_state", "disconnected").apply()
         super.onDestroy()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (!getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_ENABLED, false)
-        ) return false
-
         val kind = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> KeyKind.VOLUME_UP
             KeyEvent.KEYCODE_VOLUME_DOWN -> KeyKind.VOLUME_DOWN
@@ -51,10 +49,13 @@ class NeckbandAccessibilityService : AccessibilityService() {
             else -> return false
         }
 
+        saveKeyEvent(event, kind)
+
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount == 0) {
                     longTriggered.remove(kind)
+                    longPressTasks.remove(kind)?.let(handler::removeCallbacks)
                     val task = Runnable {
                         longTriggered.add(kind)
                         cancelPendingSingle(kind)
@@ -88,6 +89,13 @@ class NeckbandAccessibilityService : AccessibilityService() {
         return false
     }
 
+    private fun saveKeyEvent(event: KeyEvent, kind: KeyKind) {
+        val action = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP"
+        val description = "${kind.name}, $action, device ${event.deviceId}"
+        getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
+            .edit().putString("last_key_event", description).apply()
+    }
+
     private fun performSingleAction(kind: KeyKind) {
         when (kind) {
             KeyKind.VOLUME_UP -> moveAccessibilityFocus(forward = true)
@@ -107,14 +115,10 @@ class NeckbandAccessibilityService : AccessibilityService() {
     private fun performLongAction(kind: KeyKind) {
         when (kind) {
             KeyKind.VOLUME_UP -> audioManager.adjustStreamVolume(
-                AudioManager.STREAM_MUSIC,
-                AudioManager.ADJUST_RAISE,
-                AudioManager.FLAG_SHOW_UI
+                AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0
             )
             KeyKind.VOLUME_DOWN -> audioManager.adjustStreamVolume(
-                AudioManager.STREAM_MUSIC,
-                AudioManager.ADJUST_LOWER,
-                AudioManager.FLAG_SHOW_UI
+                AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0
             )
             KeyKind.PLAY_PAUSE -> selectFocusedNode()
         }
@@ -124,7 +128,11 @@ class NeckbandAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val nodes = mutableListOf<AccessibilityNodeInfo>()
         collectFocusableNodes(root, nodes)
-        if (nodes.isEmpty()) return
+
+        if (nodes.isEmpty()) {
+            root.recycle()
+            return
+        }
 
         val current = root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
         val currentIndex = nodes.indexOfFirst { it == current }
@@ -145,7 +153,7 @@ class NeckbandAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo,
         output: MutableList<AccessibilityNodeInfo>
     ) {
-        if (node.isVisibleToUser && (node.isFocusable || node.isClickable)) {
+        if (node.isVisibleToUser && (node.isFocusable || node.isClickable || !node.text.isNullOrBlank())) {
             output.add(AccessibilityNodeInfo.obtain(node))
         }
         for (index in 0 until node.childCount) {
@@ -167,22 +175,27 @@ class NeckbandAccessibilityService : AccessibilityService() {
 
     private fun activateFocusedNode() {
         val node = focusedNode() ?: return
-        node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            node.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+        }
         node.recycle()
     }
 
     private fun selectFocusedNode() {
         val node = focusedNode() ?: return
-        val selected = node.performAction(AccessibilityNodeInfo.ACTION_SELECT)
-        if (!selected) node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_SELECT)) {
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
         node.recycle()
     }
 
     private fun dispatchMediaPlayPause() {
-        val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-        val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-        audioManager.dispatchMediaKeyEvent(down)
-        audioManager.dispatchMediaKeyEvent(up)
+        audioManager.dispatchMediaKeyEvent(
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        )
+        audioManager.dispatchMediaKeyEvent(
+            KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        )
     }
 
     private fun cancelPendingSingle(kind: KeyKind) {
@@ -198,8 +211,7 @@ class NeckbandAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val PREFS = "aabhas_vision_settings"
-        private const val KEY_ENABLED = "shortcuts_enabled"
+        private const val DIAGNOSTICS = "aabhas_vision_diagnostics"
         private const val LONG_PRESS_MS = 550L
         private const val DOUBLE_PRESS_WINDOW_MS = 280L
     }

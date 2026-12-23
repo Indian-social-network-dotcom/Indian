@@ -1,22 +1,20 @@
 package com.aabhas.vision
 
+import android.app.Activity
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Switch
 import android.widget.TextView
-import android.app.Activity
 
 class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
-    private lateinit var enableSwitch: Switch
-    private var updatingSwitch = false
+    private lateinit var lastEventText: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,78 +24,74 @@ class MainActivity : Activity() {
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(32), dp(24), dp(32))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            setPadding(dp(24), dp(28), dp(24), dp(32))
         }
 
-        val title = TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 30f
-            contentDescription = "Aabhas Vision"
+        fun addLine(value: String, size: Float, top: Int = 0, bottom: Int = 8, bold: Boolean = false) {
+            val line = TextView(this).apply {
+                text = value
+                textSize = size
+                setPadding(0, dp(top), 0, dp(bottom))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            content.addView(line)
         }
-        content.addView(title)
 
-        val subtitle = TextView(this).apply {
-            text = "Neckband Shortcut Controller for TalkBack"
-            textSize = 16f
-            setPadding(0, dp(8), 0, dp(24))
-        }
-        content.addView(subtitle)
+        addLine("Aabhas Vision", 30f, bottom = 8, bold = true)
+        addLine("Neckband shortcuts for TalkBack", 17f, bottom = 24)
 
-        val shortcuts = TextView(this).apply {
-            textSize = 17f
-            setLineSpacing(dp(5).toFloat(), 1.0f)
-            text = """
-                NECKBAND SHORTCUTS
+        addLine("NECKBAND SHORTCUTS", 21f, bottom = 16, bold = true)
 
-                Volume Up
-                Single press: Next accessible item
-                Double press: Back
-                Long press: Volume up
+        addLine("Volume Up button", 19f, bottom = 8, bold = true)
+        addLine("Single press: Next accessible item", 17f)
+        addLine("Double press: Back", 17f)
+        addLine("Long press: Volume up", 17f, bottom = 20)
 
-                Volume Down
-                Single press: Previous accessible item
-                Double press: Home
-                Long press: Volume down
+        addLine("Volume Down button", 19f, bottom = 8, bold = true)
+        addLine("Single press: Previous accessible item", 17f)
+        addLine("Double press: Home", 17f)
+        addLine("Long press: Volume down", 17f, bottom = 20)
 
-                Middle Play/Pause
-                Single press: Activate focused item
-                Double press: Play/Pause media
-                Long press: Select focused item
-            """.trimIndent()
-            setPadding(0, 0, 0, dp(24))
-        }
-        content.addView(shortcuts)
+        addLine("Middle Play/Pause button", 19f, bottom = 8, bold = true)
+        addLine("Single press: Activate focused item", 17f)
+        addLine("Double press: Play or pause media", 17f)
+        addLine("Long press: Select focused item", 17f, bottom = 24)
 
         statusText = TextView(this).apply {
-            textSize = 15f
-            setPadding(0, dp(8), 0, dp(12))
+            textSize = 17f
+            setPadding(0, dp(12), 0, dp(12))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         content.addView(statusText)
 
-        enableSwitch = Switch(this).apply {
-            text = "Turn On Neckband Shortcuts"
-            textSize = 18f
-            contentDescription = "Turn Aabhas Vision neckband shortcuts on or off"
-            setOnCheckedChangeListener { _, checked ->
-                if (updatingSwitch) return@setOnCheckedChangeListener
-                preferences().edit().putBoolean(KEY_ENABLED, checked).apply()
-                if (checked && !isAccessibilityServiceEnabled()) {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
-                refreshStatus()
+        lastEventText = TextView(this).apply {
+            textSize = 16f
+            setPadding(0, dp(8), 0, dp(20))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        content.addView(lastEventText)
+
+        val settingsButton = Button(this).apply {
+            text = "Open Accessibility settings"
+            contentDescription = "Open Android Accessibility settings to enable Aabhas Vision"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
-        content.addView(enableSwitch)
+        content.addView(settingsButton)
 
-        val help = TextView(this).apply {
-            textSize = 14f
-            text = "First enable Aabhas Vision in Android Accessibility settings. Then return here and turn shortcuts ON."
-            setPadding(0, dp(20), 0, 0)
-        }
-        content.addView(help)
+        addLine(
+            "Important: Enable Aabhas Vision Neckband Shortcuts in Android Accessibility settings. No second switch is required.",
+            15f,
+            top = 20,
+            bottom = 8
+        )
 
-        setContentView(ScrollView(this).apply { addView(content) })
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        })
         refreshStatus()
     }
 
@@ -105,8 +99,6 @@ class MainActivity : Activity() {
         super.onResume()
         refreshStatus()
     }
-
-    private fun preferences() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun isAccessibilityServiceEnabled(): Boolean {
         val expected = ComponentName(this, NeckbandAccessibilityService::class.java)
@@ -119,22 +111,20 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        if (!::enableSwitch.isInitialized) return
-        val serviceEnabled = isAccessibilityServiceEnabled()
-        val shortcutsEnabled = preferences().getBoolean(KEY_ENABLED, false)
-        updatingSwitch = true
-        enableSwitch.isChecked = shortcutsEnabled
-        updatingSwitch = false
+        if (!::statusText.isInitialized) return
 
-        statusText.text = when {
-            !serviceEnabled -> "Status: Accessibility service is OFF. Enable Aabhas Vision in Accessibility settings."
-            shortcutsEnabled -> "Status: ON. Neckband shortcuts are active."
-            else -> "Status: OFF. Turn on the switch to use shortcuts."
+        statusText.text = if (isAccessibilityServiceEnabled()) {
+            "Service status: ON. Neckband shortcuts are enabled."
+        } else {
+            "Service status: OFF. Open Accessibility settings and enable Aabhas Vision."
         }
-    }
 
-    companion object {
-        private const val PREFS = "aabhas_vision_settings"
-        private const val KEY_ENABLED = "shortcuts_enabled"
+        val prefs = getSharedPreferences("aabhas_vision_diagnostics", MODE_PRIVATE)
+        val lastEvent = prefs.getString("last_key_event", null)
+        lastEventText.text = if (lastEvent.isNullOrBlank()) {
+            "Neckband test: No button event received yet."
+        } else {
+            "Last neckband event: $lastEvent"
+        }
     }
 }

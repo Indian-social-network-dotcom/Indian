@@ -25,35 +25,49 @@ class MainActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(28), dp(24), dp(32))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
 
-        fun addLine(value: String, size: Float, top: Int = 0, bottom: Int = 8, bold: Boolean = false) {
+        fun addLine(
+            value: String,
+            size: Float,
+            top: Int = 0,
+            bottom: Int = 8,
+            bold: Boolean = false,
+            heading: Boolean = false
+        ) {
             val line = TextView(this).apply {
                 text = value
                 textSize = size
                 setPadding(0, dp(top), 0, dp(bottom))
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                isFocusable = true
+                isFocusableInTouchMode = false
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    isScreenReaderFocusable = true
+                    setAccessibilityHeading(heading)
+                }
                 if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             }
             content.addView(line)
         }
 
-        addLine("Aabhas Vision", 30f, bottom = 8, bold = true)
+        addLine("Aabhas Vision", 30f, bottom = 8, bold = true, heading = true)
         addLine("Neckband shortcuts for TalkBack", 17f, bottom = 24)
 
-        addLine("NECKBAND SHORTCUTS", 21f, bottom = 16, bold = true)
+        addLine("NECKBAND SHORTCUTS", 21f, bottom = 16, bold = true, heading = true)
 
-        addLine("Volume Up button", 19f, bottom = 8, bold = true)
+        addLine("Volume Up / Media Next button", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Next accessible item", 17f)
         addLine("Double press: Back", 17f)
         addLine("Long press: Volume up", 17f, bottom = 20)
 
-        addLine("Volume Down button", 19f, bottom = 8, bold = true)
+        addLine("Volume Down / Media Previous button", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Previous accessible item", 17f)
         addLine("Double press: Home", 17f)
         addLine("Long press: Volume down", 17f, bottom = 20)
 
-        addLine("Middle Play/Pause button", 19f, bottom = 8, bold = true)
+        addLine("Middle Play/Pause button", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Activate focused item", 17f)
         addLine("Double press: Play or pause media", 17f)
         addLine("Long press: Select focused item", 17f, bottom = 24)
@@ -62,6 +76,8 @@ class MainActivity : Activity() {
             textSize = 17f
             setPadding(0, dp(12), 0, dp(12))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            isFocusable = true
+            if (android.os.Build.VERSION.SDK_INT >= 28) isScreenReaderFocusable = true
         }
         content.addView(statusText)
 
@@ -69,6 +85,8 @@ class MainActivity : Activity() {
             textSize = 16f
             setPadding(0, dp(8), 0, dp(20))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            isFocusable = true
+            if (android.os.Build.VERSION.SDK_INT >= 28) isScreenReaderFocusable = true
         }
         content.addView(lastEventText)
 
@@ -82,7 +100,7 @@ class MainActivity : Activity() {
         content.addView(settingsButton)
 
         addLine(
-            "Important: Enable Aabhas Vision Neckband Shortcuts in Android Accessibility settings. No second switch is required.",
+            "Important: Enable Aabhas Vision in Android Accessibility settings. No extra switch inside this app is required.",
             15f,
             top = 20,
             bottom = 8

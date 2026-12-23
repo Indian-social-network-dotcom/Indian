@@ -2,6 +2,10 @@ name: Build Aabhas Vision APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "aabhas-vision/**"
+      - ".github/workflows/aabhas-vision-apk.yml"
   push:
     paths:
       - "aabhas-vision/**"

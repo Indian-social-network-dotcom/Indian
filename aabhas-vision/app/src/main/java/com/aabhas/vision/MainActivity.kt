@@ -197,10 +197,12 @@ class MainActivity : Activity() {
         val enabled = isAccessibilityServiceEnabled()
         val connection = diagnostics.getString("service_state", "not_connected")
         val shortcutsOn = diagnostics.getBoolean("shortcuts_enabled", true)
+        val anotherKeyFilter = hasOtherKeyFilteringService()
 
         statusText.text = when {
             !enabled -> "Android Accessibility service: OFF. Enable Aabhas Vision in Android settings."
-            connection == "connected" && anotherKeyFilter -> "Aabhas Vision is connected, but another enabled Accessibility service may already be filtering key events. Android allows only one key-filtering service at a time."\n            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Neckband shortcuts: ON."
+            connection == "connected" && anotherKeyFilter -> "Aabhas Vision is connected, but another enabled Accessibility service may already be filtering key events. Android allows only one key-filtering service at a time."
+            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Neckband shortcuts: ON."
             connection == "connected" -> "Android Accessibility service: ON and connected. Neckband shortcuts: OFF in this app."
             else -> "Android reports the service enabled, but connection is not confirmed."
         }

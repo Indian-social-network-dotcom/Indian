@@ -11,12 +11,18 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 class MainActivity : Activity() {
 
     private lateinit var statusText: TextView
     private lateinit var lastEventText: TextView
+    private lateinit var shortcutSwitch: Switch
+
+    private val diagnostics by lazy {
+        getSharedPreferences("aabhas_vision_diagnostics", MODE_PRIVATE)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,27 +61,46 @@ class MainActivity : Activity() {
         }
 
         addLine("Aabhas Vision", 30f, bottom = 8, bold = true, heading = true)
-        addLine("Neckband shortcuts for TalkBack", 17f, bottom = 24)
+        addLine("Neckband Shortcut Controller for TalkBack", 17f, bottom = 24)
 
-        addLine("NECKBAND SHORTCUTS", 21f, bottom = 16, bold = true, heading = true)
+        addLine("YOUR THREE NECKBAND BUTTONS", 21f, bottom = 16, bold = true, heading = true)
 
-        addLine("Volume Up / Media Next button", 19f, bottom = 8, bold = true, heading = true)
+        addLine("Top button: Volume Plus (+)", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Next accessible item", 17f)
         addLine("Double press: Back", 17f)
-        addLine("Long press: Volume up", 17f, bottom = 20)
+        addLine("Long press: Increase media volume", 17f, bottom = 20)
 
-        addLine("Volume Down / Media Previous button", 19f, bottom = 8, bold = true, heading = true)
-        addLine("Single press: Previous accessible item", 17f)
-        addLine("Double press: Home", 17f)
-        addLine("Long press: Volume down", 17f, bottom = 20)
-
-        addLine("Middle Play/Pause button", 19f, bottom = 8, bold = true, heading = true)
+        addLine("Middle button: Play / Pause", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Activate focused item", 17f)
         addLine("Double press: Play or pause media", 17f)
-        addLine("Long press: Select focused item", 17f, bottom = 24)
+        addLine("Long press: Select focused item", 17f, bottom = 20)
+
+        addLine("Bottom button: Volume Minus (-)", 19f, bottom = 8, bold = true, heading = true)
+        addLine("Single press: Previous accessible item", 17f)
+        addLine("Double press: Home", 17f)
+        addLine("Long press: Decrease media volume", 17f, bottom = 24)
+
+        addLine("SHORTCUT CONTROL", 21f, bottom = 8, bold = true, heading = true)
+        shortcutSwitch = Switch(this).apply {
+            text = "Neckband shortcuts ON"
+            textSize = 17f
+            isChecked = diagnostics.getBoolean("shortcuts_enabled", true)
+            setOnCheckedChangeListener { _, checked ->
+                diagnostics.edit().putBoolean("shortcuts_enabled", checked).commit()
+                text = if (checked) "Neckband shortcuts ON" else "Neckband shortcuts OFF"
+                refreshStatus()
+            }
+        }
+        content.addView(shortcutSwitch)
+
+        addLine(
+            "This switch controls shortcuts inside Aabhas Vision. Android Accessibility service must also be enabled separately below.",
+            15f,
+            top = 8,
+            bottom = 20
+        )
 
         addLine("DIAGNOSTICS", 21f, bottom = 8, bold = true, heading = true)
-        addLine("The service status below is information, not a switch. Use the refresh button to check it again.", 16f, bottom = 8)
 
         statusText = TextView(this).apply {
             textSize = 17f
@@ -96,15 +121,15 @@ class MainActivity : Activity() {
         content.addView(lastEventText)
 
         val refreshButton = Button(this).apply {
-            text = "Refresh status and neckband test"
+            text = "Refresh status and button event"
             contentDescription = "Refresh Aabhas Vision service status and last neckband button event"
             setOnClickListener { refreshStatus() }
         }
         content.addView(refreshButton)
 
         val settingsButton = Button(this).apply {
-            text = "Open Accessibility settings"
-            contentDescription = "Open Android Accessibility settings to enable Aabhas Vision"
+            text = "Open Android Accessibility settings"
+            contentDescription = "Open Android Accessibility settings to enable Aabhas Vision service"
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
@@ -112,7 +137,7 @@ class MainActivity : Activity() {
         content.addView(settingsButton)
 
         addLine(
-            "Important: Enable Aabhas Vision in Android Accessibility settings. No extra switch inside this app is required.",
+            "Important: The Android Accessibility service is not switched on by the switch above. Enable Aabhas Vision in Android Accessibility settings.",
             15f,
             top = 20,
             bottom = 8
@@ -149,8 +174,7 @@ class MainActivity : Activity() {
 
         return enabled.split(':').any { flattened ->
             val component = ComponentName.unflattenFromString(flattened)
-            component?.packageName == packageName &&
-                component.className == expectedClass
+            component?.packageName == packageName && component.className == expectedClass
         }
     }
 
@@ -158,20 +182,22 @@ class MainActivity : Activity() {
         if (!::statusText.isInitialized) return
 
         val enabled = isAccessibilityServiceEnabled()
-        val prefs = getSharedPreferences("aabhas_vision_diagnostics", MODE_PRIVATE)
-        val connection = prefs.getString("service_state", "not_connected")
+        val connection = diagnostics.getString("service_state", "not_connected")
+        val shortcutsOn = diagnostics.getBoolean("shortcuts_enabled", true)
 
         statusText.text = when {
-            !enabled -> "Service status: OFF. Android does not report Aabhas Vision as enabled."
-            connection == "connected" -> "Service status: ON and connected. Now press a neckband button and refresh this screen."
-            else -> "Service status: Enabled in Android settings, but the service connection is not confirmed yet."
+            !enabled -> "Android Accessibility service: OFF. Enable Aabhas Vision in Android settings."
+            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Neckband shortcuts: ON."
+            connection == "connected" -> "Android Accessibility service: ON and connected. Neckband shortcuts: OFF in this app."
+            else -> "Android reports the service enabled, but connection is not confirmed."
         }
 
-        val lastEvent = prefs.getString("last_key_event", null)
+        val lastEvent = diagnostics.getString("last_key_event", null)
+        val count = diagnostics.getInt("key_event_count", 0)
         lastEventText.text = if (lastEvent.isNullOrBlank()) {
-            "Last neckband event: No button event received by the service yet."
+            "Last neckband event: No key event received by Aabhas Vision yet. Total events: $count."
         } else {
-            "Last neckband event: $lastEvent"
+            "Last neckband event: $lastEvent. Total events: $count."
         }
     }
 }

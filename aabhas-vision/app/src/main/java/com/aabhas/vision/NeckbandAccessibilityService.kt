@@ -13,18 +13,16 @@ class NeckbandAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var audioManager: AudioManager
-
     private val pendingSingles = mutableMapOf<KeyKind, Runnable>()
     private val longPressTasks = mutableMapOf<KeyKind, Runnable>()
     private val longTriggered = mutableSetOf<KeyKind>()
 
-    private enum class KeyKind { NEXT, PREVIOUS, PLAY_PAUSE }
+    private enum class KeyKind { VOLUME_PLUS, PLAY_PAUSE, VOLUME_MINUS }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
-            .edit().putString("service_state", "connected").apply()
+        diagnostics().edit().putString("service_state", "connected").commit()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -35,31 +33,39 @@ class NeckbandAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         cancelAllPending()
-        getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
-            .edit().putString("service_state", "disconnected").apply()
+        diagnostics().edit().putString("service_state", "disconnected").commit()
         super.onDestroy()
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val kind = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP,
-            KeyEvent.KEYCODE_MEDIA_NEXT -> KeyKind.NEXT
-
-            KeyEvent.KEYCODE_VOLUME_DOWN,
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> KeyKind.PREVIOUS
-
+            KeyEvent.KEYCODE_VOLUME_UP -> KeyKind.VOLUME_PLUS
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE,
             KeyEvent.KEYCODE_HEADSETHOOK -> KeyKind.PLAY_PAUSE
-
-            else -> {
-                saveKeyEvent(event, "UNMAPPED")
-                return false
-            }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> KeyKind.VOLUME_MINUS
+            else -> null
         }
 
-        saveKeyEvent(event, kind.name)
+        val keyName = KeyEvent.keyCodeToString(event.keyCode)
+        val actionName = when (event.action) {
+            KeyEvent.ACTION_DOWN -> "DOWN"
+            KeyEvent.ACTION_UP -> "UP"
+            else -> "ACTION_${event.action}"
+        }
+        val mappedName = kind?.name ?: "UNMAPPED"
+        diagnostics().edit()
+            .putString(
+                "last_key_event",
+                "$mappedName: $keyName, $actionName, repeat ${event.repeatCount}, device ${event.deviceId}"
+            )
+            .putLong("last_key_event_time", System.currentTimeMillis())
+            .putInt("key_event_count", diagnostics().getInt("key_event_count", 0) + 1)
+            .commit()
+
+        if (kind == null) return false
+        if (!isShortcutsEnabled()) return false
 
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
@@ -99,36 +105,35 @@ class NeckbandAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun saveKeyEvent(event: KeyEvent, mappedAs: String) {
-        val action = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP"
-        val keyName = KeyEvent.keyCodeToString(event.keyCode)
-        val description = "$mappedAs: $keyName, $action, repeat ${event.repeatCount}, device ${event.deviceId}"
+    private fun diagnostics() =
         getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
-            .edit().putString("last_key_event", description).apply()
-    }
+
+    private fun isShortcutsEnabled(): Boolean =
+        getSharedPreferences(DIAGNOSTICS, Context.MODE_PRIVATE)
+            .getBoolean("shortcuts_enabled", true)
 
     private fun performSingleAction(kind: KeyKind) {
         when (kind) {
-            KeyKind.NEXT -> moveAccessibilityFocus(forward = true)
-            KeyKind.PREVIOUS -> moveAccessibilityFocus(forward = false)
+            KeyKind.VOLUME_PLUS -> moveAccessibilityFocus(forward = true)
+            KeyKind.VOLUME_MINUS -> moveAccessibilityFocus(forward = false)
             KeyKind.PLAY_PAUSE -> activateFocusedNode()
         }
     }
 
     private fun performDoubleAction(kind: KeyKind) {
         when (kind) {
-            KeyKind.NEXT -> performGlobalAction(GLOBAL_ACTION_BACK)
-            KeyKind.PREVIOUS -> performGlobalAction(GLOBAL_ACTION_HOME)
+            KeyKind.VOLUME_PLUS -> performGlobalAction(GLOBAL_ACTION_BACK)
+            KeyKind.VOLUME_MINUS -> performGlobalAction(GLOBAL_ACTION_HOME)
             KeyKind.PLAY_PAUSE -> dispatchMediaPlayPause()
         }
     }
 
     private fun performLongAction(kind: KeyKind) {
         when (kind) {
-            KeyKind.NEXT -> audioManager.adjustStreamVolume(
+            KeyKind.VOLUME_PLUS -> audioManager.adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0
             )
-            KeyKind.PREVIOUS -> audioManager.adjustStreamVolume(
+            KeyKind.VOLUME_MINUS -> audioManager.adjustStreamVolume(
                 AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0
             )
             KeyKind.PLAY_PAUSE -> selectFocusedNode()
@@ -165,8 +170,8 @@ class NeckbandAccessibilityService : AccessibilityService() {
         output: MutableList<AccessibilityNodeInfo>
     ) {
         if (node.isVisibleToUser &&
-            (node.isFocusable || node.isClickable || !node.text.isNullOrBlank() ||
-                !node.contentDescription.isNullOrBlank())
+            (node.isFocusable || node.isClickable ||
+                !node.text.isNullOrBlank() || !node.contentDescription.isNullOrBlank())
         ) {
             output.add(AccessibilityNodeInfo.obtain(node))
         }

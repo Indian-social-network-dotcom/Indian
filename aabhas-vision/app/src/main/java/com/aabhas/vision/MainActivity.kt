@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
             .any {
                 val info = it.resolveInfo?.serviceInfo
-                info?.packageName == packageName && info.name == expectedClass
+                info?.packageName == packageName && info?.name == expectedClass
             }
 
         if (managerReportsEnabled) return true
@@ -174,8 +174,21 @@ class MainActivity : Activity() {
 
         return enabled.split(':').any { flattened ->
             val component = ComponentName.unflattenFromString(flattened)
-            component?.packageName == packageName && component.className == expectedClass
+            component?.packageName == packageName && component?.className == expectedClass
         }
+    }
+
+    private fun hasOtherKeyFilteringService(): Boolean {
+        val expectedClass = NeckbandAccessibilityService::class.java.name
+        val manager = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+        return manager
+            .getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { service ->
+                val info = service.resolveInfo?.serviceInfo
+                val isThisService = info?.packageName == packageName && info?.name == expectedClass
+                !isThisService &&
+                    (service.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0
+            }
     }
 
     private fun refreshStatus() {
@@ -187,7 +200,7 @@ class MainActivity : Activity() {
 
         statusText.text = when {
             !enabled -> "Android Accessibility service: OFF. Enable Aabhas Vision in Android settings."
-            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Neckband shortcuts: ON."
+            connection == "connected" && anotherKeyFilter -> "Aabhas Vision is connected, but another enabled Accessibility service may already be filtering key events. Android allows only one key-filtering service at a time."\n            connection == "connected" && shortcutsOn -> "Android Accessibility service: ON and connected. Neckband shortcuts: ON."
             connection == "connected" -> "Android Accessibility service: ON and connected. Neckband shortcuts: OFF in this app."
             else -> "Android reports the service enabled, but connection is not confirmed."
         }

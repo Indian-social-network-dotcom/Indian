@@ -67,8 +67,8 @@ class MainActivity : Activity() {
 
         addLine("Top button: Volume Plus (+)", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Next accessible item", 17f)
-        addLine("Double press: Back", 17f)
-        addLine("Long press: Increase media volume", 17f, bottom = 20)
+        addLine("Double press: Back (not active in this MediaSession test)", 17f)
+        addLine("Long press: Increase media volume (not active in this MediaSession test)", 17f, bottom = 20)
 
         addLine("Middle button: Play / Pause", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Activate focused item", 17f)
@@ -77,8 +77,8 @@ class MainActivity : Activity() {
 
         addLine("Bottom button: Volume Minus (-)", 19f, bottom = 8, bold = true, heading = true)
         addLine("Single press: Previous accessible item", 17f)
-        addLine("Double press: Home", 17f)
-        addLine("Long press: Decrease media volume", 17f, bottom = 24)
+        addLine("Double press: Home (not active in this MediaSession test)", 17f)
+        addLine("Long press: Decrease media volume (not active in this MediaSession test)", 17f, bottom = 24)
 
         addLine("SHORTCUT CONTROL", 21f, bottom = 8, bold = true, heading = true)
         shortcutSwitch = Switch(this).apply {
@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         content.addView(shortcutSwitch)
 
         addLine(
-            "This switch controls shortcuts inside Aabhas Vision. Android Accessibility service must also be enabled separately below.",
+            "This switch controls shortcuts inside Aabhas Vision. In this MediaSession test, Volume Plus and Volume Minus provide single-press navigation only. Android's remote-volume callback does not provide reliable press and release events for double-press or long-press. Android Accessibility service must also be enabled separately below.",
             15f,
             top = 8,
             bottom = 20

@@ -2,8 +2,8 @@
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeViewFocused|typeViewAccessibilityFocused"
     android:accessibilityFeedbackType="feedbackSpoken"
-    android:accessibilityFlags="flagRequestFilterKeyEvents|flagReportViewIds"
+    android:accessibilityFlags="flagReportViewIds"
     android:canRetrieveWindowContent="true"
-    android:canRequestFilterKeyEvents="true"
+    android:canRequestFilterKeyEvents="false"
     android:description="@string/accessibility_service_description"
     android:notificationTimeout="50" />

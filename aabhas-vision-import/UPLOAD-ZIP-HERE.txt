@@ -1,0 +1,1 @@
+Upload the supplied Sadre Video Editor ZIP file into this folder on branch feature/aabhas-vision-native. Upload exactly one .zip file. The import workflow will validate, build, and then replace the Aabhas Vision app source only after a successful build.

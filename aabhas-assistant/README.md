@@ -1,39 +1,33 @@
 # Aabhas Assistant
 
-A Windows desktop voice-keyboard assistant prototype for blind users and people who have difficulty using their hands.
+Windows offline voice keyboard assistant for blind users and people with limited hand mobility.
 
-## First prototype behaviour
+## Operation
+- F9 enables the assistant; say Start to begin voice commands.
+- Stop pauses command mode; say Start to resume.
+- Type enters dictation mode; say Stop to finish dictation and pause.
+- F9 disables the assistant and announces that it has closed.
+- Closing the main window with X stops microphone capture and exits the background process.
 
-- Press **F9** once: enable the microphone and hear "Start Aabhas Assistant. Start boliye."
-- Say **Start**: voice commands begin.
-- Say **Stop**: command listening pauses. Say **Start** again to resume.
-- Say **Type**: enter dictation mode. Spoken words are pasted into the focused app.
-- Say **Stop** during dictation: dictation stops and the assistant pauses until **Start** is spoken again.
-- Press **F9** again: microphone listening and voice responses are fully disabled. There is no spoken OFF message.
+## Keyboard commands
+- CLICK or ENTER: Enter key
+- TAB; SHIFT TAB; ESCAPE
+- UP, DOWN, LEFT, RIGHT
+- F1 through F12
+- CTRL C, CTRL V, CTRL X, CTRL A, CTRL Z, CTRL S
+- ALT F4; ALT TAB
+- CTRL INSERT; SHIFT INSERT; CTRL HOME; CTRL END; CTRL TAB
+- WINDOWS; WINDOWS D; WINDOWS E; WINDOWS R
+- SPACE, BACKSPACE, DELETE, HOME, END, PAGE UP, PAGE DOWN, INSERT, CAPS LOCK, PRINT SCREEN
+- A-Z letter keys
 
-## First-version commands
+## Actions
+START, STOP, TYPE, RUN, DOWNLOADS, DOCUMENTS, DESKTOP, PICTURES, WORD, POWERPOINT, CHROME, NOTEPAD, CALCULATOR, FILE EXPLORER, CLOSE WINDOW, MINIMIZE WINDOW.
 
-Keyboard: Tab, Shift Tab, Enter, Escape, Up/Down/Left/Right Arrow, Space, Backspace, Delete, Home, End, Page Up, Page Down, F1-F8, F10-F12, A-Z, Control C/V/X/A, Alt F4, Windows key, Windows D.
+The app displays an accessible command-help list in its main window. Speech matching uses exact aliases first and a stricter fuzzy threshold for likely recognition errors. Unmatched speech is logged quietly rather than repeatedly announcing an error. Always test shortcuts in a harmless text editor first: a mistaken shortcut can affect the active app.
 
-Actions: Run, Downloads, Documents, Desktop, Pictures, Word/Winword, PowerPoint, Chrome, Notepad, Calculator, File Explorer, Close Window, Minimize Window.
-
-Commands are matched against known phrases using fuzzy text similarity so small recognition mistakes can still be understood. The closest match must pass a confidence threshold.
-
-## Offline and privacy
-
-Hindi speech recognition uses the Vosk small Hindi model bundled with the Windows build. Microphone audio is processed locally; the app does not upload audio to a server. The Windows build downloads the model during GitHub Actions packaging, so the installed portable app can recognize speech without internet.
-
-The app uses the Windows default text-to-speech voice. Hindi spoken feedback depends on a Hindi voice being installed in Windows.
-
-## Important test notes
-
-- This is an early prototype, not yet a fully validated assistive product.
-- Test commands in a harmless text editor first. Fuzzy recognition can occasionally choose the wrong key.
-- Dictation uses the Windows clipboard and Ctrl+V; it replaces the previous clipboard contents.
-- Word and PowerPoint must already be installed.
-- Keep important work saved before testing shortcuts such as Alt+F4.
-- Windows only. A microphone is required.
+## Privacy and limitations
+Hindi speech recognition uses the bundled Vosk Hindi model and processes microphone audio locally. Dictation pastes recognized text through the clipboard, replacing its previous contents. A Hindi Windows speech voice may be needed for Hindi spoken feedback. This is a prototype; voice recognition is not perfect. Word and PowerPoint must already be installed.
 
 ## Build
-
-GitHub Actions downloads the offline Hindi Vosk model, installs Python dependencies, builds the Windows desktop app with PyInstaller, and uploads a ZIP artifact named **Aabhas-Assistant-Windows**.
+GitHub Actions builds a single-file Windows executable using PyInstaller and uploads it as the **Aabhas-Assistant-EXE** artifact.

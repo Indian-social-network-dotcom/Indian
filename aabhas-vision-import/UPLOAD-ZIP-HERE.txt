@@ -1,1 +1,1 @@
-The Sadre Video Editor ZIP is uploaded beside this file. This marker update triggers the import and diagnostic build workflow.
+Sadre Video Editor ZIP is present. Triggering a fresh import and APK build after the VoiceAnnouncer Kotlin initialization fix.

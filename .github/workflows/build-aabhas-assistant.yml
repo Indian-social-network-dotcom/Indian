@@ -35,18 +35,18 @@ jobs:
       - name: Download offline Hindi speech model
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip" -OutFile "$env:RUNNER_TEMPosk-hi.zip"
-          Expand-Archive -Path "$env:RUNNER_TEMPosk-hi.zip" -DestinationPath "aabhas-assistantmodels"
+          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip" -OutFile "$env:RUNNER_TEMP/vosk-hi.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP/vosk-hi.zip" -DestinationPath "aabhas-assistant/models"
 
       - name: Build desktop application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --windowed --name "AabhasAssistant" --add-data "aabhas-assistantmodels;models" aabhas-assistant/main.py
+          pyinstaller --noconfirm --clean --windowed --name "AabhasAssistant" --add-data "aabhas-assistant/models;models" aabhas-assistant/main.py
 
       - name: Package application
         shell: pwsh
         run: |
-          Compress-Archive -Path "distAabhasAssistant*" -DestinationPath "Aabhas-Assistant-Windows.zip" -Force
+          Compress-Archive -Path "dist/AabhasAssistant/*" -DestinationPath "Aabhas-Assistant-Windows.zip" -Force
 
       - name: Upload Windows application
         uses: actions/upload-artifact@v4

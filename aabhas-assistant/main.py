@@ -23,6 +23,9 @@ MODEL_DIR = APP_DIR / "models" / "vosk-model-small-hi-0.22"
 SAMPLE_RATE = 16000
 
 COMMANDS = {
+    "start": ["start", "स्टार्ट", "शुरू", "shuru", "chalu"],
+    "stop": ["stop", "स्टॉप", "रुको", "ruko"],
+    "type": ["type", "टाइप", "टाइपिंग", "likho"],
     "tab": ["tab", "टैब"],
     "shift tab": ["shift tab", "शिफ्ट टैब", "shift टेब"],
     "enter": ["enter", "इंटर", "एंटर"],
@@ -93,7 +96,7 @@ def match_alias(text: str):
     candidate = clean(text)
     if candidate in ALIASES:
         return ALIASES[candidate], 100
-    found = process.extractOne(candidate, ALL_ALIASES, scorer=fuzz.ratio)
+    found = process.extractOne(candidate, ALL_ALIASES, scorer=fuzz.WRatio)
     if found and found[1] >= 76:
         return ALIASES[found[0]], found[1]
     return None, 0
@@ -229,7 +232,7 @@ class AabhasAssistant:
             return
 
         if self.typing_mode:
-            if heard in ("stop", "स्टॉप", "रुको", "typing stop", "स्टॉप टाइपिंग") or fuzz.ratio(heard, "stop") >= 82:
+            if match_alias(heard)[0] == "stop" or heard in ("typing stop", "स्टॉप टाइपिंग") or fuzz.ratio(heard, "stop") >= 82:
                 self.active = False
                 self.end_typing()
                 self.set_status("PAUSED — dobara Start boliye")
@@ -238,13 +241,13 @@ class AabhasAssistant:
             self.type_text(text)
             return
 
-        if heard in ("stop", "स्टॉप", "रुको") or fuzz.ratio(heard, "stop") >= 88:
+        if match_alias(heard)[0] == "stop" or fuzz.ratio(heard, "stop") >= 88:
             self.active = False
             self.typing_mode = False
             self.set_status("PAUSED — dobara Start boliye")
             self.say("Stopped. Start bolne par phir sununga.")
             return
-        if heard in ("type", "टाइप", "टाइपिंग"):
+        if match_alias(heard)[0] == "type" or heard in ("type", "टाइप", "टाइपिंग"):
             self.typing_mode = True
             self.set_status("TYPING — bolna shuru karein; Stop se band")
             self.say("Typing shuru. Bolte jaiye. Stop bolkar typing band karein.")

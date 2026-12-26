@@ -186,12 +186,11 @@ class AabhasAssistant:
 
     def toggle_enabled(self):
         if self.enabled:
-            self.enabled = False
             self.active = False
             self.typing_mode = False
-            self.stop_audio()
-            self.set_status("OFF — microphone aur voice responses band")
-            self.log_line("Assistant completely OFF.")
+            self.set_status("OFF — microphone band ho raha hai")
+            self.say("Aabhas Assistant close ho gaya.")
+            self.root.after(1800, self.finish_disable)
         else:
             if not MODEL_DIR.exists():
                 self.say("Offline Hindi voice model nahi mila.")

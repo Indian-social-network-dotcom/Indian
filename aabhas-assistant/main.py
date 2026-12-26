@@ -78,6 +78,7 @@ for key, aliases in {
     "alt": ["alt", "ऑल्ट"], "f9": ["f9", "एफ नाइन"],
 }.items():
     COMMANDS[key] = aliases
+ALIASES = {alias: command for command, values in COMMANDS.items() for alias in values}
 ALL_ALIASES = list(ALIASES.keys())
 
 def clean(text: str) -> str:

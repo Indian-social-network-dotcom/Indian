@@ -32,6 +32,9 @@ jobs:
           pip install -r aabhas-assistant/requirements.txt
           pip install pyinstaller
 
+      - name: Check Python syntax
+        run: python -m py_compile aabhas-assistant/main.py
+
       - name: Download offline Hindi speech model
         shell: pwsh
         run: |

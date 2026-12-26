@@ -28,7 +28,7 @@ COMMANDS = {
     "type": ["type", "टाइप", "टाइपिंग", "likho"],
     "tab": ["tab", "टैब"],
     "shift tab": ["shift tab", "शिफ्ट टैब", "shift टेब"],
-    "enter": ["enter", "इंटर", "एंटर"],
+    "enter": ["enter", "इंटर", "एंटर", "click", "क्लिक"],
     "escape": ["escape", "esc", "एस्केप"],
     "up arrow": ["up arrow", "ऊपर", "अप एरो", "ऊपर एरो"],
     "down arrow": ["down arrow", "नीचे", "डाउन एरो"],
@@ -39,6 +39,11 @@ COMMANDS = {
     "control x": ["control x", "ctrl x", "कंट्रोल एक्स"],
     "control a": ["control a", "ctrl a", "कंट्रोल ए"],
     "alt f4": ["alt f4", "alt एफ फोर"],
+    "control insert": ["control insert", "ctrl insert", "control insart", "ctrl insart", "कंट्रोल इन्सर्ट"],
+    "shift insert": ["shift insert", "शिफ्ट इन्सर्ट"],
+    "control home": ["control home", "ctrl home"],
+    "control end": ["control end", "ctrl end"],
+    "control tab": ["control tab", "ctrl tab"],
     "windows": ["windows", "window", "विंडो", "विंडोज"],
     "windows d": ["windows d", "window d", "विंडोज डी"],
     "windows e": ["windows e", "window e", "विंडोज ई"],
@@ -63,7 +68,7 @@ COMMANDS = {
     "f3": ["f3", "एफ थ्री"], "f4": ["f4", "एफ फोर"],
     "f5": ["f5", "एफ फाइव"], "f6": ["f6", "एफ सिक्स"],
     "f7": ["f7", "एफ सेवन"], "f8": ["f8", "एफ एट"],
-    "f10": ["f10", "एफ टेन"], "f11": ["f11", "एफ इलेवन"],
+    "f9": ["f9", "एफ नाइन"], "f10": ["f10", "एफ टेन"], "f11": ["f11", "एफ इलेवन"],
     "f12": ["f12", "एफ ट्वेल्व"],
 }
 ALIASES = {alias: command for command, values in COMMANDS.items() for alias in values}
@@ -102,9 +107,9 @@ def match_alias(text: str):
     if candidate in ALIASES:
         return ALIASES[candidate], 100
     # Never fuzzy-match a long phrase to a one-letter key alias (for example, "hello" to "l").
-    choices = [alias for alias in ALL_ALIASES if len(clean(alias)) > 1 or len(candidate) <= 2]
+    choices = [alias for alias in ALL_ALIASES if len(clean(alias)) > 2]
     found = process.extractOne(candidate, choices, scorer=fuzz.WRatio)
-    if found and found[1] >= 76:
+    if found and found[1] >= 88:
         return ALIASES[found[0]], found[1]
     return None, 0
 
@@ -130,7 +135,20 @@ class AabhasAssistant:
         ttk.Label(root, text="Offline Voice Keyboard", font=("Segoe UI", 11)).pack(anchor="w", pady=(0, 18))
         self.status = tk.StringVar(value="Status: OFF — F9 dabakar shuru karein")
         ttk.Label(root, textvariable=self.status, wraplength=470, font=("Segoe UI", 12)).pack(anchor="w", pady=8)
-        ttk.Label(root, text="F9: poora ON/OFF | Start: commands shuru | Stop: commands pause\nType: bolkar likhein | Stop: typing band\nHindi offline model pehli build ke saath diya jayega.", wraplength=470).pack(anchor="w", pady=8)
+        ttk.Label(root, text="F9: poora ON/OFF | Start: commands shuru | Stop: pause\nType: dictation | Stop: dictation band\nCommands ki poori list neeche hai. Audio offline process hota hai.", wraplength=470).pack(anchor="w", pady=8)
+        help_text = ("KEYBOARD COMMANDS\\nCLICK = Enter | TAB = Tab | SHIFT TAB = Shift+Tab | ESCAPE = Esc\\n"
+                     "UP / DOWN / LEFT / RIGHT = Arrow keys\\nF1 se F12 = Function keys\\n"
+                     "CTRL C/V/X/A/Z/S = Control shortcuts\\nALT F4 = Alt+F4 | CTRL INSERT = Ctrl+Insert | SHIFT INSERT = Shift+Insert\\n"
+                     "WINDOWS = Windows key | WINDOWS D/E/R = Windows shortcuts\\n"
+                     "SPACE | BACKSPACE | DELETE | HOME | END | PAGE UP | PAGE DOWN | INSERT | CAPS LOCK | PRINT SCREEN\\n"
+                     "A-Z = Letter keys\\nACTIONS\\nSTART = commands shuru | STOP = pause | TYPE = dictation | CLICK = Enter\\n"
+                     "DOWNLOADS | DOCUMENTS | DESKTOP | PICTURES | WORD | POWERPOINT | CHROME | NOTEPAD | CALCULATOR | RUN | FILE EXPLORER\\n"
+                     "CLOSE WINDOW = Alt+F4 | MINIMIZE WINDOW = minimize")
+        ttk.Label(root, text="COMMAND HELP (NVDA se padh sakte hain)", font=("Segoe UI", 11, "bold")).pack(anchor="w", pady=(8, 2))
+        self.help = tk.Text(root, height=11, wrap="word")
+        self.help.insert("1.0", help_text)
+        self.help.configure(state="disabled")
+        self.help.pack(fill="both", expand=True, pady=(2, 0))
         self.log = tk.Text(root, height=7, wrap="word", state="disabled")
         self.log.pack(fill="both", expand=True, pady=(8, 0))
         self.root.protocol("WM_DELETE_WINDOW", self.close)
@@ -190,6 +208,11 @@ class AabhasAssistant:
                 self.say("Start Aabhas Assistant. Start boliye.")
             except Exception as exc:
                 self.say("Voice system shuru nahi hua: " + str(exc))
+
+    def finish_disable(self):
+        self.enabled = False
+        self.stop_audio()
+        self.set_status("OFF — microphone band")
 
     def start_audio(self):
         self.audio_queue = queue.Queue()
@@ -263,8 +286,9 @@ class AabhasAssistant:
         command, score = match_alias(heard)
         if command:
             self.execute_command(command)
+        # Low-confidence speech is ignored quietly to avoid repeated, distracting errors.
         else:
-            self.say("Command samajh nahi aaya. Dobara boliye.")
+            self.log_line("Command match nahi hua; koi key press nahi ki.")
 
     def end_typing(self):
         self.typing_mode = False
@@ -283,6 +307,9 @@ class AabhasAssistant:
             keys = {
                 "tab": ["tab"], "shift tab": ["shift", "tab"],
                 "enter": ["enter"], "escape": ["esc"],
+                "control insert": ["ctrl", "insert"], "shift insert": ["shift", "insert"],
+                "control home": ["ctrl", "home"], "control end": ["ctrl", "end"],
+                "control tab": ["ctrl", "tab"],
                 "up arrow": ["up"], "down arrow": ["down"],
                 "left arrow": ["left"], "right arrow": ["right"],
                 "control c": ["ctrl", "c"], "control v": ["ctrl", "v"],
@@ -322,6 +349,8 @@ class AabhasAssistant:
 
     def close(self):
         self.enabled = False
+        self.active = False
+        self.typing_mode = False
         self.stop_audio()
         try:
             keyboard.unhook_all_hotkeys()

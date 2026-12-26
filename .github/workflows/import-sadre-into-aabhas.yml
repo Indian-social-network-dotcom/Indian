@@ -7,6 +7,7 @@ on:
     paths:
       - "aabhas-vision-import/*.zip"
       - ".github/workflows/import-sadre-into-aabhas.yml"
+      - "aabhas-vision-import/UPLOAD-ZIP-HERE.txt"
 
 permissions:
   contents: write
@@ -82,7 +83,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          find aabhas-vision/app/src/main -name VoiceAnnouncer.kt -print -exec nl -ba {} \\\;\n
+          find aabhas-vision/app/src/main -name VoiceAnnouncer.kt -print -exec nl -ba {} \\;
       - name: Build replacement APK
         run: gradle -p aabhas-vision assembleDebug
 

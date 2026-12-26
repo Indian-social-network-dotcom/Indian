@@ -41,6 +41,11 @@ COMMANDS = {
     "alt f4": ["alt f4", "alt एफ फोर"],
     "windows": ["windows", "window", "विंडो", "विंडोज"],
     "windows d": ["windows d", "window d", "विंडोज डी"],
+    "windows e": ["windows e", "window e", "विंडोज ई"],
+    "windows r": ["windows r", "window r", "विंडोज आर"],
+    "alt tab": ["alt tab", "ऑल्ट टैब"],
+    "control z": ["control z", "ctrl z", "कंट्रोल जेड"],
+    "control s": ["control s", "ctrl s", "कंट्रोल एस"],
     "run": ["run", "रन", "रन डायलॉग"],
     "desktop": ["desktop", "डेस्कटॉप"],
     "pictures": ["pictures", "पिक्चर"],
@@ -281,7 +286,9 @@ class AabhasAssistant:
                 "control c": ["ctrl", "c"], "control v": ["ctrl", "v"],
                 "control x": ["ctrl", "x"], "control a": ["ctrl", "a"],
                 "alt f4": ["alt", "f4"], "windows": ["win"],
-                "windows d": ["win", "d"],
+                "windows d": ["win", "d"], "windows e": ["win", "e"],
+                "windows r": ["win", "r"], "alt tab": ["alt", "tab"],
+                "control z": ["ctrl", "z"], "control s": ["ctrl", "s"],
             }
             if command in keys:
                 pyautogui.hotkey(*keys[command]) if len(keys[command]) > 1 else pyautogui.press(keys[command][0])

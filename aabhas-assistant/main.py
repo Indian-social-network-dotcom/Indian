@@ -38,7 +38,12 @@ COMMANDS = {
     "alt f4": ["alt f4", "alt एफ फोर"],
     "windows": ["windows", "window", "विंडो", "विंडोज"],
     "windows d": ["windows d", "window d", "विंडोज डी"],
-    "run": ["run", "रन"],
+    "run": ["run", "रन", "रन डायलॉग"],
+    "desktop": ["desktop", "डेस्कटॉप"],
+    "pictures": ["pictures", "पिक्चर"],
+    "calculator": ["calculator", "कैलकुलेटर"],
+    "close window": ["close window", "क्लोज विंडो", "विंडो बंद"],
+    "minimize window": ["minimize window", "मिनिमाइज विंडो"],
     "downloads": ["downloads", "download", "डाउनलोड"],
     "documents": ["documents", "document", "डॉक्यूमेंट"],
     "powerpoint": ["powerpoint", "power point", "पावरपॉइंट"],
@@ -287,13 +292,13 @@ class AabhasAssistant:
             elif command in ("downloads", "documents", "file explorer"):
                 target = Path.home() / ("Downloads" if command == "downloads" else "Documents") if command != "file explorer" else Path.home()
                 os.startfile(str(target))
-            elif command in ("word", "powerpoint", "chrome", "notepad"):
-                app = {"word": "winword", "powerpoint": "powerpnt", "chrome": "chrome", "notepad": "notepad"}[command]
+            elif command in ("word", "powerpoint", "chrome", "notepad", "calculator"):
+                app = {"word": "winword", "powerpoint": "powerpnt", "chrome": "chrome", "notepad": "notepad", "calculator": "calc"}[command]
                 pyautogui.hotkey("win", "r")
                 time.sleep(0.25)
                 pyautogui.write(app, interval=0.03)
                 pyautogui.press("enter")
-            elif command.startswith("f") and command[1:].isdigit():
+            elif command == "close window":\n                pyautogui.hotkey("alt", "f4")\n            elif command == "minimize window":\n                pyautogui.hotkey("win", "down")\n            elif command.startswith("f") and command[1:].isdigit():
                 pyautogui.press(command)
             elif len(command) == 1 and command.isalpha():
                 pyautogui.press(command)

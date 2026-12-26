@@ -1,33 +1,22 @@
-# Aabhas Vision
+# Sadre Video Editor
 
-A standalone native Android app inside the Indian repository. It is not part of the Indian website and does not use a WebView.
+Android-native video editor project (`com.sadre.videoeditor`).
 
-## Neckband shortcuts
-
-- Volume Up: single press = next accessible item; double press = Back; long press = media volume up.
-- Volume Down: single press = previous accessible item; double press = Home; long press = media volume down.
-- Middle Play/Pause: single press = activate focused item; double press = media Play/Pause; long press = select focused item.
-
-## Install and enable
-
-1. Install the APK.
-2. Open Android Settings > Accessibility > Aabhas Vision Neckband Shortcuts.
-3. Enable the accessibility service.
-4. Return to Aabhas Vision and turn the shortcut switch ON.
-5. Connect the Bluetooth neckband and test each button.
-
-Android and some neckband firmware versions may reserve volume/media buttons or deliver different key events. Actual behaviour must be tested on the target phone with TalkBack enabled.
+## Features
+- Timeline-based video, photo, music, and voice clips.
+- Video preview and per-clip playback speed.
+- Voice and camera recording.
+- MP4 video export and M4A audio export with Media3 Transformer.
+- Per-clip volume gain (0x–2x) and a short echo/delay effect applied to decoded PCM during export.
 
 ## Build
-
-From the repository root:
+Requires JDK 17, Android SDK platform 35, and Gradle 8.7.
 
 ```bash
-gradle -p aabhas-vision assembleDebug
+gradle assembleDebug
 ```
 
-APK output:
+The debug APK is created at `app/build/outputs/apk/debug/app-debug.apk`.
 
-`aabhas-vision/app/build/outputs/apk/debug/app-debug.apk`
-
-GitHub Actions builds the debug APK automatically when this folder changes, and also supports manual runs.
+## Audio effect notes
+Volume and echo are processed during MP4/M4A export. Echo is a short 180 ms feedback delay; the delay tail is limited to the clip's encoded duration. Audio preview currently previews volume but does not render the echo effect live.

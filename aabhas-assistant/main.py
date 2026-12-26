@@ -54,6 +54,30 @@ COMMANDS = {
     "f12": ["f12", "एफ ट्वेल्व"],
 }
 ALIASES = {alias: command for command, values in COMMANDS.items() for alias in values}
+# Direct spoken names for the full keyboard, not only navigation keys.
+LETTER_NAMES = {
+    "a": ["a", "ए", "एय"], "b": ["b", "बी"], "c": ["c", "सी"],
+    "d": ["d", "डी"], "e": ["e", "ई"], "f": ["f", "एफ"],
+    "g": ["g", "जी"], "h": ["h", "एच"], "i": ["i", "आई"],
+    "j": ["j", "जे"], "k": ["k", "के"], "l": ["l", "एल"],
+    "m": ["m", "एम"], "n": ["n", "एन"], "o": ["o", "ओ"],
+    "p": ["p", "पी"], "q": ["q", "क्यू"], "r": ["r", "आर"],
+    "s": ["s", "एस"], "t": ["t", "टी"], "u": ["u", "यू"],
+    "v": ["v", "वी"], "w": ["w", "डब्ल्यू"], "x": ["x", "एक्स"],
+    "y": ["y", "वाई"], "z": ["z", "जेड"],
+}
+for key, aliases in LETTER_NAMES.items():
+    COMMANDS[key] = aliases
+for key, aliases in {
+    "space": ["space", "स्पेस"], "backspace": ["backspace", "बैकस्पेस"],
+    "delete": ["delete", "del", "डिलीट"], "home": ["home", "होम"],
+    "end": ["end", "एंड"], "pageup": ["page up", "पेज अप"],
+    "pagedown": ["page down", "पेज डाउन"], "insert": ["insert", "इन्सर्ट"],
+    "capslock": ["caps lock", "कैप्स लॉक"], "printscreen": ["print screen", "प्रिंट स्क्रीन"],
+    "control": ["control", "ctrl", "कंट्रोल"], "shift": ["shift", "शिफ्ट"],
+    "alt": ["alt", "ऑल्ट"], "f9": ["f9", "एफ नाइन"],
+}.items():
+    COMMANDS[key] = aliases
 ALL_ALIASES = list(ALIASES.keys())
 
 def clean(text: str) -> str:
@@ -191,11 +215,6 @@ class AabhasAssistant:
                 except Exception:
                     pass
 
-    def handle_partial(self, text: str):
-        if self.enabled and self.active and self.typing_mode:
-            if clean(text) in ("stop", "स्टॉप", "रुको"):
-                self.end_typing()
-
     def handle_speech(self, text: str):
         if not self.enabled:
             return
@@ -211,13 +230,13 @@ class AabhasAssistant:
             return
 
         if self.typing_mode:
-            if heard in ("stop", "स्टॉप", "रुको", "typing stop", "स्टॉप टाइपिंग"):
+            if heard in ("stop", "स्टॉप", "रुको", "typing stop", "स्टॉप टाइपिंग") or fuzz.ratio(heard, "stop") >= 82:
                 self.end_typing()
                 return
             self.type_text(text)
             return
 
-        if heard in ("stop", "स्टॉप", "रुको"):
+        if heard in ("stop", "स्टॉप", "रुको") or fuzz.ratio(heard, "stop") >= 88:
             self.active = False
             self.typing_mode = False
             self.set_status("PAUSED — dobara Start boliye")
@@ -274,6 +293,10 @@ class AabhasAssistant:
                 pyautogui.write(app, interval=0.03)
                 pyautogui.press("enter")
             elif command.startswith("f") and command[1:].isdigit():
+                pyautogui.press(command)
+            elif len(command) == 1 and command.isalpha():
+                pyautogui.press(command)
+            elif command in ("space", "backspace", "delete", "home", "end", "pageup", "pagedown", "insert", "capslock", "printscreen", "control", "shift", "alt"):
                 pyautogui.press(command)
             self.log_line("Command: " + command)
         except Exception as exc:

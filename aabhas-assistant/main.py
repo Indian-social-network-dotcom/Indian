@@ -159,7 +159,7 @@ class AabhasAssistant:
 
     def install_hotkey(self):
         try:
-            keyboard.add_hotkey("F9", lambda: self.root.after(0, self.toggle_enabled), suppress=False)
+            keyboard.add_hotkey("F9", lambda: self.root.after(0, self.toggle_enabled), suppress=True)
             self.log_line("F9 hotkey ready.")
         except Exception as exc:
             self.say("F9 hotkey set nahi ho saka: " + str(exc))

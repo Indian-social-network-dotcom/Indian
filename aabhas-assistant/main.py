@@ -213,13 +213,6 @@ class AabhasAssistant:
                     text = ""
                 if text:
                     self.root.after(0, self.handle_speech, text)
-            else:
-                try:
-                    partial = json.loads(self.recognizer.PartialResult()).get("partial", "").strip()
-                    if partial:
-                        self.root.after(0, self.handle_partial, partial)
-                except Exception:
-                    pass
 
     def handle_speech(self, text: str):
         if not self.enabled:
@@ -237,7 +230,10 @@ class AabhasAssistant:
 
         if self.typing_mode:
             if heard in ("stop", "स्टॉप", "रुको", "typing stop", "स्टॉप टाइपिंग") or fuzz.ratio(heard, "stop") >= 82:
+                self.active = False
                 self.end_typing()
+                self.set_status("PAUSED — dobara Start boliye")
+                self.say("Stopped. Start bolne par phir sununga.")
                 return
             self.type_text(text)
             return
@@ -262,8 +258,7 @@ class AabhasAssistant:
 
     def end_typing(self):
         self.typing_mode = False
-        self.set_status("ACTIVE — agla command boliye")
-        self.say("Typing band. Agla command boliye.")
+        self.set_status("PAUSED — dobara Start boliye")
 
     def type_text(self, text: str):
         try:
@@ -289,8 +284,9 @@ class AabhasAssistant:
                 pyautogui.hotkey(*keys[command]) if len(keys[command]) > 1 else pyautogui.press(keys[command][0])
             elif command == "run":
                 pyautogui.hotkey("win", "r")
-            elif command in ("downloads", "documents", "file explorer"):
-                target = Path.home() / ("Downloads" if command == "downloads" else "Documents") if command != "file explorer" else Path.home()
+            elif command in ("downloads", "documents", "desktop", "pictures", "file explorer"):
+                folder_names = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop", "pictures": "Pictures"}
+                target = Path.home() / folder_names[command] if command in folder_names else Path.home()
                 os.startfile(str(target))
             elif command in ("word", "powerpoint", "chrome", "notepad", "calculator"):
                 app = {"word": "winword", "powerpoint": "powerpnt", "chrome": "chrome", "notepad": "notepad", "calculator": "calc"}[command]
@@ -298,12 +294,16 @@ class AabhasAssistant:
                 time.sleep(0.25)
                 pyautogui.write(app, interval=0.03)
                 pyautogui.press("enter")
-            elif command == "close window":\n                pyautogui.hotkey("alt", "f4")\n            elif command == "minimize window":\n                pyautogui.hotkey("win", "down")\n            elif command.startswith("f") and command[1:].isdigit():
+            elif command == "close window":
+                pyautogui.hotkey("alt", "f4")
+            elif command == "minimize window":
+                pyautogui.hotkey("win", "down")
+            elif command.startswith("f") and command[1:].isdigit():
                 pyautogui.press(command)
             elif len(command) == 1 and command.isalpha():
                 pyautogui.press(command)
             elif command in ("space", "backspace", "delete", "home", "end", "pageup", "pagedown", "insert", "capslock", "printscreen", "control", "shift", "alt"):
-                pyautogui.press(command)
+                pyautogui.press({"control": "ctrl"}.get(command, command))
             self.log_line("Command: " + command)
         except Exception as exc:
             self.say("Command chalane mein dikkat: " + str(exc))

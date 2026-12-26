@@ -1,0 +1,647 @@
+package com.aabhas.vision
+
+import android.Manifest
+import android.media.MediaMetadataRetriever
+import android.media.MediaRecorder
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import android.net.Uri
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import com.aabhas.vision.audio.VoiceAnnouncer
+import com.aabhas.vision.export.MediaGalleryExporter
+import com.aabhas.vision.export.TimelineExportManager
+import androidx.media3.common.util.UnstableApi
+import com.aabhas.vision.input.EditorCommand
+import com.aabhas.vision.input.KeyboardMapper
+import com.aabhas.vision.model.*
+import com.aabhas.vision.state.UndoRedoManager
+import com.aabhas.vision.storage.ProjectStorage
+import com.aabhas.vision.timeline.TimelineEngine
+import com.aabhas.vision.ui.*
+import java.io.File
+import java.util.UUID
+
+private enum class Screen { HOME, SETUP, START_GESTURE, EDITOR, GESTURES, KEYBOARD }
+
+@OptIn(UnstableApi::class)
+class MainActivity : ComponentActivity() {
+    private lateinit var storage: ProjectStorage
+    private lateinit var exporter: MediaGalleryExporter
+    private lateinit var announcer: VoiceAnnouncer
+    private val history = UndoRedoManager(maxSteps = 30)
+
+    private var currentProjectState: EditorProject? = null
+    private var onExternalCommand: ((EditorCommand) -> Unit)? = null
+    private var activeVoiceRecorder: MediaRecorder? = null
+    private var activeVoiceFile: File? = null
+    private var activeVoiceProject: EditorProject? = null
+    private lateinit var audioPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
+    private lateinit var cameraCaptureLauncher: androidx.activity.result.ActivityResultLauncher<Uri>
+    private var pendingCameraFile: File? = null
+    private var pendingCameraProject: EditorProject? = null
+
+    private val unifiedPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        val project = currentProjectState ?: return@registerForActivityResult
+        if (uris.isEmpty()) return@registerForActivityResult
+        history.record(project)
+        var updated = project
+        uris.forEach { uri ->
+            val mime = contentResolver.getType(uri).orEmpty()
+            val kind = when {
+                mime.startsWith("audio/") -> MediaKind.AUDIO
+                mime.startsWith("image/") -> MediaKind.PHOTO
+                else -> MediaKind.VIDEO
+            }
+            val ext = when (kind) {
+                MediaKind.AUDIO -> "m4a"
+                MediaKind.PHOTO -> "jpg"
+                else -> "mp4"
+            }
+            val copied = storage.copyMediaToProject(project.id, uri, ext)
+            val durationMs = if (kind == MediaKind.PHOTO) 5000L else probeDurationMs(copied)
+            updated = TimelineEngine.addClipAtCursor(updated, kind, copied.name, durationMs)
+        }
+        storage.saveProject(updated)
+        currentProjectState = updated
+        onExternalCommand?.invoke(EditorCommand.FocusTimeline)
+        announcer.speak("${uris.size} media files added to timeline")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        storage = ProjectStorage(this)
+        exporter = MediaGalleryExporter(this)
+        announcer = VoiceAnnouncer(this)
+        audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val pending = activeVoiceProject
+            if (granted && pending != null) startVoiceRecording(pending)
+            else announcer.speak("Microphone permission was not granted")
+        }
+        cameraCaptureLauncher = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { saved ->
+            val file = pendingCameraFile
+            val base = pendingCameraProject
+            pendingCameraFile = null
+            pendingCameraProject = null
+            if (saved && file != null && base != null && file.exists() && file.length() > 0L) {
+                val updated = TimelineEngine.addClipAtCursor(base, MediaKind.CAMERA, file.name, probeDurationMs(file))
+                storage.saveProject(updated)
+                currentProjectState = updated
+                onExternalCommand?.invoke(EditorCommand.FocusTimeline)
+                announcer.speak("Camera video added to timeline")
+            } else {
+                file?.delete()
+                announcer.speak("Camera recording cancelled")
+            }
+        }
+
+        setContent {
+            MaterialTheme {
+                var screen by remember { mutableStateOf(Screen.HOME) }
+                var projects by remember { mutableStateOf(storage.listProjects()) }
+                var project by remember { mutableStateOf<EditorProject?>(null) }
+                var gesturesActive by remember { mutableStateOf(false) }
+                var sideIndex by remember { mutableStateOf(0) }
+                var status by remember { mutableStateOf("Ready") }
+
+                fun exitApp() {
+                    gesturesActive = false
+                    announcer.speak("Exiting Sadre Editor")
+                    finishAndRemoveTask()
+                }
+
+                fun handleSideAction(action: SideAction, idx: Int) {
+                    sideIndex = idx
+                    val cur = project ?: return
+                    when (action) {
+                        SideAction.GO_TO_TIMELINE -> {
+                            gesturesActive = true
+                            val clip = TimelineEngine.activeClip(cur)
+                            status = "Timeline focus: row ${cur.activeRow + 1}, cursor ${cur.cursorMs} ms, clip ${clip?.kind ?: "none"}"
+                            announcer.speak(status)
+                        }
+                        SideAction.PICK_MEDIA -> {
+                            currentProjectState = cur
+                            unifiedPicker.launch(arrayOf("video/*", "audio/*", "image/*"))
+                        }
+                        SideAction.EXTRACT_AUDIO_TOGGLE -> {
+                            val next = cur.copy(extractAudioOnly = !cur.extractAudioOnly)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Extract audio only: ${next.extractAudioOnly}"
+                            announcer.speak(status)
+                        }
+                        SideAction.RECORD_VOICE -> {
+                            if (activeVoiceRecorder != null) {
+                                stopVoiceRecording()
+                                status = "Voice recording saved"
+                            } else if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                startVoiceRecording(cur)
+                                status = "Voice recording started. Activate Voice Record again to stop"
+                            } else {
+                                activeVoiceProject = cur
+                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                status = "Requesting microphone permission"
+                            }
+                            announcer.speak(status)
+                        }
+                        SideAction.RECORD_CAMERA -> {
+                            val mediaDir = File(storage.projectDir(cur.id), "media").apply { mkdirs() }
+                            val output = File(mediaDir, "camera_${System.currentTimeMillis()}.mp4")
+                            pendingCameraFile = output
+                            pendingCameraProject = cur
+                            val outputUri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", output)
+                            cameraCaptureLauncher.launch(outputUri)
+                            status = "Opening camera recorder"
+                            announcer.speak(status)
+                        }
+                        SideAction.ECHO_TOGGLE -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(echoEnabled = !it.echoEnabled, echoLevel = if (!it.echoEnabled && it.echoLevel == 0) 10 else it.echoLevel)
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            status = "Echo toggled"
+                            announcer.speak(status)
+                        }
+                        SideAction.ECHO_PLUS -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(echoEnabled = true, echoLevel = (it.echoLevel + 2).coerceAtMost(100))
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            val lvl = TimelineEngine.activeClip(next)?.echoLevel ?: 0
+                            status = "Echo $lvl"
+                            announcer.speak(status)
+                        }
+                        SideAction.ECHO_MINUS -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(echoLevel = (it.echoLevel - 2).coerceAtLeast(0))
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            val lvl = TimelineEngine.activeClip(next)?.echoLevel ?: 0
+                            status = "Echo $lvl"
+                            announcer.speak(status)
+                        }
+                        SideAction.VOLUME_PLUS -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(volume = (it.volume + 0.1f).coerceAtMost(2.0f))
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            status = "Volume up"
+                            announcer.speak(status)
+                        }
+                        SideAction.VOLUME_MINUS -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(volume = (it.volume - 0.1f).coerceAtLeast(0.0f))
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            status = "Volume down"
+                            announcer.speak(status)
+                        }
+                        SideAction.MUTE_TOGGLE -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) { it.copy(muted = !it.muted) }
+                            project = next
+                            storage.saveProject(next)
+                            status = "Mute toggled"
+                            announcer.speak(status)
+                        }
+                        SideAction.SPEED_PLUS -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(speed = (it.speed + 0.25f).coerceAtMost(3.0f))
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            status = "Speed up"
+                            announcer.speak(status)
+                        }
+                        SideAction.SPEED_MINUS -> {
+                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            history.record(cur)
+                            val next = TimelineEngine.updateClip(cur, clip.id) {
+                                it.copy(speed = (it.speed - 0.25f).coerceAtLeast(0.25f))
+                            }
+                            project = next
+                            storage.saveProject(next)
+                            status = "Speed down"
+                            announcer.speak(status)
+                        }
+                        SideAction.DELETE_CLIP -> {
+                            history.record(cur)
+                            val next = TimelineEngine.deleteActiveClip(cur)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Selected clip deleted"
+                            announcer.speak(status)
+                        }
+                        SideAction.UNDO -> {
+                            val prev = history.undo(cur)
+                            if (prev != null) {
+                                project = prev
+                                storage.saveProject(prev)
+                                status = "Undo: restored"
+                                announcer.speak(status)
+                            }
+                        }
+                        SideAction.REDO -> {
+                            val next = history.redo(cur)
+                            if (next != null) {
+                                project = next
+                                storage.saveProject(next)
+                                status = "Redo: applied"
+                                announcer.speak(status)
+                            }
+                        }
+                        SideAction.PLAY_FINAL -> {
+                            val next = cur.copy(isPlayingFinal = !cur.isPlayingFinal)
+                            project = next
+                            status = if (next.isPlayingFinal) "Playing final video" else "Paused"
+                            announcer.speak(status)
+                        }
+                        SideAction.EXPORT_MP4 -> {
+                            val output = File(cacheDir, "${cur.id}_export.mp4")
+                            TimelineExportManager.exportMp4(this@MainActivity, cur, storage, output,
+                                object : TimelineExportManager.Callback {
+                                    override fun onStarted() {
+                                        status = "Exporting edited video. Please wait"
+                                        announcer.speak(status)
+                                    }
+                                    override fun onCompleted(output: File) {
+                                        runCatching { exporter.saveMp4ToGallery(output, cur.name) }
+                                            .onSuccess { uri ->
+                                                if (uri != null) {
+                                                    status = "Finished video saved to Movies/SadreEditor"
+                                                    announcer.speak(status)
+                                                    exporter.shareUri(uri, "video/mp4")
+                                                } else {
+                                                    status = "Video rendered but could not be saved to Gallery"
+                                                    announcer.speak(status)
+                                                }
+                                            }
+                                            .onFailure { error ->
+                                                status = "Gallery save failed: ${error.message ?: "unknown error"}"
+                                                announcer.speak(status)
+                                            }
+                                    }
+                                    override fun onFailed(message: String) {
+                                        status = "Video export failed: $message"
+                                        announcer.speak(status)
+                                    }
+                                })
+                        }
+                        SideAction.EXPORT_M4A -> {
+                            val output = File(cacheDir, "${cur.id}_audio.m4a")
+                            TimelineExportManager.exportM4a(this@MainActivity, cur, storage, output,
+                                object : TimelineExportManager.Callback {
+                                    override fun onStarted() {
+                                        status = "Exporting edited audio. Please wait"
+                                        announcer.speak(status)
+                                    }
+                                    override fun onCompleted(output: File) {
+                                        runCatching { exporter.saveM4aToMusic(output, cur.name) }
+                                            .onSuccess { uri ->
+                                                if (uri != null) {
+                                                    status = "Finished audio saved to Music/SadreEditor"
+                                                    announcer.speak(status)
+                                                    exporter.shareUri(uri, "audio/mp4")
+                                                } else {
+                                                    status = "Audio rendered but could not be saved to Music"
+                                                    announcer.speak(status)
+                                                }
+                                            }
+                                            .onFailure { error ->
+                                                status = "Audio save failed: ${error.message ?: "unknown error"}"
+                                                announcer.speak(status)
+                                            }
+                                    }
+                                    override fun onFailed(message: String) {
+                                        status = "Audio export failed: $message"
+                                        announcer.speak(status)
+                                    }
+                                })
+                        }
+                    }
+                }
+
+                fun handleCommand(cmd: EditorCommand) {
+                    val cur = project ?: return
+                    val actions = SideAction.entries
+                    when (cmd) {
+                        EditorCommand.StepForward1sPause -> {
+                            val next = cur.copy(cursorMs = cur.cursorMs + 1000L, isPlayingFinal = false)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Cursor ${next.cursorMs} ms"
+                        }
+                        EditorCommand.StepBack1s -> {
+                            val next = cur.copy(cursorMs = (cur.cursorMs - 1000L).coerceAtLeast(0L))
+                            project = next
+                            storage.saveProject(next)
+                            status = "Cursor ${next.cursorMs} ms"
+                        }
+                        EditorCommand.RowUpSync -> {
+                            val next = TimelineEngine.moveRowSync(cur, -1)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Row ${next.activeRow + 1} synced at ${next.cursorMs} ms"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.RowDownSync -> {
+                            val next = TimelineEngine.moveRowSync(cur, 1)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Row ${next.activeRow + 1} synced at ${next.cursorMs} ms"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.NextClipPart -> {
+                            val next = TimelineEngine.movePartInRow(cur, 1)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Next part at ${next.cursorMs} ms"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.PrevClipPart -> {
+                            val next = TimelineEngine.movePartInRow(cur, -1)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Previous part at ${next.cursorMs} ms"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.TrimRight -> {
+                            history.record(cur)
+                            val next = TimelineEngine.trimRight(cur)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Trimmed right"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.TrimLeft -> {
+                            history.record(cur)
+                            val next = TimelineEngine.trimLeft(cur)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Trimmed left"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.SplitAtCursor -> {
+                            history.record(cur)
+                            val next = TimelineEngine.splitAtCursor(cur)
+                            project = next
+                            storage.saveProject(next)
+                            status = "Split at ${cur.cursorMs} ms"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.JumpForward5sPlay -> {
+                            val next = cur.copy(cursorMs = cur.cursorMs + 5000L, isPlayingFinal = true)
+                            project = next
+                            storage.saveProject(next)
+                            status = "L: +5s play"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.JumpBack5sPlay -> {
+                            val next = cur.copy(cursorMs = (cur.cursorMs - 5000L).coerceAtLeast(0L), isPlayingFinal = true)
+                            project = next
+                            storage.saveProject(next)
+                            status = "J: -5s play"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.SoloTogglePlay -> {
+                            val clip = TimelineEngine.activeClip(cur)
+                            val nextSolo = if (cur.soloClipId == null) clip?.id else null
+                            val next = cur.copy(soloClipId = nextSolo, isPlayingFinal = true)
+                            project = next
+                            storage.saveProject(next)
+                            status = if (nextSolo != null) "K: Solo clip playing" else "K: Multi-track playing"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.FocusTimeline -> {
+                            project = currentProjectState ?: cur
+                            status = "Timeline updated"
+                            announcer.speak(status)
+                        }
+                        EditorCommand.NextSideOption -> {
+                            sideIndex = (sideIndex + 1) % actions.size
+                            status = actions[sideIndex].label
+                            announcer.speak(status)
+                        }
+                        EditorCommand.PrevSideOption -> {
+                            sideIndex = if (sideIndex - 1 < 0) actions.lastIndex else sideIndex - 1
+                            status = actions[sideIndex].label
+                            announcer.speak(status)
+                        }
+                        EditorCommand.ActivateSideOption -> handleSideAction(actions[sideIndex], sideIndex)
+                        EditorCommand.Undo -> handleSideAction(SideAction.UNDO, sideIndex)
+                        EditorCommand.Redo -> handleSideAction(SideAction.REDO, sideIndex)
+                    }
+                }
+
+                onExternalCommand = { handleCommand(it) }
+
+                when (screen) {
+                    Screen.HOME -> HomeScreen(
+                        projects = projects,
+                        onNewProject = { screen = Screen.SETUP },
+                        onOpenProject = {
+                            project = it
+                            screen = Screen.START_GESTURE
+                        },
+                        onOpenGestures = { screen = Screen.GESTURES },
+                        onOpenKeyboard = { screen = Screen.KEYBOARD },
+                        onExitApp = { exitApp() }
+                    )
+                    Screen.SETUP -> FrameSetupScreen(
+                        onBack = { screen = Screen.HOME },
+                        onNext = { name, aspect ->
+                            val newProj = EditorProject(
+                                id = UUID.randomUUID().toString(),
+                                name = name,
+                                aspect = aspect
+                            )
+                            storage.saveProject(newProj)
+                            projects = storage.listProjects()
+                            project = newProj
+                            screen = Screen.START_GESTURE
+                        }
+                    )
+                    Screen.START_GESTURE -> project?.let { cur ->
+                        StartGestureEditingScreen(
+                            project = cur,
+                            onStartEditing = {
+                                gesturesActive = true
+                                screen = Screen.EDITOR
+                                announcer.speak("Gesture editing started")
+                            },
+                            onOpenGestures = { screen = Screen.GESTURES },
+                            onOpenKeyboard = { screen = Screen.KEYBOARD },
+                            onExitApp = { exitApp() }
+                        )
+                    }
+                    Screen.EDITOR -> project?.let { cur ->
+                        EditorScreen(
+                            project = cur,
+                            gesturesActive = gesturesActive,
+                            selectedSideIndex = sideIndex,
+                            statusAnnouncement = status,
+                            previewFile = TimelineEngine.activeClip(cur)?.let { storage.mediaFile(cur.id, it.localFileName) },
+                            activeClip = TimelineEngine.activeClip(cur),
+                            onSelectClip = { selected ->
+                                val next = cur.copy(activeRow = selected.rowIndex, activeClipId = selected.id, cursorMs = selected.offsetMs)
+                                project = next
+                                storage.saveProject(next)
+                                status = "Selected ${selected.kind} clip on track ${selected.rowIndex + 1}"
+                                announcer.speak(status)
+                            },
+                            onCommand = { handleCommand(it) },
+                            onDoubleTap = { handleSideAction(SideAction.entries[sideIndex], sideIndex) },
+                            onSideAction = { action, idx -> handleSideAction(action, idx) }
+                        )
+                    }
+                    Screen.GESTURES -> InfoListScreen(
+                        title = "Gesture List",
+                        lines = listOf(
+                            "Single Tap: 1s forward + pause",
+                            "Two-Finger Tap: 1s back",
+                            "Swipe Left / Right: Side options",
+                            "Double Tap: Activate selected side option",
+                            "Up-to-Down / Down-to-Up: Row sync",
+                            "Two-Finger Swipe L/R: Next / Prev split part",
+                            "L-Shape: Trim Right | Down+Left: Trim Left | Right+Down: Split",
+                            "Left+Up (L): +5s play | Right+Up (J): -5s play | Left+Down (K): Solo play"
+                        ),
+                        onBack = { screen = if (project != null) Screen.START_GESTURE else Screen.HOME }
+                    )
+                    Screen.KEYBOARD -> InfoListScreen(
+                        title = "Keyboard List",
+                        lines = listOf(
+                            "Arrows: 1s step & row sync",
+                            "L / J / K: +5s play / -5s play / Solo play",
+                            "T: Go to Timeline",
+                            "S: Split | A: Trim Left | F: Trim Right",
+                            "U: Undo | R: Redo"
+                        ),
+                        onBack = { screen = if (project != null) Screen.START_GESTURE else Screen.HOME }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val cmd = KeyboardMapper.fromKeyEvent(event)
+        return if (cmd != null) {
+            onExternalCommand?.invoke(cmd)
+            true
+        } else {
+            super.dispatchKeyEvent(event)
+        }
+    }
+
+    private fun startVoiceRecording(project: EditorProject) {
+        if (activeVoiceRecorder != null) return
+        val mediaDir = File(storage.projectDir(project.id), "media").apply { mkdirs() }
+        val output = File(mediaDir, "voice_${System.currentTimeMillis()}.m4a")
+        var recorder: MediaRecorder? = null
+        try {
+            val created = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            recorder = created
+            created.setAudioSource(MediaRecorder.AudioSource.MIC)
+            created.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            created.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            created.setAudioEncodingBitRate(128000)
+            created.setAudioSamplingRate(44100)
+            created.setOutputFile(output.absolutePath)
+            created.prepare()
+            created.start()
+            activeVoiceRecorder = created
+            activeVoiceFile = output
+            activeVoiceProject = project
+            announcer.speak("Voice recording started. Activate Voice Record again to stop")
+        } catch (error: Exception) {
+            runCatching { recorder?.reset() }
+            runCatching { recorder?.release() }
+            activeVoiceRecorder = null
+            output.delete()
+            announcer.speak("Could not start voice recording: ${error.message ?: "unknown error"}")
+        }
+    }
+
+    private fun stopVoiceRecording() {
+        val recorder = activeVoiceRecorder ?: return
+        val output = activeVoiceFile
+        val base = activeVoiceProject
+        activeVoiceRecorder = null
+        activeVoiceFile = null
+        activeVoiceProject = null
+        val stopped = runCatching { recorder.stop() }.isSuccess
+        runCatching { recorder.reset() }
+        runCatching { recorder.release() }
+        if (stopped && output != null && base != null && output.exists() && output.length() > 0L) {
+            val updated = TimelineEngine.addClipAtCursor(base, MediaKind.VOICE, output.name, probeDurationMs(output))
+            storage.saveProject(updated)
+            currentProjectState = updated
+            onExternalCommand?.invoke(EditorCommand.FocusTimeline)
+            announcer.speak("Voice recording saved to timeline")
+        } else {
+            output?.delete()
+            announcer.speak("Voice recording was too short or could not be saved")
+        }
+    }
+
+    private fun probeDurationMs(file: File): Long {
+        return try {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 5000L
+                ms.coerceAtLeast(1000L)
+            } finally {
+                retriever.release()
+            }
+        } catch (_: Exception) {
+            5000L
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { activeVoiceRecorder?.stop() }
+        runCatching { activeVoiceRecorder?.release() }
+        activeVoiceRecorder = null
+        gesturesActiveCheck()
+        announcer.shutdown()
+        super.onDestroy()
+    }
+
+    private fun gesturesActiveCheck() {
+        onExternalCommand = null
+    }
+}

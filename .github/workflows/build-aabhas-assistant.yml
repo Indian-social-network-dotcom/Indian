@@ -3,9 +3,10 @@ name: Build Aabhas Assistant
 on:
   push:
     branches:
+      - main
       - feature/aabhas-assistant-desktop
     paths:
-      - "aabhas-assistant/**"
+      - "aabhas-assistant/BUILD-TRIGGER.txt"
       - ".github/workflows/build-aabhas-assistant.yml"
   workflow_dispatch:
 

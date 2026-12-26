@@ -101,7 +101,9 @@ def match_alias(text: str):
     candidate = clean(text)
     if candidate in ALIASES:
         return ALIASES[candidate], 100
-    found = process.extractOne(candidate, ALL_ALIASES, scorer=fuzz.WRatio)
+    # Never fuzzy-match a long phrase to a one-letter key alias (for example, "hello" to "l").
+    choices = [alias for alias in ALL_ALIASES if len(clean(alias)) > 1 or len(candidate) <= 2]
+    found = process.extractOne(candidate, choices, scorer=fuzz.WRatio)
     if found and found[1] >= 76:
         return ALIASES[found[0]], found[1]
     return None, 0

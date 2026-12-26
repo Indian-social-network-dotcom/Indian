@@ -8,9 +8,8 @@ A Windows desktop voice-keyboard assistant prototype for blind users and people 
 - Say **Start**: voice commands begin.
 - Say **Stop**: command listening pauses. Say **Start** again to resume.
 - Say **Type**: enter dictation mode. Spoken words are pasted into the focused app.
-- Say **Stop**** during dictation: dictation stops and the assistant pauses until **Start** is spoken again.
+- Say **Stop** during dictation: dictation stops and the assistant pauses until **Start** is spoken again.
 - Press **F9** again: microphone listening and voice responses are fully disabled. There is no spoken OFF message.
-- Press **Escape**: emergency pause is not currently implemented as a separate mode; use Stop or F9.
 
 ## First-version commands
 

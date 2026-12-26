@@ -1,0 +1,64 @@
+name: Build Aabhas Assistant
+
+on:
+  push:
+    branches:
+      - feature/aabhas-assistant-desktop
+    paths:
+      - "aabhas-assistant/**"
+      - ".github/workflows/build-aabhas-assistant.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: aabhas-assistant/requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r aabhas-assistant/requirements.txt
+          pip install pyinstaller
+
+      - name: Download offline Hindi speech model
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip" -OutFile "$env:RUNNER_TEMP/vosk-hi.zip"
+          Expand-Archive -Path "$env:RUNNER_TEMP/vosk-hi.zip" -DestinationPath "aabhas-assistant/models"
+
+      - name: Build desktop application
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --name "AabhasAssistant" --add-data "aabhas-assistant/models;models" --collect-all vosk --collect-all sounddevice --collect-all pyttsx3 --hidden-import pyttsx3.drivers.sapi5 --hidden-import comtypes.client aabhas-assistant/main.py
+
+      - name: Package application
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "dist/AabhasAssistant" | Out-Null
+          @'
+          Vosk Hindi small model: vosk-model-small-hi-0.22
+          Source: https://alphacephei.com/vosk/models
+          License: Apache License 2.0
+          Audio is processed locally by Aabhas Assistant and is not uploaded.
+          '@ | Set-Content "dist/AabhasAssistant/VOSK-MODEL-LICENSE.txt"
+          Compress-Archive -Path "dist/AabhasAssistant/*" -DestinationPath "Aabhas-Assistant-Windows.zip" -Force
+
+      - name: Upload Windows application
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aabhas-Assistant-Windows
+          path: Aabhas-Assistant-Windows.zip
+          if-no-files-found: error
+          retention-days: 14

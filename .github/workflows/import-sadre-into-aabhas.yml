@@ -83,7 +83,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          find aabhas-vision/app/src/main -name VoiceAnnouncer.kt -print -exec nl -ba {} \\;
+          nl -ba aabhas-vision/app/src/main/java/com/aabhas/vision/audio/VoiceAnnouncer.kt
       - name: Build replacement APK
         run: gradle -p aabhas-vision assembleDebug
 

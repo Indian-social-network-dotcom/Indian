@@ -6,6 +6,7 @@ on:
       - feature/aabhas-vision-native
     paths:
       - "aabhas-vision-import/*.zip"
+      - ".github/workflows/import-sadre-into-aabhas.yml"
 
 permissions:
   contents: write
@@ -77,6 +78,11 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Inspect voice announcer source for Kotlin initialization error
+        shell: bash
+        run: |
+          set -euo pipefail
+          find aabhas-vision/app/src/main -name VoiceAnnouncer.kt -print -exec nl -ba {} \\\;\n
       - name: Build replacement APK
         run: gradle -p aabhas-vision assembleDebug
 

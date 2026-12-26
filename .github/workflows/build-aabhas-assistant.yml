@@ -9,8 +9,6 @@ on:
       - "aabhas-assistant/**"
       - ".github/workflows/build-aabhas-assistant.yml"
   workflow_dispatch:
-  schedule:
-    - cron: "*/5 * * * *"
 
 permissions:
   contents: read

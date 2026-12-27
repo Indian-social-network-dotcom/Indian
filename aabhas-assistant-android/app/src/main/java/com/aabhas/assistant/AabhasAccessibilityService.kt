@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraManager
+import android.icu.text.Transliterator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -141,7 +142,6 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
                     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 }
@@ -179,7 +179,7 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
                 dictationMode = false
                 speak("टाइपिंग बंद।")
             } else {
-                typeIntoFocusedField(original)
+                typeIntoFocusedField(toRomanHindi(original))
             }
             return
         }
@@ -265,6 +265,16 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         }
         for (i in 0 until node.childCount) {
             node.getChild(i)?.let { collectFocusableNodes(it, output) }
+        }
+    }
+
+    private fun toRomanHindi(text: String): String {
+        return try {
+            Transliterator.getInstance("Devanagari-Latin; Latin-ASCII").transliterate(text)
+                .replace("’", "'")
+                .trim()
+        } catch (_: Exception) {
+            text
         }
     }
 

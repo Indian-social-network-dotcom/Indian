@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aabhas Assistant</string>
+    <string name="aabhas_accessibility_description">Voice commands and accessible screen controls for Aabhas Assistant.</string>
+</resources>

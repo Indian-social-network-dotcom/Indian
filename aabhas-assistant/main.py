@@ -51,8 +51,8 @@ COMMANDS = {
  "change":["change","चेंज"], "return":["return","रिटर्न"],
  "quick":["quick","क्विक"], "plus":["plus","प्लस"], "minus":["minus","माइनस"],
  "play":["play","प्ले"], "pause":["pause","पॉज","पॉज़"],
- "allselect":["allselect","all select","ऑल सेलेक्ट"],
- "heading":["heading","हेडिंग"], "prevhead":["prevhead","prev head","प्रीव हेड"],
+ "allselect":["allselect","ऑलसेलेक्ट"],
+ "heading":["heading","हेडिंग"], "prevhead":["prevhead","प्रीवहेड"],
  "title":["title","टाइटल"], "cursor":["cursor","कर्सर"],
  "focus":["focus","फोकस"], "browse":["browse","ब्राउज","ब्राउज़"],
  "run":["run","रन"], "downloads":["downloads","download","डाउनलोड"],
@@ -223,7 +223,7 @@ class AabhasAssistant:
     "screen":["insert","b"],"battery":["insert","shift","b"],"title":["insert","t"],"cursor":["insert","tab"],
     "focus":["insert","space"],"browse":["insert","space"],"heading":["h"],"prevhead":["shift","h"],
     "change":["alt","tab"],"return":["alt","shift","tab"],"quick":["win","a"],"allselect":["ctrl","a"],
-    "desktop":["win","d"],"close window":["alt","f4"],"battery":["insert","b"]}
+    "desktop":["win","d"],"close window":["alt","f4"]}
    if cmd in keys:
     pyautogui.hotkey(*keys[cmd]) if len(keys[cmd])>1 else pyautogui.press(keys[cmd][0])
    elif cmd=="plus": pyautogui.press("volumeup")

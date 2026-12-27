@@ -97,7 +97,7 @@ class AabhasAssistant:
   root.configure(padx=16,pady=16)
   self.enabled=False; self.active=False; self.typing_mode=False
   self.audio_queue=queue.Queue(); self.stream=None; self.model=None; self.recognizer=None
-  self.tts_lock=threading.Lock(); self.tts=pyttsx3.init(); self.tts.setProperty("rate",165)
+  self.tts_lock=threading.Lock(); self.tts=None; self.tts_ready=threading.Event()
   ttk.Label(root,text="AABHAS ASSISTANT",font=("Segoe UI",18,"bold")).pack(anchor="w")
   ttk.Label(root,text="Offline Voice Keyboard",font=("Segoe UI",11)).pack(anchor="w",pady=(0,10))
   self.status=tk.StringVar(value="Status: OFF — F9 dabakar shuru karein")
@@ -125,19 +125,43 @@ class AabhasAssistant:
   self.log=tk.Text(root,height=6,wrap="word",takefocus=True,font=("Segoe UI",10))
   self.log.pack(fill="both",expand=True,pady=(6,0))
   root.protocol("WM_DELETE_WINDOW",self.close)
-  root.after(350,self.bring_to_front)
-  root.after(500,self.install_hotkey)
+  root.after(100, self.initialize_tts)
+  root.after(250, self.bring_to_front)
+  root.after(500, self.install_hotkey)
+  root.after(1000, self.bring_to_front)
   self.say("Aabhas Assistant taiyar hai. F9 dabakar shuru karein.")
+
+ def initialize_tts(self):
+  def setup():
+   try:
+    engine=pyttsx3.init()
+    engine.setProperty("rate",165)
+    self.tts=engine
+   except Exception:
+    self.tts=None
+   finally:
+    self.tts_ready.set()
+  threading.Thread(target=setup,daemon=True).start()
 
  def bring_to_front(self):
   try:
-   self.root.deiconify(); self.root.state("normal"); self.root.update_idletasks()
-   self.root.lift(); self.root.focus_force(); self.help.focus_set()
+   self.root.deiconify()
+   try: self.root.state("normal")
+   except Exception: pass
+   self.root.update_idletasks()
+   self.root.lift()
+   self.root.attributes("-topmost", True)
+   self.root.after(1500, lambda: self.root.attributes("-topmost", False))
+   self.help.focus_set()
    if os.name == "nt":
-    hwnd = self.root.winfo_id()
-    ctypes.windll.user32.ShowWindow(hwnd, 9)
-    ctypes.windll.user32.SetForegroundWindow(hwnd)
-  except Exception: pass
+    user32=ctypes.windll.user32
+    hwnd=self.root.winfo_id()
+    root_hwnd=user32.GetAncestor(hwnd, 2) or hwnd
+    user32.ShowWindow(root_hwnd, 9)
+    user32.BringWindowToTop(root_hwnd)
+    user32.SetForegroundWindow(root_hwnd)
+  except Exception as e:
+   self.log_line("Window focus: "+str(e))
 
  def log_line(self,msg):
   def update():
@@ -150,7 +174,11 @@ class AabhasAssistant:
   self.log_line(msg)
   def speak():
    try:
-    with self.tts_lock: self.tts.say(msg); self.tts.runAndWait()
+    self.tts_ready.wait(10)
+    if self.tts is None: return
+    with self.tts_lock:
+     self.tts.say(msg)
+     self.tts.runAndWait()
    except Exception: pass
   threading.Thread(target=speak,daemon=True).start()
  def install_hotkey(self):
@@ -249,7 +277,8 @@ class AabhasAssistant:
   self.enabled=False; self.active=False; self.typing_mode=False; self.stop_audio()
   try:keyboard.unhook_all_hotkeys()
   except Exception:pass
-  try:self.tts.stop()
+  try:
+   if self.tts is not None: self.tts.stop()
   except Exception:pass
   self.root.destroy()
 

@@ -19,7 +19,7 @@ SAMPLE_RATE = 16000
 
 COMMANDS = {
  "start":["start","स्टार्ट","शुरू","shuru","chalu"],
- "commands":["commands","command","कमांड","कमांड्स"],
+ "commands":["commands","command","कमांड","कमांड्स","कमांड लिस्ट"],
  "stop":["stop","स्टॉप","रुको","ruko"],
  "type":["type","टाइप","टाइपिंग","likho"],
  "tab":["tab","टैब"], "shift tab":["shift tab","shift-tab","शिफ्ट टैब","shift टेब"],
@@ -122,8 +122,8 @@ class AabhasAssistant:
   "START = commands shuru | STOP = pause | TYPE = dictation mode\n"
   "DOWNLOADS | DOCUMENTS | DESKTOP | PICTURES | WORD | POWERPOINT | CHROME | NOTEPAD | CALCULATOR | RUN | FILE EXPLORER\n"
   "WINDOWS D = Desktop | CLOSE = current window band")
-  self.help_text=help_text
-  self.help_window=None
+  self.help=tk.Text(root,height=15,wrap="word",takefocus=True,font=("Segoe UI",11))
+  self.help.insert("1.0",help_text); self.help.pack(fill="both",expand=True,pady=3)
   self.log=tk.Text(root,height=6,wrap="word",takefocus=True,font=("Segoe UI",10))
   self.log.pack(fill="both",expand=True,pady=(6,0))
   root.protocol("WM_DELETE_WINDOW",self.close)
@@ -134,29 +134,13 @@ class AabhasAssistant:
  def bring_to_front(self):
   try:
    self.root.deiconify(); self.root.state("normal"); self.root.update_idletasks()
-   self.root.lift(); self.root.focus_force()
+   self.root.lift(); self.root.focus_force(); self.help.focus_set()
    if os.name == "nt":
     hwnd = self.root.winfo_id()
     ctypes.windll.user32.ShowWindow(hwnd, 9)
     ctypes.windll.user32.SetForegroundWindow(hwnd)
   except Exception: pass
 
- def show_commands(self):
-  try:
-   if self.help_window is not None and self.help_window.winfo_exists():
-    self.help_window.deiconify(); self.help_window.lift(); self.help_text_box.focus_set(); return
-   win=tk.Toplevel(self.root)
-   self.help_window=win
-   win.title("Aabhas Assistant - Commands")
-   win.geometry("680x560")
-   win.minsize(500,350)
-   ttk.Label(win,text="AABHAS ASSISTANT — COMMAND LIST",font=("Segoe UI",14,"bold")).pack(anchor="w",padx=10,pady=8)
-   box=tk.Text(win,wrap="word",font=("Segoe UI",11),takefocus=True)
-   box.insert("1.0",self.help_text); box.pack(fill="both",expand=True,padx=10,pady=8)
-   self.help_text_box=box
-   win.protocol("WM_DELETE_WINDOW",lambda:(setattr(self,"help_window",None),win.destroy()))
-   win.after(150,box.focus_set)
-  except Exception as e:self.say("Command list nahi khul saki: "+str(e))
  def log_line(self,msg):
   def update():
    try:
@@ -222,10 +206,10 @@ class AabhasAssistant:
   cmd,score=match_alias(heard)
   if cmd=="stop":
    self.active=False; self.typing_mode=False; self.set_status("PAUSED — dobara Start boliye"); self.say("Stopped. Start bolne par phir sununga."); return
-  if cmd=="commands":
-   self.show_commands(); self.say("Command list khol di hai."); return
   if cmd=="type":
    self.typing_mode=True; self.set_status("TYPING — Stop bolkar band karein"); self.say("Typing shuru. Stop bolkar band karein."); return
+  if cmd=="commands":
+   self.show_commands(); return
   if cmd:self.execute_command(cmd)
   else:self.log_line("Command match nahi hua; koi key press nahi ki.")
  def type_text(self,text):
@@ -234,8 +218,42 @@ class AabhasAssistant:
    for old,new in [("A","aa"),("I","ee"),("U","oo"),("RRi","ri"),("R^i","ri"),("M","n"),(".n","n"),(".N","n"),("~N","n"),("~n","n")]:
     roman=roman.replace(old,new)
    roman=roman.replace(" ."," ").strip()
-   pyperclip.copy(roman+" "); pyautogui.hotkey("ctrl","v"); self.log_line("Roman typing: "+roman)
+   pyperclip.copy(roman+" "); pyautogui.hotkey("ctrl","v")
+   self.log_line("Roman typing: "+roman)
   except Exception as e:self.say("Text type nahi ho saka: "+str(e))
+ def show_commands(self):
+  try:
+   if getattr(self,"command_window",None) is not None and self.command_window.winfo_exists():
+    self.command_window.deiconify(); self.command_window.lift(); self.command_text.focus_set(); return
+   win=tk.Toplevel(self.root)
+   self.command_window=win
+   win.title("Aabhas Assistant — Command List")
+   win.geometry("620x520")
+   win.transient(self.root)
+   frame=ttk.Frame(win,padding=10); frame.pack(fill="both",expand=True)
+   ttk.Label(frame,text="AABHAS ASSISTANT — VOICE COMMANDS",font=("Segoe UI",14,"bold")).pack(anchor="w",pady=(0,8))
+   content=("START = command sunna shuru\nSTOP = command pause\nTYPE = Roman Hindi dictation shuru\nCOMMANDS = yeh command list kholna\n\n"
+    "CLICK = Enter\nTAB = Tab\nSHIFT TAB = Shift+Tab\nESCAPE = Escape\n"
+    "UPAR = Up Arrow\nNEECHE = Down Arrow\nLEFT = Left Arrow\nRIGHT = Right Arrow\n"
+    "NEXT = Tab\nPREVIOUS = Shift+Tab\nF1 se F12 = Function keys\n"
+    "CLOSE = Alt+F4\nCOPY = Ctrl+C\nPASTE = Ctrl+V\nCUT = Ctrl+X\nALLSELECT = Ctrl+A\n"
+    "SCREEN = NVDA Insert+B\nBATTERY = NVDA Insert+Shift+B\nTITLE = NVDA Insert+T\nCURSOR = NVDA Insert+Tab\n"
+    "FOCUS / BROWSE = NVDA Insert+Space\nHEADING = H\nPREVHEAD = Shift+H\n"
+    "CHANGE = Alt+Tab\nRETURN = Alt+Shift+Tab\nQUICK = Windows+A\nPLUS = Volume Up\nMINUS = Volume Down\n"
+    "PLAY / PAUSE = Media Play/Pause\nTIME = current time\n"
+    "DOWNLOADS = open Downloads\nDOCUMENTS = open Documents\nDESKTOP = open Desktop\nPICTURES = open Pictures\n"
+    "WORD = Microsoft Word\nPOWERPOINT = PowerPoint\nCHROME = Chrome\nNOTEPAD = Notepad\nCALCULATOR = Calculator\n"
+    "RUN = Windows Run\nFILE EXPLORER = File Explorer\nA-Z = letter keys\nSPACE / BACKSPACE / DELETE / HOME / END / PAGE UP / PAGE DOWN")
+   area=ttk.Frame(frame); area.pack(fill="both",expand=True)
+   scroll=ttk.Scrollbar(area,orient="vertical"); scroll.pack(side="right",fill="y")
+   self.command_text=tk.Text(area,wrap="word",font=("Segoe UI",11),yscrollcommand=scroll.set,takefocus=True)
+   self.command_text.pack(side="left",fill="both",expand=True)
+   scroll.config(command=self.command_text.yview)
+   self.command_text.insert("1.0",content); self.command_text.configure(state="disabled")
+   ttk.Button(frame,text="Close",command=win.destroy).pack(anchor="e",pady=(8,0))
+   win.bind("<Escape>",lambda event:win.destroy())
+   win.after(150,self.command_text.focus_set)
+  except Exception as e:self.say("Command list nahi khul saki: "+str(e))
  def execute_command(self,cmd):
   try:
    keys={"tab":["tab"],"shift tab":["shift","tab"],"next":["tab"],"previous":["shift","tab"],

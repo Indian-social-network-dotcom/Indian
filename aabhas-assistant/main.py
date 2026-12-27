@@ -19,6 +19,7 @@ SAMPLE_RATE = 16000
 
 COMMANDS = {
  "start":["start","स्टार्ट","शुरू","shuru","chalu"],
+ "commands":["commands","command","कमांड","कमांड्स"],
  "stop":["stop","स्टॉप","रुको","ruko"],
  "type":["type","टाइप","टाइपिंग","likho"],
  "tab":["tab","टैब"], "shift tab":["shift tab","shift-tab","शिफ्ट टैब","shift टेब"],
@@ -98,7 +99,7 @@ class AabhasAssistant:
   root.configure(padx=16,pady=16)
   self.enabled=False; self.active=False; self.typing_mode=False
   self.audio_queue=queue.Queue(); self.stream=None; self.model=None; self.recognizer=None
-  self.tts_lock=threading.Lock(); self.tts=None; self.tts_ready=threading.Event()
+  self.tts_lock=threading.Lock(); self.tts=pyttsx3.init(); self.tts.setProperty("rate",165)
   ttk.Label(root,text="AABHAS ASSISTANT",font=("Segoe UI",18,"bold")).pack(anchor="w")
   ttk.Label(root,text="Offline Voice Keyboard",font=("Segoe UI",11)).pack(anchor="w",pady=(0,10))
   self.status=tk.StringVar(value="Status: OFF — F9 dabakar shuru karein")
@@ -121,49 +122,41 @@ class AabhasAssistant:
   "START = commands shuru | STOP = pause | TYPE = dictation mode\n"
   "DOWNLOADS | DOCUMENTS | DESKTOP | PICTURES | WORD | POWERPOINT | CHROME | NOTEPAD | CALCULATOR | RUN | FILE EXPLORER\n"
   "WINDOWS D = Desktop | CLOSE = current window band")
-  self.help=tk.Text(root,height=15,wrap="word",takefocus=True,font=("Segoe UI",11))
-  self.help.insert("1.0",help_text); self.help.pack(fill="both",expand=True,pady=3)
+  self.help_text=help_text
+  self.help_window=None
   self.log=tk.Text(root,height=6,wrap="word",takefocus=True,font=("Segoe UI",10))
   self.log.pack(fill="both",expand=True,pady=(6,0))
   root.protocol("WM_DELETE_WINDOW",self.close)
-  root.after(100, self.initialize_tts)
-  root.after(250, self.bring_to_front)
-  root.after(500, self.install_hotkey)
-  root.after(1000, self.bring_to_front)
+  root.after(350,self.bring_to_front)
+  root.after(500,self.install_hotkey)
   self.say("Aabhas Assistant taiyar hai. F9 dabakar shuru karein.")
-
- def initialize_tts(self):
-  def setup():
-   try:
-    engine=pyttsx3.init()
-    engine.setProperty("rate",165)
-    self.tts=engine
-   except Exception:
-    self.tts=None
-   finally:
-    self.tts_ready.set()
-  threading.Thread(target=setup,daemon=True).start()
 
  def bring_to_front(self):
   try:
-   self.root.deiconify()
-   try: self.root.state("normal")
-   except Exception: pass
-   self.root.update_idletasks()
-   self.root.lift()
-   self.root.attributes("-topmost", True)
-   self.root.after(1500, lambda: self.root.attributes("-topmost", False))
-   self.help.focus_set()
+   self.root.deiconify(); self.root.state("normal"); self.root.update_idletasks()
+   self.root.lift(); self.root.focus_force()
    if os.name == "nt":
-    user32=ctypes.windll.user32
-    hwnd=self.root.winfo_id()
-    root_hwnd=user32.GetAncestor(hwnd, 2) or hwnd
-    user32.ShowWindow(root_hwnd, 9)
-    user32.BringWindowToTop(root_hwnd)
-    user32.SetForegroundWindow(root_hwnd)
-  except Exception as e:
-   self.log_line("Window focus: "+str(e))
+    hwnd = self.root.winfo_id()
+    ctypes.windll.user32.ShowWindow(hwnd, 9)
+    ctypes.windll.user32.SetForegroundWindow(hwnd)
+  except Exception: pass
 
+ def show_commands(self):
+  try:
+   if self.help_window is not None and self.help_window.winfo_exists():
+    self.help_window.deiconify(); self.help_window.lift(); self.help_text_box.focus_set(); return
+   win=tk.Toplevel(self.root)
+   self.help_window=win
+   win.title("Aabhas Assistant - Commands")
+   win.geometry("680x560")
+   win.minsize(500,350)
+   ttk.Label(win,text="AABHAS ASSISTANT — COMMAND LIST",font=("Segoe UI",14,"bold")).pack(anchor="w",padx=10,pady=8)
+   box=tk.Text(win,wrap="word",font=("Segoe UI",11),takefocus=True)
+   box.insert("1.0",self.help_text); box.pack(fill="both",expand=True,padx=10,pady=8)
+   self.help_text_box=box
+   win.protocol("WM_DELETE_WINDOW",lambda:(setattr(self,"help_window",None),win.destroy()))
+   win.after(150,box.focus_set)
+  except Exception as e:self.say("Command list nahi khul saki: "+str(e))
  def log_line(self,msg):
   def update():
    try:
@@ -175,11 +168,7 @@ class AabhasAssistant:
   self.log_line(msg)
   def speak():
    try:
-    self.tts_ready.wait(10)
-    if self.tts is None: return
-    with self.tts_lock:
-     self.tts.say(msg)
-     self.tts.runAndWait()
+    with self.tts_lock: self.tts.say(msg); self.tts.runAndWait()
    except Exception: pass
   threading.Thread(target=speak,daemon=True).start()
  def install_hotkey(self):
@@ -233,20 +222,19 @@ class AabhasAssistant:
   cmd,score=match_alias(heard)
   if cmd=="stop":
    self.active=False; self.typing_mode=False; self.set_status("PAUSED — dobara Start boliye"); self.say("Stopped. Start bolne par phir sununga."); return
+  if cmd=="commands":
+   self.show_commands(); self.say("Command list khol di hai."); return
   if cmd=="type":
    self.typing_mode=True; self.set_status("TYPING — Stop bolkar band karein"); self.say("Typing shuru. Stop bolkar band karein."); return
   if cmd:self.execute_command(cmd)
   else:self.log_line("Command match nahi hua; koi key press nahi ki.")
  def type_text(self,text):
   try:
-   roman=sanscript.transliterate(text, sanscript.DEVANAGARI, sanscript.ITRANS)
-   # Convert ITRANS long-vowel and nasal markers into simple Roman Hindi.
+   roman=sanscript.transliterate(text,sanscript.DEVANAGARI,sanscript.ITRANS)
    for old,new in [("A","aa"),("I","ee"),("U","oo"),("RRi","ri"),("R^i","ri"),("M","n"),(".n","n"),(".N","n"),("~N","n"),("~n","n")]:
     roman=roman.replace(old,new)
    roman=roman.replace(" ."," ").strip()
-   pyperclip.copy(roman+" ")
-   pyautogui.hotkey("ctrl","v")
-   self.log_line("Roman typing: "+roman)
+   pyperclip.copy(roman+" "); pyautogui.hotkey("ctrl","v"); self.log_line("Roman typing: "+roman)
   except Exception as e:self.say("Text type nahi ho saka: "+str(e))
  def execute_command(self,cmd):
   try:
@@ -286,8 +274,7 @@ class AabhasAssistant:
   self.enabled=False; self.active=False; self.typing_mode=False; self.stop_audio()
   try:keyboard.unhook_all_hotkeys()
   except Exception:pass
-  try:
-   if self.tts is not None: self.tts.stop()
+  try:self.tts.stop()
   except Exception:pass
   self.root.destroy()
 

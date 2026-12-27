@@ -9,15 +9,21 @@ import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.icu.text.Transliterator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -47,6 +53,9 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     private var dictationMode = false
     private var torchOn = false
     private var torchCameraId: String? = null
+    private var isSpeaking = false
+    private var toneGenerator: ToneGenerator? = null
+    private var floatingParams: WindowManager.LayoutParams? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -67,12 +76,29 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             textToSpeech?.language = Locale("hi", "IN")
+            textToSpeech?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) { isSpeaking = true }
+                override fun onDone(utteranceId: String?) {
+                    handler.post {
+                        isSpeaking = false
+                        if (assistantEnabled && !isSpeaking) listenAgain(350)
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    handler.post {
+                        isSpeaking = false
+                        if (assistantEnabled) listenAgain(500)
+                    }
+                }
+            })
         }
     }
 
     private fun addFloatingButton() {
         if (floatingButton != null) return
         if (!getSharedPreferences("aabhas_settings", MODE_PRIVATE).getBoolean("master_enabled", false)) return
+        val prefs = getSharedPreferences("aabhas_settings", MODE_PRIVATE)
         val button = TextView(this).apply {
             text = "A"
             textSize = 22f
@@ -83,19 +109,72 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
                 setColor(0xFF2457C5.toInt())
                 setStroke(2, 0xFFFFFFFF.toInt())
             }
-            contentDescription = "Aabhas Assistant. आवाज़ सुनना चालू या बंद करें।"
+            contentDescription = "Aabhas Assistant. दबाकर चालू या बंद करें। लंबे समय तक दबाकर खिसकाएँ।"
+            isFocusable = true
+            isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             setOnClickListener { toggleAssistant() }
         }
         val params = WindowManager.LayoutParams(
             dp(58), dp(58),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = dp(12)
-            y = dp(90)
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("floating_x", dp(12))
+            y = prefs.getInt("floating_y", dp(90))
+        }
+        floatingParams = params
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var downTime = 0L
+        var moved = false
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    downTime = SystemClock.uptimeMillis()
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val elapsed = SystemClock.uptimeMillis() - downTime
+                    val distance = kotlin.math.hypot(
+                        (event.rawX - downX).toDouble(),
+                        (event.rawY - downY).toDouble()
+                    )
+                    if (elapsed >= ViewConfiguration.getLongPressTimeout() &&
+                        distance > ViewConfiguration.get(this).scaledTouchSlop) {
+                        moved = true
+                        params.x = (startX + event.rawX - downX).toInt().coerceAtLeast(0)
+                        params.y = (startY + event.rawY - downY).toInt().coerceAtLeast(0)
+                        try { windowManager?.updateViewLayout(view, params) } catch (_: Exception) { }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val elapsed = SystemClock.uptimeMillis() - downTime
+                    val distance = kotlin.math.hypot(
+                        (event.rawX - downX).toDouble(),
+                        (event.rawY - downY).toDouble()
+                    )
+                    if (moved || (elapsed >= ViewConfiguration.getLongPressTimeout() &&
+                        distance > ViewConfiguration.get(this).scaledTouchSlop)) {
+                        prefs.edit().putInt("floating_x", params.x).putInt("floating_y", params.y).apply()
+                    } else {
+                        view.performClick()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
         }
         try {
             windowManager?.addView(button, params)
@@ -173,7 +252,7 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onError(error: Int) {
-            if (assistantEnabled) listenAgain(700)
+            if (assistantEnabled && !isSpeaking) listenAgain(700)
         }
 
         override fun onResults(results: Bundle?) {
@@ -188,7 +267,7 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
 
     private fun listenAgain(delay: Long) {
         handler.postDelayed({
-            if (!assistantEnabled) return@postDelayed
+            if (!assistantEnabled || isSpeaking) return@postDelayed
             try {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -258,7 +337,10 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     }
 
     private fun playTick() {
-        try { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 45).apply { startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 65); release() } } catch (_: Exception) { }
+        try {
+            if (toneGenerator == null) toneGenerator = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 45)
+            toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 65)
+        } catch (_: Exception) { }
     }
     private fun focusedNode(): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
@@ -433,7 +515,13 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
 
     private fun speak(message: String) {
         speechRecognizer?.cancel()
-        textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "aabhas_voice")
+        isSpeaking = true
+        val id = "aabhas_voice_" + SystemClock.uptimeMillis()
+        val result = textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, id)
+        if (result == null || result == TextToSpeech.ERROR) {
+            isSpeaking = false
+            if (assistantEnabled) listenAgain(500)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -449,6 +537,8 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         handler.removeCallbacksAndMessages(null)
         speechRecognizer?.destroy()
         textToSpeech?.shutdown()
+        toneGenerator?.release()
+        toneGenerator = null
         try {
             floatingButton?.let { windowManager?.removeView(it) }
         } catch (_: Exception) {

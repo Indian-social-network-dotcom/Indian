@@ -1,6 +1,8 @@
 package com.aabhas.assistant
 
 import android.accessibilityservice.AccessibilityService
+import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -25,6 +27,16 @@ import java.util.Date
 import java.util.Locale
 
 class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitListener {
+    companion object {
+        @Volatile private var activeService: AabhasAccessibilityService? = null
+
+        fun setMasterEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences("aabhas_settings", Context.MODE_PRIVATE)
+                .edit().putBoolean("master_enabled", enabled).apply()
+            activeService?.applyMasterEnabled(enabled)
+        }
+    }
+
     private var windowManager: WindowManager? = null
     private var floatingButton: TextView? = null
     private var speechRecognizer: SpeechRecognizer? = null
@@ -39,8 +51,11 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     override fun onServiceConnected() {
         super.onServiceConnected()
         textToSpeech = TextToSpeech(this, this)
+        activeService = this
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        addFloatingButton()
+        val masterEnabled = getSharedPreferences("aabhas_settings", MODE_PRIVATE)
+            .getBoolean("master_enabled", false)
+        if (masterEnabled) addFloatingButton()
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             speechRecognizer?.setRecognitionListener(recognitionListener)
@@ -57,6 +72,7 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
 
     private fun addFloatingButton() {
         if (floatingButton != null) return
+        if (!getSharedPreferences("aabhas_settings", MODE_PRIVATE).getBoolean("master_enabled", false)) return
         val button = TextView(this).apply {
             text = "A"
             textSize = 22f
@@ -89,7 +105,42 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         }
     }
 
+    private fun applyMasterEnabled(enabled: Boolean) {
+        if (enabled) {
+            addFloatingButton()
+            speak("Aabhas Assistant सुविधा चालू है। Floating A बटन दबाकर सुनना शुरू करें।")
+        } else {
+            assistantEnabled = false
+            dictationMode = false
+            commandsPaused = false
+            speechRecognizer?.cancel()
+            handler.removeCallbacksAndMessages(null)
+            if (torchOn) {
+                try {
+                    torchCameraId?.let { (getSystemService(CAMERA_SERVICE) as CameraManager).setTorchMode(it, false) }
+                } catch (_: Exception) { }
+                torchOn = false
+            }
+            removeFloatingButton()
+            speak("Aabhas Assistant की सभी सुविधाएँ बंद हैं। TalkBack चालू रहेगा।")
+        }
+    }
+
+    private fun removeFloatingButton() {
+        try {
+            floatingButton?.let { windowManager?.removeView(it) }
+        } catch (_: Exception) { }
+        floatingButton = null
+    }
+
     private fun toggleAssistant() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            speak("Microphone अनुमति नहीं मिली है। Aabhas ऐप खोलकर Microphone अनुमति दें।")
+            try {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { }
+            return
+        }
         assistantEnabled = !assistantEnabled
         if (assistantEnabled) {
             commandsPaused = false
@@ -344,6 +395,13 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     }
 
     private fun toggleTorch() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            speak("Torch चलाने के लिए Camera अनुमति चाहिए। Aabhas ऐप की अनुमति स्क्रीन खोलें।")
+            try {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) { }
+            return
+        }
         try {
             val manager = getSystemService(CAMERA_SERVICE) as CameraManager
             if (torchCameraId == null) {
@@ -395,6 +453,7 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         } catch (_: Exception) {
         }
         floatingButton = null
+        if (activeService === this) activeService = null
         super.onDestroy()
     }
 }

@@ -34,7 +34,7 @@ COMMANDS = {
  "screen":["screen","स्क्रीन"], "battery":["battery","बैटरी"],
  "control c":["control c","ctrl c","copy","कॉपी","कंट्रोल सी"],
  "control v":["control v","ctrl v","paste","पेस्ट","कंट्रोल वी"],
- "control x":["control x","ctrl x","कंट्रोल एक्स"],
+ "control x":["control x","ctrl x","cut","कट","कंट्रोल एक्स"],
  "control a":["control a","ctrl a","कंट्रोल ए"],
  "control z":["control z","ctrl z","कंट्रोल जेड"],
  "control s":["control s","ctrl s","कंट्रोल एस"],

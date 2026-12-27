@@ -143,9 +143,10 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         }
         assistantEnabled = !assistantEnabled
         if (assistantEnabled) {
-            commandsPaused = false
-            updateButton("A", "Aabhas चालू है। आवाज़ से कमांड दें।")
-            speak("Aabhas Assistant चालू है।")
+            commandsPaused = true
+            dictationMode = false
+            updateButton("A", "Aabhas सुन रहा है। Start बोलकर कमांड शुरू करें।")
+            speak("Started Aabhas Assistant. Start boliye.")
             listenAgain(250)
         } else {
             dictationMode = false
@@ -207,45 +208,38 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
         val phrase = original.lowercase(Locale.ROOT).trim()
         if (commandsPaused) {
             if (phrase == "start" || phrase == "शुरू" || phrase == "स्टार्ट") {
+                playTick()
                 commandsPaused = false
-                speak("कमांड फिर से चालू हैं।")
+                speak("Aabhas Assistant start.")
             }
             return
         }
-
         if (phrase == "stop" || phrase == "रुको" || phrase == "स्टॉप") {
+            playTick()
             dictationMode = false
             commandsPaused = true
-            speak("कमांड रोक दिए गए हैं। फिर से शुरू करने के लिए Start बोलें।")
+            speak("Stop. कमांड रोक दी गई हैं। फिर से शुरू करने के लिए Start बोलें।")
             return
         }
         if (phrase == "start" || phrase == "शुरू" || phrase == "स्टार्ट") {
+            playTick()
             commandsPaused = false
-            speak("कमांड चालू हैं।")
+            speak("Aabhas Assistant start.")
             return
         }
-
         if (dictationMode) {
-            if (phrase == "stop typing" || phrase == "टाइपिंग बंद") {
-                dictationMode = false
-                speak("टाइपिंग बंद।")
-            } else {
-                typeIntoFocusedField(toRomanHindi(original))
-            }
+            typeIntoFocusedField(toRomanHindi(original))
             return
         }
-
+        if (!isKnownCommand(phrase)) return
+        playTick()
         when {
-            phrase == "type" || phrase == "टाइप" || phrase == "टाइपिंग" -> {
-                dictationMode = true
-                speak("अब बोलकर लिखें। रोकने के लिए Stop बोलें।")
-            }
-            phrase == "command" || phrase == "commands" || phrase == "कमांड" || phrase == "कमांड लिस्ट" ->
-                speak("कमांड हैं: Next, Previous, Click, Long Press, Back, Home, Recent, Notification, Open, Type, Torch, Battery, Time और Date।")
+            phrase == "type" || phrase == "टाइप" || phrase == "टाइपिंग" -> { dictationMode = true; speak("अब बोलकर लिखें। Stop बोलने पर टाइपिंग रुकेगी।") }
+            phrase == "command" || phrase == "commands" || phrase == "कमांड" || phrase == "कमांड लिस्ट" -> speak("कमांड हैं: Start, Stop, Type, Next, Previous, Click, Select, Back, Home, Recent, Notification, Open, Torch, Battery, Time और Date।")
             phrase == "next" || phrase == "अगला" || phrase == "आगे" -> moveAccessibilityFocus(true)
             phrase == "previous" || phrase == "prev" || phrase == "पीछे" || phrase == "पिछला" -> moveAccessibilityFocus(false)
             phrase == "click" || phrase == "क्लिक" -> clickFocusedNode()
-            phrase == "long press" || phrase == "लॉन्ग प्रेस" || phrase == "लंबा प्रेस" -> longPressFocusedNode()
+            phrase == "select" || phrase == "सेलेक्ट" || phrase == "long press" || phrase == "लॉन्ग प्रेस" || phrase == "लंबा प्रेस" -> longPressFocusedNode()
             phrase == "back" || phrase == "वापस" -> performGlobalAction(GLOBAL_ACTION_BACK)
             phrase == "home" || phrase == "होम" -> performGlobalAction(GLOBAL_ACTION_HOME)
             phrase == "recent" || phrase == "recents" || phrase == "रिसेंट" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
@@ -254,12 +248,18 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
             phrase == "battery" || phrase == "बैटरी" -> announceBattery()
             phrase == "time" || phrase == "समय" -> speak("अभी समय है " + SimpleDateFormat("h:mm a", Locale("hi", "IN")).format(Date()))
             phrase == "date" || phrase == "तारीख" || phrase == "दिनांक" -> speak("आज की तारीख है " + SimpleDateFormat("d MMMM yyyy", Locale("hi", "IN")).format(Date()))
-            phrase.startsWith("open ") || phrase.startsWith("खोलो ") || phrase.startsWith("ओपन ") ->
-                openApplication(phrase.substringAfter(' ').trim())
-            else -> openKnownApplication(phrase)
+            phrase.startsWith("open ") || phrase.startsWith("खोलो ") || phrase.startsWith("ओपन ") -> openApplication(phrase.substringAfter(' ').trim())
         }
     }
 
+    private fun isKnownCommand(phrase: String): Boolean {
+        val allowed = setOf("type", "टाइप", "टाइपिंग", "command", "commands", "कमांड", "कमांड लिस्ट", "next", "अगला", "आगे", "previous", "prev", "पीछे", "पिछला", "click", "क्लिक", "select", "सेलेक्ट", "long press", "लॉन्ग प्रेस", "लंबा प्रेस", "back", "वापस", "home", "होम", "recent", "recents", "रिसेंट", "notification", "notifications", "नोटिफिकेशन", "torch", "टॉर्च", "flashlight", "battery", "बैटरी", "time", "समय", "date", "तारीख", "दिनांक")
+        return phrase in allowed || phrase.startsWith("open ") || phrase.startsWith("खोलो ") || phrase.startsWith("ओपन ")
+    }
+
+    private fun playTick() {
+        try { android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 45).apply { startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 65); release() } } catch (_: Exception) { }
+    }
     private fun focusedNode(): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
         return root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)
@@ -432,6 +432,7 @@ class AabhasAccessibilityService : AccessibilityService(), TextToSpeech.OnInitLi
     }
 
     private fun speak(message: String) {
+        speechRecognizer?.cancel()
         textToSpeech?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "aabhas_voice")
     }
 

@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, os, queue, sys, threading, time
+import json, os, queue, sys, threading, time, ctypes
 from pathlib import Path
 from datetime import datetime
 import tkinter as tk
@@ -23,17 +23,17 @@ COMMANDS = {
  "tab":["tab","टैब"], "shift tab":["shift tab","shift-tab","शिफ्ट टैब","shift टेब"],
  "enter":["enter","इंटर","एंटर","click","क्लिक"],
  "escape":["escape","esc","एस्केप"],
- "up arrow":["up","up arrow","अप","ऊपर","अप एरो","ऊपर एरो"],
- "down arrow":["down","down arrow","डाउन","नीचे","डाउन एरो"],
+ "up arrow":["up","up arrow","upar","ऊपर","अप एरो","ऊपर एरो"],
+ "down arrow":["down","down arrow","neeche","नीचे","डाउन एरो"],
  "left arrow":["left","left arrow","लेफ्ट","बायां","बायाँ","लेफ्ट एरो"],
  "right arrow":["right","right arrow","राइट","दायां","दायाँ","राइट एरो"],
  "next":["next","नेक्स्ट"], "previous":["previous","prev","प्रीवियस","प्रीवस"],
  "desktop":["desktop","डेस्कटॉप"],
  "close window":["close","close window","क्लोज","बंद करो","विंडो बंद"],
  "time":["time","टाइम","समय","वक्त"],
- "battery":["battery","बैटरी"],
- "control c":["control c","ctrl c","कंट्रोल सी"],
- "control v":["control v","ctrl v","कंट्रोल वी"],
+ "screen":["screen","स्क्रीन"], "battery":["battery","बैटरी"],
+ "control c":["control c","ctrl c","copy","कॉपी","कंट्रोल सी"],
+ "control v":["control v","ctrl v","paste","पेस्ट","कंट्रोल वी"],
  "control x":["control x","ctrl x","कंट्रोल एक्स"],
  "control a":["control a","ctrl a","कंट्रोल ए"],
  "control z":["control z","ctrl z","कंट्रोल जेड"],
@@ -48,6 +48,13 @@ COMMANDS = {
  "windows e":["windows e","window e","विंडोज ई"],
  "windows r":["windows r","window r","विंडोज आर"],
  "alt tab":["alt tab","ऑल्ट टैब"],
+ "change":["change","चेंज"], "return":["return","रिटर्न"],
+ "quick":["quick","क्विक"], "plus":["plus","प्लस"], "minus":["minus","माइनस"],
+ "play":["play","प्ले"], "pause":["pause","पॉज","पॉज़"],
+ "allselect":["allselect","all select","ऑल सेलेक्ट"],
+ "heading":["heading","हेडिंग"], "prevhead":["prevhead","prev head","प्रीव हेड"],
+ "title":["title","टाइटल"], "cursor":["cursor","कर्सर"],
+ "focus":["focus","फोकस"], "browse":["browse","ब्राउज","ब्राउज़"],
  "run":["run","रन"], "downloads":["downloads","download","डाउनलोड"],
  "documents":["documents","document","डॉक्यूमेंट"], "pictures":["pictures","पिक्चर"],
  "calculator":["calculator","कैलकुलेटर"], "word":["word","winword","विनवर्ड","वर्ड"],
@@ -99,12 +106,15 @@ class AabhasAssistant:
   ttk.Label(root,text="COMMAND HELP — NVDA se padhne ke liye is list par Tab karein",font=("Segoe UI",11,"bold")).pack(anchor="w",pady=(10,3))
   help_text=("KEYBOARD COMMANDS\n"
   "CLICK = Enter | TAB = Tab | SHIFT TAB = Shift+Tab | ESCAPE = Escape\n"
-  "UP = Up Arrow | DOWN = Down Arrow | LEFT = Left Arrow | RIGHT = Right Arrow\n"
+  "UPAR = Up Arrow | NEECHE = Down Arrow | LEFT = Left Arrow | RIGHT = Right Arrow\n"
   "NEXT = Tab | PREVIOUS = Shift+Tab\n"
   "F1 se F12 = Function keys\n"
-  "ALT F4 ya CLOSE = Alt+F4 | CTRL C/V/X/A/Z/S = Control shortcuts\n"
+  "ALT F4 ya CLOSE = Alt+F4 | COPY = Ctrl+C | PASTE = Ctrl+V | CUT = Ctrl+X | ALLSELECT = Ctrl+A\n"
   "CTRL INSERT = Ctrl+Insert | SHIFT INSERT = Shift+Insert | WINDOWS D = Desktop\n"
-  "BATTERY = Insert+B (NVDA battery command) | TIME = current time bolkar batayega\n"
+  "SCREEN = Insert+B | BATTERY = Insert+Shift+B | TITLE = Insert+T | CURSOR = Insert+Tab\n"
+  "FOCUS / BROWSE = Insert+Space (NVDA mode toggle) | HEADING = H | PREVHEAD = Shift+H\n"
+  "QUICK = Windows+A | PLUS/MINUS = speaker volume | PLAY/PAUSE = media control\n"
+  "CHANGE = Alt+Tab | RETURN = Alt+Shift+Tab | TIME = current time\n"
   "SPACE | BACKSPACE | DELETE | HOME | END | PAGE UP | PAGE DOWN | INSERT | CAPS LOCK | PRINT SCREEN\n"
   "A-Z = Letter keys\n\nACTIONS\n"
   "START = commands shuru | STOP = pause | TYPE = dictation mode\n"
@@ -121,9 +131,12 @@ class AabhasAssistant:
 
  def bring_to_front(self):
   try:
-   self.root.deiconify(); self.root.state("normal"); self.root.lift()
-   self.root.attributes("-topmost",True); self.root.after(1200,lambda:self.root.attributes("-topmost",False))
-   self.help.focus_set()
+   self.root.deiconify(); self.root.state("normal"); self.root.update_idletasks()
+   self.root.lift(); self.root.focus_force(); self.help.focus_set()
+   if os.name == "nt":
+    hwnd = self.root.winfo_id()
+    ctypes.windll.user32.ShowWindow(hwnd, 9)
+    ctypes.windll.user32.SetForegroundWindow(hwnd)
   except Exception: pass
 
  def log_line(self,msg):
@@ -207,9 +220,15 @@ class AabhasAssistant:
     "control c":["ctrl","c"],"control v":["ctrl","v"],"control x":["ctrl","x"],"control a":["ctrl","a"],
     "alt f4":["alt","f4"],"windows":["win"],"windows d":["win","d"],"windows e":["win","e"],
     "windows r":["win","r"],"alt tab":["alt","tab"],"control z":["ctrl","z"],"control s":["ctrl","s"],
+    "screen":["insert","b"],"battery":["insert","shift","b"],"title":["insert","t"],"cursor":["insert","tab"],
+    "focus":["insert","space"],"browse":["insert","space"],"heading":["h"],"prevhead":["shift","h"],
+    "change":["alt","tab"],"return":["alt","shift","tab"],"quick":["win","a"],"allselect":["ctrl","a"],
     "desktop":["win","d"],"close window":["alt","f4"],"battery":["insert","b"]}
    if cmd in keys:
     pyautogui.hotkey(*keys[cmd]) if len(keys[cmd])>1 else pyautogui.press(keys[cmd][0])
+   elif cmd=="plus": pyautogui.press("volumeup")
+   elif cmd=="minus": pyautogui.press("volumedown")
+   elif cmd in ("play","pause"): pyautogui.press("playpause")
    elif cmd=="time":
     now=datetime.now().strftime("%I:%M %p"); self.say("Abhi samay hai "+now)
    elif cmd=="run":pyautogui.hotkey("win","r")

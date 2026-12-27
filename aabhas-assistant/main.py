@@ -11,6 +11,7 @@ import pyttsx3
 import sounddevice as sd
 from rapidfuzz import fuzz, process
 from vosk import Model, KaldiRecognizer
+from indic_transliteration import sanscript
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 MODEL_DIR = APP_DIR / "models" / "vosk-model-small-hi-0.22"
@@ -237,7 +238,15 @@ class AabhasAssistant:
   if cmd:self.execute_command(cmd)
   else:self.log_line("Command match nahi hua; koi key press nahi ki.")
  def type_text(self,text):
-  try: pyperclip.copy(text+" "); pyautogui.hotkey("ctrl","v"); self.log_line("Type kiya: "+text)
+  try:
+   roman=sanscript.transliterate(text, sanscript.DEVANAGARI, sanscript.ITRANS)
+   # Convert ITRANS long-vowel and nasal markers into simple Roman Hindi.
+   for old,new in [("A","aa"),("I","ee"),("U","oo"),("RRi","ri"),("R^i","ri"),("M","n"),(".n","n"),(".N","n"),("~N","n"),("~n","n")]:
+    roman=roman.replace(old,new)
+   roman=roman.replace(" ."," ").strip()
+   pyperclip.copy(roman+" ")
+   pyautogui.hotkey("ctrl","v")
+   self.log_line("Roman typing: "+roman)
   except Exception as e:self.say("Text type nahi ho saka: "+str(e))
  def execute_command(self,cmd):
   try:

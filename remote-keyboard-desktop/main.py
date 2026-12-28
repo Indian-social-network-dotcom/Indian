@@ -233,9 +233,10 @@ class RemoteKeyboardApp:
         self.root.bind_all("<Control-q>", lambda _e: self.exit_app())
         self.build_ui()
         self.focusable_controls = [self.password, self.apply_button, self.start_button, self.stop_button, self.exit_button, self.fullscreen_button]
-        for control in self.focusable_controls:
-            control.bind("<Tab>", self.handle_tab, add="+")
-            control.bind("<Shift-Tab>", self.handle_tab, add="+")
+        # Handle Tab globally, including when NVDA leaves focus on a label
+        # or another non-button widget. Widget-only bindings missed that case.
+        self.root.bind_all("<Tab>", self.handle_tab, add="+")
+        self.root.bind_all("<Shift-Tab>", self.handle_tab, add="+")
         self.root.after(150, self.poll_events)
         self.root.after(250, self.load_existing_config)
     def build_ui(self):
@@ -317,8 +318,10 @@ class RemoteKeyboardApp:
             index = controls.index(current)
         except (ValueError, AttributeError):
             index = -1
-        backwards = bool(getattr(event, "state", 0) & 0x0001)
+        backwards = bool(getattr(event, "state", 0) & 0x0001) or getattr(event, "keysym", "") == "ISO_Left_Tab"
         step = -1 if backwards else 1
+        if index < 0 and backwards:
+            index = 0
         for offset in range(1, len(controls) + 1):
             candidate = controls[(index + step * offset) % len(controls)]
             try:

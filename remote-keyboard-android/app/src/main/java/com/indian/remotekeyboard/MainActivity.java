@@ -1,0 +1,109 @@
+package com.indian.remotekeyboard;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.net.wifi.WifiManager;
+import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.*;
+import java.io.*;
+import java.net.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.security.*;
+import javax.crypto.*;
+import javax.crypto.spec.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.json.*;
+
+public class MainActivity extends Activity {
+    private static final int PORT=45871, AUDIO_PORT=45872, ROUNDS=200000;
+    private final ExecutorService io=Executors.newCachedThreadPool();
+    private Socket socket; private BufferedWriter writer; private volatile boolean connected=false;
+    private AudioTrack audioTrack; private volatile boolean gestures=false;
+    private LinearLayout root; private TextView status; private SharedPreferences prefs;
+    private final Map<String,String> custom=new HashMap<>();
+    private final List<String> chosenKeys=new ArrayList<>();
+    private String assigningGesture=null;
+    private static final String[] KEY_NAMES={"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9","TAB","ENTER","ESC","SPACE","BACKSPACE","DELETE","INSERT","SHIFT","CTRL","ALT","WIN","UP","DOWN","LEFT","RIGHT","HOME","END","PAGEUP","PAGEDOWN","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","CAPSLOCK","NUMLOCK","VOLUME_UP","VOLUME_DOWN","VOLUME_MUTE"};
+    private static final String[] GESTURES={"Swipe Up + Left","Swipe Down + Left","Swipe Down + Right","Swipe Up + Right","Swipe Left + Up","Swipe Left + Down","Swipe Right + Up","Swipe Right + Down","Swipe Up + Down","Swipe Down + Up","Swipe Left + Right","Swipe Right + Left","Two-finger swipe up","Two-finger swipe down","Two-finger swipe left","Two-finger swipe right","Three-finger swipe up","Three-finger swipe down","Three-finger swipe left","Three-finger swipe right","Four-finger tap","Long press"};
+    @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);prefs=getSharedPreferences("remote_keyboard",0);loadCustom();showLogin();}
+    private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.BLACK);t.setPadding(12,12,12,12);return t;}
+    private Button btn(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());return b;}
+    private void base(String title){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(18,18,18,18);root.setBackgroundColor(Color.WHITE);ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);root.addView(label(title,24));}
+    private void showLogin(){base("Remote Keyboard");EditText pass=new EditText(this);pass.setHint("Password");pass.setSingleLine(true);pass.setInputType(129);root.addView(pass);status=label("Laptop EXE ko open rakho. Phone aur laptop same Wi-Fi/hotspot par hon.",15);root.addView(status);root.addView(btn("Start Remote Keyboard",()->{String p=pass.getText().toString();if(!p.equals("roz")){status.setText("Password incorrect");return;}status.setText("Laptop ko dhoondh raha hoon...");io.execute(()->connectAndScan(p));}));}
+    private void connectAndScan(String password){
+        String ip=findLaptop(); if(ip==null){runOnUiThread(()->status.setText("Laptop nahi mila. Same hotspot check karo aur dobara try karo."));return;}
+        try{
+            Socket s=new Socket();s.connect(new InetSocketAddress(ip,PORT),2500);s.setSoTimeout(10000);
+            BufferedReader in=new BufferedReader(new InputStreamReader(s.getInputStream(),"UTF-8"));BufferedWriter out=new BufferedWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"));
+            JSONObject challenge=new JSONObject(in.readLine());byte[] salt=Base64.getDecoder().decode(challenge.getString("salt"));byte[] nonce=Base64.getDecoder().decode(challenge.getString("nonce"));
+            SecretKeyFactory f=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");PBEKeySpec spec=new PBEKeySpec(password.toCharArray(),salt,ROUNDS,256);byte[] key=f.generateSecret(spec).getEncoded();
+            Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));String proof=hex(mac.doFinal(nonce));
+            JSONObject auth=new JSONObject();auth.put("type","auth");auth.put("proof",proof);out.write(auth.toString()+"\n");out.flush();
+            JSONObject response=new JSONObject(in.readLine());if(!response.optString("type").equals("authenticated"))throw new Exception("Authentication failed");
+            socket=s;writer=out;connected=true;s.setSoTimeout(0);
+            runOnUiThread(()->showController(ip));
+            io.execute(()->readControl(in));io.execute(()->receiveAudio(ip));
+        }catch(Exception e){runOnUiThread(()->status.setText("Connection error: "+e.getMessage()));}
+    }
+    private String hex(byte[] b){StringBuilder x=new StringBuilder();for(byte v:b)x.append(String.format(Locale.US,"%02x",v&255));return x.toString();}
+    private String findLaptop(){
+        try{WifiManager wm=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);int dhcp=wm.getDhcpInfo().ipAddress;String local=String.format(Locale.US,"%d.%d.%d.%d",dhcp&255,(dhcp>>8)&255,(dhcp>>16)&255,(dhcp>>24)&255);String[] a=local.split("\\.");String prefix=a[0]+"."+a[1]+"."+a[2]+".";
+            for(int i=1;i<255;i++){String host=prefix+i;if(host.equals(local))continue;try(Socket s=new Socket()){s.connect(new InetSocketAddress(host,PORT),100);return host;}catch(Exception ignored){}}
+        }catch(Exception ignored){}return null;
+    }
+    private synchronized void send(JSONObject p){try{if(writer!=null&&connected){writer.write(p.toString()+"\n");writer.flush();}}catch(Exception e){connected=false;}}
+    private void key(String k){try{JSONObject p=new JSONObject();p.put("type","key");p.put("action","tap");p.put("key",k);send(p);}catch(Exception ignored){}}
+    private void combo(List<String> keys){try{JSONObject p=new JSONObject();p.put("type","combo");p.put("keys",new JSONArray(keys));send(p);}catch(Exception ignored){}}
+    private void text(String s){try{JSONObject p=new JSONObject();p.put("type","text");p.put("text",s);send(p);}catch(Exception ignored){}}
+    private void readControl(BufferedReader in){try{while(connected&&in.readLine()!=null){}}catch(Exception ignored){}connected=false;runOnUiThread(()->{if(status!=null)status.setText("Laptop disconnected");});}
+    private void receiveAudio(String host){try(DatagramSocket udp=new DatagramSocket(AUDIO_PORT)){udp.setSoTimeout(0);int min=AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);audioTrack=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(Math.max(min,6400)).setTransferMode(AudioTrack.MODE_STREAM).build();audioTrack.play();byte[] data=new byte[4096];while(connected){DatagramPacket packet=new DatagramPacket(data,data.length);udp.receive(packet);if(audioTrack!=null)audioTrack.write(data,0,packet.getLength());}}catch(Exception ignored){}finally{if(audioTrack!=null){audioTrack.stop();audioTrack.release();audioTrack=null;}}}
+    private void showController(String ip){base("Remote Keyboard connected");root.addView(label("Laptop: "+ip+"   |   Connection active",16));root.addView(btn("Start Gesture Commands",()->startGestures()));root.addView(btn("Set Your Custom Key Gesture",()->showCustom()));root.addView(btn("Open Full-Screen Keyboard",()->showKeyboard(true)));root.addView(btn("Keyboard",()->showKeyboard(false)));root.addView(btn("Voice Type (English)",()->voiceType()));root.addView(btn("Disconnect",()->disconnect()));}
+    private void startGestures(){gestures=true;base("Gesture Commands ON");root.addView(label("Swipe down and right to close gesture navigation.",18));root.addView(btn("Stop Gesture Commands",()->{gestures=false;showController("connected");}));GesturePad pad=new GesturePad(this);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);root.addView(pad,lp);}
+    private class GesturePad extends View {
+        float sx,sy,ex,ey;int fingers=0;long downTime;
+        GesturePad(Context c){super(c);setBackgroundColor(0xffe8f0fe);setContentDescription("Gesture command area");setFocusable(true);}
+        @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN){sx=e.getX();sy=e.getY();downTime=System.currentTimeMillis();fingers=1;return true;}if(a==MotionEvent.ACTION_POINTER_DOWN){fingers=e.getPointerCount();return true;}if(a==MotionEvent.ACTION_UP){ex=e.getX();ey=e.getY();float dx=ex-sx,dy=ey-sy;long dt=System.currentTimeMillis()-downTime;if(Math.abs(dx)<65&&Math.abs(dy)<65){if(fingers==2){key("WIN");}else if(fingers==3){combo(Arrays.asList("INSERT","T"));}else if(dt<350){key("ENTER");}}else{String g=gestureName(dx,dy);if(g.equals("Swipe Down + Right")){gestures=false;showController("connected");return true;}runGesture(g);}return true;}return true;}
+    }
+    private String gestureName(float dx,float dy){String h=dx>0?"Right":"Left",v=dy>0?"Down":"Up";if(Math.abs(dx)>Math.abs(dy))return "Swipe "+h+" + "+(dy>0?"Down":"Up");return "Swipe "+v+" + "+h;}
+    private void runGesture(String g){
+        if(g.equals("Swipe Left + Right")){key("TAB");return;}if(g.equals("Swipe Right + Left")){combo(Arrays.asList("SHIFT","TAB"));return;}
+        if(g.equals("Swipe Down + Left")){combo(Arrays.asList("ALT","F4"));return;}
+        if(g.equals("Swipe Right + Down")){combo(Arrays.asList("WIN","D"));return;}
+        if(g.equals("Swipe Left + Up")){key("H");return;}
+        if(g.equals("Swipe Up + Right")){combo(Arrays.asList("SHIFT","H"));return;}
+        if(g.equals("Swipe Down + Up")){key("DOWN");return;}if(g.equals("Swipe Up + Down")){key("UP");return;}
+        if(g.equals("Swipe Right + Up")){voiceType();return;}
+        String v=custom.get(g);if(v!=null){String[] ks=v.split("\\+");combo(Arrays.asList(ks));}
+    }
+    private void showCustom(){base("Set Your Custom Key Gesture");root.addView(label("Pehle koi aisa gesture chuno jo pehle se kisi command ke liye set nahi hai.",15));for(String g:GESTURES){if(isReserved(g))continue;root.addView(btn(g,()->{assigningGesture=g;showGestureTest(g);}));}root.addView(btn("Back",()->showController("connected")));}
+    private boolean isReserved(String g){return g.equals("Swipe Down + Right")||g.equals("Swipe Left + Right")||g.equals("Swipe Right + Left")||g.equals("Swipe Down + Left")||g.equals("Swipe Right + Down")||g.equals("Swipe Left + Up")||g.equals("Swipe Up + Right")||g.equals("Swipe Down + Up")||g.equals("Swipe Up + Down")||g.equals("Swipe Right + Up");}
+    private void showGestureTest(String g){base("Test: "+g);root.addView(label("Ab screen par wahi gesture karke dekho.",18));GesturePad test=new GesturePad(this);root.addView(test,new LinearLayout.LayoutParams(-1,420));root.addView(btn("Choose Keys",()->showKeyPicker()));root.addView(btn("Back",()->showCustom()));}
+    private void showKeyPicker(){base("Choose laptop keys");root.addView(label("Ek ya kai keys chuno. Phir Save dabao.",15));chosenKeys.clear();for(String k:KEY_NAMES){CheckBox cb=new CheckBox(this);cb.setText(k);cb.setOnCheckedChangeListener((v,on)->{if(on){if(chosenKeys.size()<5)chosenKeys.add(k);else v.setChecked(false);}else chosenKeys.remove(k);});root.addView(cb);}root.addView(btn("Save",()->{if(assigningGesture!=null&&!chosenKeys.isEmpty()){custom.put(assigningGesture,String.join("+",chosenKeys));saveCustom();}showCustom();}));}
+    private void saveCustom(){SharedPreferences.Editor e=prefs.edit();for(String k:custom.keySet())e.putString(k,custom.get(k));e.apply();}
+    private void loadCustom(){for(String g:GESTURES){String v=prefs.getString(g,null);if(v!=null)custom.put(g,v);}}
+    private void showKeyboard(boolean full){base(full?"Full-Screen Keyboard":"Keyboard");String[][] rows={{"ESC","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"},{"1","2","3","4","5","6","7","8","9","0","BACKSPACE"},{"Q","W","E","R","T","Y","U","I","O","P"},{"A","S","D","F","G","H","J","K","L","ENTER"},{"SHIFT","Z","X","C","V","B","N","M","CTRL"},{"WIN","ALT","SPACE","LEFT","UP","DOWN","RIGHT","TAB","INSERT"}};
+        for(String[] row:rows){LinearLayout line=new LinearLayout(this);line.setOrientation(0);for(String k:row){Button b=new Button(this);b.setText(k.equals("BACKSPACE")?"⌫":k.equals("SPACE")?"SPACE":k);b.setTextSize(10);b.setPadding(1,2,1,2);b.setOnClickListener(v->key(k));line.addView(b,new LinearLayout.LayoutParams(0,58,1));}root.addView(line);}
+        root.addView(btn("Voice Type (English)",()->voiceType()));root.addView(btn("Custom Gestures",()->showCustom()));root.addView(btn("Back",()->showController("connected")));
+    }
+    private void voiceType(){if(!SpeechRecognizer.isRecognitionAvailable(this)){Toast.makeText(this,"Speech recognition unavailable",Toast.LENGTH_LONG).show();return;}Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"en-IN");i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,"en-IN");i.putExtra(RecognizerIntent.EXTRA_PROMPT,"Speak English words to type on laptop");startActivityForResult(i,51);}
+    @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==51&&c==RESULT_OK&&d!=null){ArrayList<String>a=d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())text(a.get(0));}}
+    private void disconnect(){gestures=false;connected=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}socket=null;writer=null;showLogin();}
+    @Override public void onBackPressed(){if(gestures){gestures=false;showController("connected");}else super.onBackPressed();}
+    @Override protected void onDestroy(){disconnect();io.shutdownNow();super.onDestroy();}
+}

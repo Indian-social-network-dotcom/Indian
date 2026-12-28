@@ -11,11 +11,20 @@ import socketserver
 import sys
 import threading
 import tkinter as tk
+try:
+    import soundcard as sc
+    import numpy as np
+except Exception:
+    sc = None
+    np = None
 from pathlib import Path
 from tkinter import messagebox
 
 APP_NAME = "Remote Keyboard"
 PORT = 45871
+AUDIO_PORT = 45872
+AUDIO_RATE = 16000
+AUDIO_BLOCK = 320
 PBKDF2_ROUNDS = 200_000
 
 VK = {
@@ -112,6 +121,9 @@ class RemoteHandler(socketserver.StreamRequestHandler):
             self.wfile.write(b'{"type":"authenticated","message":"Connected"}\n')
             self.wfile.flush()
             server.events.put(("connected", self.client_address[0]))
+            audio_stop = threading.Event()
+            audio_thread = threading.Thread(target=self.stream_audio, args=(audio_stop,), daemon=True)
+            audio_thread.start()
             while True:
                 line = self.rfile.readline(8192)
                 if not line:
@@ -125,7 +137,27 @@ class RemoteHandler(socketserver.StreamRequestHandler):
         except (OSError, UnicodeError, json.JSONDecodeError):
             pass
         finally:
+            if "audio_stop" in locals():
+                audio_stop.set()
             server.events.put(("disconnected", self.client_address[0]))
+
+    def stream_audio(self, stop_event):
+        if sc is None or np is None:
+            self.server.events.put(("audio_unavailable", self.client_address[0]))
+            return
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            speaker = sc.default_speaker()
+            loopback = sc.get_microphone(id=str(speaker.name), include_loopback=True)
+            with loopback.recorder(samplerate=AUDIO_RATE, channels=1, blocksize=AUDIO_BLOCK) as recorder:
+                while not stop_event.is_set():
+                    samples = recorder.record(numframes=AUDIO_BLOCK)
+                    pcm = (np.clip(samples[:, 0], -1.0, 1.0) * 32767).astype(np.int16)
+                    udp.sendto(pcm.tobytes(), (self.client_address[0], AUDIO_PORT))
+        except Exception as exc:
+            self.server.events.put(("audio_error", str(exc)))
+        finally:
+            udp.close()
 
     def process_packet(self, packet):
         kind = packet.get("type")
@@ -197,21 +229,36 @@ class RemoteKeyboardApp:
 
         panel = tk.Frame(outer, bg="#1c293b", padx=34, pady=28)
         panel.pack(fill="x", padx=60)
-        tk.Label(panel, text="Set Your Password", font=("Segoe UI", 19, "bold"),
+        tk.Label(panel, text="Laptop Password", font=("Segoe UI", 19, "bold"),
                  fg="#ffffff", bg="#1c293b").pack(anchor="w")
-        tk.Label(panel, text="Create a password for connecting your Android phone.",
+        tk.Label(panel, text="Set your password once. Enter it on your phone whenever you connect.",
                  font=("Segoe UI", 12), fg="#c4d0df", bg="#1c293b").pack(anchor="w", pady=(7, 14))
         self.password = tk.Entry(panel, show="*", font=("Segoe UI", 17), width=34,
                                  relief="flat", bg="#ffffff", fg="#111827",
                                  insertbackground="#111827")
         self.password.pack(anchor="w", ipady=9, pady=(0, 14))
         self.password.configure(takefocus=True)
-        self.apply_button = tk.Button(panel, text="Apply", command=self.apply_password,
-                                      font=("Segoe UI", 14, "bold"), bg="#2563eb",
+        controls = tk.Frame(panel, bg="#1c293b")
+        controls.pack(anchor="w")
+        self.apply_button = tk.Button(controls, text="Save Password", command=self.apply_password,
+                                      font=("Segoe UI", 13, "bold"), bg="#2563eb",
                                       fg="white", activebackground="#1d4ed8",
-                                      activeforeground="white", padx=26, pady=10,
+                                      activeforeground="white", padx=20, pady=10,
                                       relief="flat", takefocus=True)
-        self.apply_button.pack(anchor="w")
+        self.apply_button.pack(side="left", padx=(0, 10))
+        self.start_button = tk.Button(controls, text="Start Remote Keyboard",
+                                      command=self.start_receiver,
+                                      font=("Segoe UI", 13, "bold"), bg="#059669",
+                                      fg="white", activebackground="#047857",
+                                      activeforeground="white", padx=20, pady=10,
+                                      relief="flat", takefocus=True, state="disabled")
+        self.start_button.pack(side="left", padx=(0, 10))
+        self.stop_button = tk.Button(controls, text="Stop", command=self.stop_receiver,
+                                     font=("Segoe UI", 13, "bold"), bg="#b91c1c",
+                                     fg="white", activebackground="#991b1b",
+                                     activeforeground="white", padx=20, pady=10,
+                                     relief="flat", takefocus=True, state="disabled")
+        self.stop_button.pack(side="left")
 
         self.status = tk.Label(outer, text="Status: Not configured",
                                font=("Segoe UI", 14, "bold"), fg="#fbbf24",
@@ -222,8 +269,8 @@ class RemoteKeyboardApp:
                                    bg="#101827", justify="center")
         self.connection.pack(pady=5)
         self.help_text = tk.Label(outer,
-            text="Keep this window open while using the phone app.\n"
-                 "Press Escape or choose Exit to stop the receiver.",
+            text="Click Start Remote Keyboard before connecting from your phone.\n"
+                 "Laptop system audio will stream to the phone after successful login.",
             font=("Segoe UI", 11), fg="#9fb0c4", bg="#101827", justify="center")
         self.help_text.pack(pady=(18, 20))
 
@@ -247,8 +294,10 @@ class RemoteKeyboardApp:
             data = json.loads(path.read_text(encoding="utf-8"))
             salt = base64.b64decode(data["salt"])
             key = base64.b64decode(data["key"])
-            self.start_server(salt, key)
-            self.status.configure(text="Status: Receiver ready", fg="#34d399")
+            self.salt, self.derived_key = salt, key
+            self.configured = True
+            self.start_button.configure(state="normal")
+            self.status.configure(text="Status: Password saved. Receiver is stopped.", fg="#fbbf24")
             self.password.focus_set()
         except Exception:
             self.status.configure(text="Saved settings could not be loaded. Set a new password.", fg="#fbbf24")
@@ -272,9 +321,41 @@ class RemoteKeyboardApp:
         temp.write_text(json.dumps(data), encoding="utf-8")
         os.replace(temp, path)
         self.password.delete(0, tk.END)
-        self.start_server(salt, key)
-        self.status.configure(text="Status: Receiver ready", fg="#34d399")
+        self.salt, self.derived_key = salt, key
+        self.configured = True
+        self.start_button.configure(state="normal")
+        self.status.configure(text="Status: Password saved. Click Start.", fg="#34d399")
         self.root.bell()
+
+    def start_receiver(self):
+        if not getattr(self, "configured", False):
+            self.status.configure(text="Status: Save a password first.", fg="#fbbf24")
+            return
+        if self.server:
+            self.status.configure(text="Status: Receiver is already running.", fg="#34d399")
+            return
+        self.start_server(self.salt, self.derived_key)
+        if self.server:
+            self.start_button.configure(state="disabled")
+            self.stop_button.configure(state="normal")
+            self.status.configure(text="Status: Remote Keyboard started. Waiting for phone.", fg="#34d399")
+            self.root.bell()
+
+    def stop_receiver(self):
+        if self.server:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except Exception:
+                pass
+            self.server = None
+        if hasattr(self, "start_button"):
+            self.start_button.configure(state="normal" if getattr(self, "configured", False) else "disabled")
+            self.stop_button.configure(state="disabled")
+        if hasattr(self, "status"):
+            self.status.configure(text="Status: Receiver stopped.", fg="#fbbf24")
+        if hasattr(self, "connection"):
+            self.connection.configure(text="Click Start Remote Keyboard when you want to connect.")
 
     def start_server(self, salt, key):
         if self.server:
@@ -307,7 +388,11 @@ class RemoteKeyboardApp:
                     self.root.bell()
                 elif event == "disconnected":
                     self.connected = False
-                    self.status.configure(text="Status: Receiver ready", fg="#34d399")
+                    self.status.configure(text="Status: Receiver started. Phone disconnected.", fg="#34d399")
+                elif event == "audio_unavailable":
+                    self.status.configure(text="Status: Connected; audio support unavailable.", fg="#fbbf24")
+                elif event == "audio_error":
+                    self.status.configure(text="Status: Connected; audio capture error.", fg="#fbbf24")
         except queue.Empty:
             pass
         self.root.after(150, self.poll_events)
@@ -317,13 +402,7 @@ class RemoteKeyboardApp:
         self.root.attributes("-fullscreen", not current)
 
     def exit_app(self):
-        if self.server:
-            try:
-                self.server.shutdown()
-                self.server.server_close()
-            except Exception:
-                pass
-            self.server = None
+        self.stop_receiver()
         self.root.destroy()
 
 def main():

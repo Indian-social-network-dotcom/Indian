@@ -36,7 +36,7 @@ jobs:
 
       - name: Build Windows executable
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name "RemoteKeyboard" remote-keyboard-desktop/main.py
+          pyinstaller --noconfirm --clean --onefile --windowed --collect-all soundcard --name "RemoteKeyboard" remote-keyboard-desktop/main.py
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4

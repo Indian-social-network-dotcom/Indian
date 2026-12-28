@@ -221,14 +221,19 @@ class RemoteKeyboardApp:
         self.configured = False
         self.root.title(APP_NAME)
         self.root.configure(bg="#101827")
-        self.root.attributes("-fullscreen", True)
+        # Start as a normal window: forced fullscreen can make focus navigation
+        # difficult for screen-reader users.
+        self.root.attributes("-fullscreen", False)
+        self.root.geometry("900x650")
+        self.root.minsize(720, 560)
         self.root.protocol("WM_DELETE_WINDOW", self.exit_app)
-        self.root.bind("<Escape>", lambda _e: self.exit_app())
         self.root.bind("<F11>", lambda _e: self.toggle_fullscreen())
+        self.root.bind_all("<Control-s>", lambda _e: self.apply_password())
+        self.root.bind_all("<Control-r>", lambda _e: self.start_receiver())
+        self.root.bind_all("<Control-q>", lambda _e: self.exit_app())
         self.build_ui()
         self.root.after(150, self.poll_events)
         self.root.after(250, self.load_existing_config)
-
     def build_ui(self):
         outer = tk.Frame(self.root, bg="#101827")
         outer.pack(fill="both", expand=True, padx=42, pady=30)
@@ -248,6 +253,7 @@ class RemoteKeyboardApp:
                                  insertbackground="#111827")
         self.password.pack(anchor="w", ipady=9, pady=(0, 14))
         self.password.configure(takefocus=True)
+        self.password.bind("<Return>", lambda _e: self.apply_password())
         controls = tk.Frame(panel, bg="#1c293b")
         controls.pack(anchor="w")
         self.apply_button = tk.Button(controls, text="Save Password", command=self.apply_password,
@@ -279,8 +285,9 @@ class RemoteKeyboardApp:
                                    bg="#101827", justify="center")
         self.connection.pack(pady=5)
         self.help_text = tk.Label(outer,
-            text="Click Start Remote Keyboard before connecting from your phone.\n"
-                 "Laptop system audio will stream to the phone after successful login.",
+            text="Keyboard: Tab / Shift+Tab moves between controls; Enter activates.\n"
+                 "Ctrl+S saves password | Ctrl+R starts | Ctrl+Q exits | F11 fullscreen.\n"
+                 "Start Remote Keyboard before connecting from your phone.",
             font=("Segoe UI", 11), fg="#9fb0c4", bg="#101827", justify="center")
         self.help_text.pack(pady=(18, 20))
 
@@ -298,7 +305,8 @@ class RemoteKeyboardApp:
     def load_existing_config(self):
         path = config_path()
         if not path.exists():
-            self.password.focus_set()
+            self.status.configure(text="Status: Set a password of at least 8 characters.")
+            self.root.after(500, self.password.focus_force)
             return
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -307,11 +315,11 @@ class RemoteKeyboardApp:
             self.salt, self.derived_key = salt, key
             self.configured = True
             self.start_button.configure(state="normal")
-            self.status.configure(text="Status: Password saved. Receiver is stopped.", fg="#fbbf24")
-            self.password.focus_set()
+            self.status.configure(text="Status: Password saved. Press Enter on Start Remote Keyboard or use Tab.", fg="#fbbf24")
+            self.root.after(500, self.start_button.focus_force)
         except Exception:
             self.status.configure(text="Saved settings could not be loaded. Set a new password.", fg="#fbbf24")
-            self.password.focus_set()
+            self.root.after(500, self.password.focus_force)
 
     def apply_password(self):
         password = self.password.get()
@@ -334,8 +342,9 @@ class RemoteKeyboardApp:
         self.salt, self.derived_key = salt, key
         self.configured = True
         self.start_button.configure(state="normal")
-        self.status.configure(text="Status: Password saved. Click Start.", fg="#34d399")
+        self.status.configure(text="Status: Password saved. Press Tab to Start Remote Keyboard.", fg="#34d399")
         self.root.bell()
+        self.root.after(150, self.start_button.focus_force)
 
     def start_receiver(self):
         if not getattr(self, "configured", False):

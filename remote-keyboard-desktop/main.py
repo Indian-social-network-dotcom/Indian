@@ -212,247 +212,133 @@ class RemoteServer(socketserver.ThreadingTCPServer):
         super().__init__(address, RemoteHandler)
 
 class RemoteKeyboardApp:
+    # The user-selected password is intentionally fixed for this personal
+    # hotspot-only prototype. Change it here if the user later requests it.
+    REMOTE_PASSWORD = "roz"
+
     def __init__(self, root):
         self.root = root
         self.server = None
         self.server_thread = None
         self.events = queue.Queue()
         self.connected = False
-        self.configured = False
         self.root.title(APP_NAME)
+        self.root.geometry("560x230")
+        self.root.minsize(480, 190)
         self.root.configure(bg="#101827")
-        # Start as a normal window: forced fullscreen can make focus navigation
-        # difficult for screen-reader users.
-        self.root.attributes("-fullscreen", False)
-        self.root.geometry("900x650")
-        self.root.minsize(720, 560)
         self.root.protocol("WM_DELETE_WINDOW", self.exit_app)
-        self.root.bind("<F11>", lambda _e: self.toggle_fullscreen())
-        self.root.bind_all("<Control-s>", lambda _e: self.apply_password())
-        self.root.bind_all("<Control-r>", lambda _e: self.start_receiver())
-        self.root.bind_all("<Control-q>", lambda _e: self.exit_app())
-        self.build_ui()
-        self.focusable_controls = [self.password, self.apply_button, self.start_button, self.stop_button, self.exit_button, self.fullscreen_button]
-        # Handle Tab globally, including when NVDA leaves focus on a label
-        # or another non-button widget. Widget-only bindings missed that case.
-        self.root.bind_all("<Tab>", self.handle_tab, add="+")
-        self.root.bind_all("<Shift-Tab>", self.handle_tab, add="+")
+
+        tk.Label(
+            root, text="REMOTE KEYBOARD",
+            font=("Segoe UI", 22, "bold"), fg="white", bg="#101827"
+        ).pack(pady=(28, 10))
+        self.status = tk.Label(
+            root, text="Starting Remote Keyboard...",
+            font=("Segoe UI", 14, "bold"), fg="#34d399",
+            bg="#101827", wraplength=500
+        )
+        self.status.pack(pady=8)
+        self.connection = tk.Label(
+            root, text="",
+            font=("Segoe UI", 11), fg="#d7e2ef",
+            bg="#101827", justify="center"
+        )
+        self.connection.pack(pady=8)
+        tk.Label(
+            root,
+            text="Keep this app open. Close this window to stop the receiver.",
+            font=("Segoe UI", 10), fg="#9fb0c4", bg="#101827"
+        ).pack(pady=(8, 16))
+
+        self.salt = secrets.token_bytes(16)
+        self.derived_key = derive_key(self.REMOTE_PASSWORD, self.salt)
+        self.save_password_config()
+        self.root.after(250, self.start_receiver)
         self.root.after(150, self.poll_events)
-        self.root.after(250, self.load_existing_config)
-    def build_ui(self):
-        outer = tk.Frame(self.root, bg="#101827")
-        outer.pack(fill="both", expand=True, padx=42, pady=30)
-        tk.Label(outer, text="REMOTE KEYBOARD", font=("Segoe UI", 30, "bold"),
-                 fg="#ffffff", bg="#101827").pack(pady=(12, 4))
-        tk.Label(outer, text="Windows Receiver", font=("Segoe UI", 15),
-                 fg="#b9c7d8", bg="#101827").pack(pady=(0, 28))
 
-        panel = tk.Frame(outer, bg="#1c293b", padx=34, pady=28)
-        panel.pack(fill="x", padx=60)
-        tk.Label(panel, text="Laptop Password", font=("Segoe UI", 19, "bold"),
-                 fg="#ffffff", bg="#1c293b").pack(anchor="w")
-        tk.Label(panel, text="Set your password once. Enter it on your phone whenever you connect.",
-                 font=("Segoe UI", 12), fg="#c4d0df", bg="#1c293b").pack(anchor="w", pady=(7, 14))
-        self.password = tk.Entry(panel, show="*", font=("Segoe UI", 17), width=34,
-                                 relief="flat", bg="#ffffff", fg="#111827",
-                                 insertbackground="#111827")
-        self.password.pack(anchor="w", ipady=9, pady=(0, 14))
-        self.password.configure(takefocus=True)
-        self.password.bind("<Return>", lambda _e: self.apply_password())
-        controls = tk.Frame(panel, bg="#1c293b")
-        controls.pack(anchor="w")
-        self.apply_button = tk.Button(controls, text="Save Password", command=self.apply_password,
-                                      font=("Segoe UI", 13, "bold"), bg="#2563eb",
-                                      fg="white", activebackground="#1d4ed8",
-                                      activeforeground="white", padx=20, pady=10,
-                                      relief="flat", takefocus=True)
-        self.apply_button.pack(side="left", padx=(0, 10))
-        self.start_button = tk.Button(controls, text="Start Remote Keyboard",
-                                      command=self.start_receiver,
-                                      font=("Segoe UI", 13, "bold"), bg="#059669",
-                                      fg="white", activebackground="#047857",
-                                      activeforeground="white", padx=20, pady=10,
-                                      relief="flat", takefocus=True, state="disabled")
-        self.start_button.pack(side="left", padx=(0, 10))
-        self.stop_button = tk.Button(controls, text="Stop", command=self.stop_receiver,
-                                     font=("Segoe UI", 13, "bold"), bg="#b91c1c",
-                                     fg="white", activebackground="#991b1b",
-                                     activeforeground="white", padx=20, pady=10,
-                                     relief="flat", takefocus=True, state="disabled")
-        self.stop_button.pack(side="left")
-
-        self.status = tk.Label(outer, text="Status: Not configured",
-                               font=("Segoe UI", 14, "bold"), fg="#fbbf24",
-                               bg="#101827")
-        self.status.pack(pady=(28, 8))
-        self.connection = tk.Label(outer, text="",
-                                   font=("Segoe UI", 13), fg="#d7e2ef",
-                                   bg="#101827", justify="center")
-        self.connection.pack(pady=5)
-        self.help_text = tk.Label(outer,
-            text="Keyboard: Tab / Shift+Tab moves between controls; Enter activates.\n"
-                 "Ctrl+S saves password | Ctrl+R starts | Ctrl+Q exits | F11 fullscreen.\n"
-                 "Start Remote Keyboard before connecting from your phone.",
-            font=("Segoe UI", 11), fg="#9fb0c4", bg="#101827", justify="center")
-        self.help_text.pack(pady=(18, 20))
-
-        bottom = tk.Frame(outer, bg="#101827")
-        bottom.pack(side="bottom", fill="x")
-        self.exit_button = tk.Button(bottom, text="Exit", command=self.exit_app,
-                  font=("Segoe UI", 13, "bold"), bg="#374151", fg="white",
-                  activebackground="#4b5563", activeforeground="white",
-                  padx=28, pady=9, relief="flat", takefocus=True)
-        self.exit_button.pack(side="right", padx=10, pady=8)
-        self.fullscreen_button = tk.Button(bottom, text="Toggle Full Screen (F11)", command=self.toggle_fullscreen,
-                  font=("Segoe UI", 11), bg="#263548", fg="white",
-                  activebackground="#334155", activeforeground="white",
-                  padx=18, pady=9, relief="flat", takefocus=True)
-        self.fullscreen_button.pack(side="left", padx=10, pady=8)
-
-    def handle_tab(self, event):
-        controls = self.focusable_controls
-        if not controls:
-            return "break"
-        try:
-            current = self.root.focus_get()
-            index = controls.index(current)
-        except (ValueError, AttributeError):
-            index = -1
-        backwards = bool(getattr(event, "state", 0) & 0x0001) or getattr(event, "keysym", "") == "ISO_Left_Tab"
-        step = -1 if backwards else 1
-        if index < 0 and backwards:
-            index = 0
-        for offset in range(1, len(controls) + 1):
-            candidate = controls[(index + step * offset) % len(controls)]
-            try:
-                if str(candidate.cget("state")) != "disabled" and candidate.winfo_ismapped():
-                    candidate.focus_set()
-                    self.root.bell()
-                    break
-            except tk.TclError:
-                continue
-        return "break"
-
-    def load_existing_config(self):
-        path = config_path()
-        if not path.exists():
-            self.status.configure(text="Status: Set a password of at least 8 characters.")
-            self.root.after(500, self.password.focus_force)
-            return
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            salt = base64.b64decode(data["salt"])
-            key = base64.b64decode(data["key"])
-            self.salt, self.derived_key = salt, key
-            self.configured = True
-            self.start_button.configure(state="normal")
-            self.status.configure(text="Status: Password saved. Press Enter on Start Remote Keyboard or use Tab.", fg="#fbbf24")
-            self.root.after(500, self.start_button.focus_force)
-        except Exception:
-            self.status.configure(text="Saved settings could not be loaded. Set a new password.", fg="#fbbf24")
-            self.root.after(500, self.password.focus_force)
-
-    def apply_password(self):
-        password = self.password.get()
-        if len(password) < 8:
-            messagebox.showwarning("Password too short", "Please enter at least 8 characters.")
-            self.password.focus_set()
-            return
-        salt = secrets.token_bytes(16)
-        key = derive_key(password, salt)
+    def save_password_config(self):
         data = {
             "version": 1,
-            "salt": base64.b64encode(salt).decode("ascii"),
-            "key": base64.b64encode(key).decode("ascii"),
+            "salt": base64.b64encode(self.salt).decode("ascii"),
+            "key": base64.b64encode(self.derived_key).decode("ascii"),
         }
         path = config_path()
         temp = path.with_suffix(".tmp")
         temp.write_text(json.dumps(data), encoding="utf-8")
         os.replace(temp, path)
-        self.password.delete(0, tk.END)
-        self.salt, self.derived_key = salt, key
-        self.configured = True
-        self.start_button.configure(state="normal")
-        self.status.configure(text="Status: Password saved. Press Tab to Start Remote Keyboard.", fg="#34d399")
-        self.root.bell()
-        self.root.after(150, self.start_button.focus_force)
+
+    def speak_startup(self):
+        # A short beep is immediate; Windows Speech synthesizer then says
+        # the requested startup phrase without stealing keyboard focus.
+        try:
+            import winsound
+            winsound.MessageBeep(winsound.MB_OK)
+        except Exception:
+            pass
+        try:
+            import subprocess
+            script = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Speak('Start Remote Keyboard'); $s.Dispose()"
+            )
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", script],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, creationflags=flags
+            )
+        except Exception:
+            pass
 
     def start_receiver(self):
-        if not getattr(self, "configured", False):
-            self.status.configure(text="Status: Save a password first.", fg="#fbbf24")
+        if self.server:
             return
-        if self.server:
-            self.status.configure(text="Status: Receiver is already running.", fg="#34d399")
-            return
-        self.start_server(self.salt, self.derived_key)
-        if self.server:
-            self.start_button.configure(state="disabled")
-            self.stop_button.configure(state="normal")
-            self.status.configure(text="Status: Remote Keyboard started. Waiting for phone.", fg="#34d399")
-            self.root.bell()
-
-    def stop_receiver(self):
-        if self.server:
-            try:
-                self.server.shutdown()
-                self.server.server_close()
-            except Exception:
-                pass
-            self.server = None
-        if hasattr(self, "start_button"):
-            self.start_button.configure(state="normal" if getattr(self, "configured", False) else "disabled")
-            self.stop_button.configure(state="disabled")
-        if hasattr(self, "status"):
-            self.status.configure(text="Status: Receiver stopped.", fg="#fbbf24")
-        if hasattr(self, "connection"):
-            self.connection.configure(text="Click Start Remote Keyboard when you want to connect.")
-
-    def start_server(self, salt, key):
-        if self.server:
-            try:
-                self.server.shutdown()
-                self.server.server_close()
-            except Exception:
-                pass
         try:
-            self.server = RemoteServer((get_lan_ip(), PORT), salt, key, self.events)
+            # Listen on all laptop network interfaces so a hotspot address
+            # change does not prevent the phone from connecting.
+            self.server = RemoteServer(("0.0.0.0", PORT), self.salt, self.derived_key, self.events)
             self.server_thread = threading.Thread(target=self.server.serve_forever, daemon=True)
             self.server_thread.start()
             ip = get_lan_ip()
+            self.status.configure(text="Remote Keyboard started. Waiting for your phone.", fg="#34d399")
             self.connection.configure(
-                text=f"Connection details for the phone app:\nLaptop IP: {ip}\nPort: {PORT}\n"
-                     "Both devices must be connected to the same mobile hotspot."
+                text=f"Phone connection details: Laptop IP {ip} | Port {PORT}\n"
+                     "Phone and laptop must use the same Wi-Fi or mobile hotspot.\n"
+                     "Phone password: roz"
             )
+            self.speak_startup()
         except OSError as exc:
             self.server = None
-            self.status.configure(text="Status: Could not start receiver", fg="#f87171")
-            self.connection.configure(text=f"Network error: {exc}")
+            self.status.configure(text="Remote Keyboard could not start.", fg="#f87171")
+            self.connection.configure(text=str(exc))
 
     def poll_events(self):
         try:
             while True:
-                event, address = self.events.get_nowait()
+                event, detail = self.events.get_nowait()
                 if event == "connected":
                     self.connected = True
-                    self.status.configure(text="Status: Phone connected", fg="#34d399")
-                    self.root.bell()
+                    self.status.configure(text="Phone connected. Live audio streaming is active.", fg="#34d399")
                 elif event == "disconnected":
                     self.connected = False
-                    self.status.configure(text="Status: Receiver started. Phone disconnected.", fg="#34d399")
+                    self.status.configure(text="Phone disconnected. Waiting for reconnection.", fg="#fbbf24")
                 elif event == "audio_unavailable":
-                    self.status.configure(text="Status: Connected; audio support unavailable.", fg="#fbbf24")
+                    self.status.configure(text="Phone connected, but laptop audio capture is unavailable.", fg="#fbbf24")
                 elif event == "audio_error":
-                    self.status.configure(text="Status: Connected; audio capture error.", fg="#fbbf24")
+                    self.status.configure(text="Phone connected, but laptop audio capture failed.", fg="#fbbf24")
         except queue.Empty:
             pass
-        self.root.after(150, self.poll_events)
-
-    def toggle_fullscreen(self):
-        current = bool(self.root.attributes("-fullscreen"))
-        self.root.attributes("-fullscreen", not current)
+        self.root.after(200, self.poll_events)
 
     def exit_app(self):
-        self.stop_receiver()
+        if self.server:
+            try:
+                self.server.shutdown()
+                self.server.server_close()
+            except Exception:
+                pass
+            self.server = None
         self.root.destroy()
 
 def main():

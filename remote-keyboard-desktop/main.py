@@ -50,6 +50,15 @@ VK = {
     "NUMPAD6": 0x66, "NUMPAD7": 0x67, "NUMPAD8": 0x68,
     "NUMPAD9": 0x69, "MULTIPLY": 0x6A, "ADD": 0x6B,
     "SUBTRACT": 0x6D, "DECIMAL": 0x6E, "DIVIDE": 0x6F,
+    "SEMICOLON": 0xBA, "EQUAL": 0xBB, "COMMA": 0xBC, "MINUS": 0xBD,
+    "PERIOD": 0xBE, "SLASH": 0xBF, "BACKTICK": 0xC0, "LBRACKET": 0xDB,
+    "BACKSLASH": 0xDC, "RBRACKET": 0xDD, "QUOTE": 0xDE, "MENU": 0x5D,
+    "LWIN": 0x5B, "RWIN": 0x5C, "LSHIFT": 0xA0, "RSHIFT": 0xA1,
+    "LCTRL": 0xA2, "RCTRL": 0xA3, "LALT": 0xA4, "RALT": 0xA5,
+    "VOLUME_MUTE": 0xAD, "VOLUME_DOWN": 0xAE, "VOLUME_UP": 0xAF,
+    "MEDIA_NEXT": 0xB0, "MEDIA_PREVIOUS": 0xB1, "MEDIA_STOP": 0xB2,
+    "MEDIA_PLAY_PAUSE": 0xB3, "BROWSER_BACK": 0xA6, "BROWSER_FORWARD": 0xA7,
+    "BROWSER_REFRESH": 0xA8, "BROWSER_HOME": 0xAC,
 }
 
 def config_path():
@@ -209,6 +218,7 @@ class RemoteKeyboardApp:
         self.server_thread = None
         self.events = queue.Queue()
         self.connected = False
+        self.configured = False
         self.root.title(APP_NAME)
         self.root.configure(bg="#101827")
         self.root.attributes("-fullscreen", True)
@@ -365,7 +375,7 @@ class RemoteKeyboardApp:
             except Exception:
                 pass
         try:
-            self.server = RemoteServer(("0.0.0.0", PORT), salt, key, self.events)
+            self.server = RemoteServer((get_lan_ip(), PORT), salt, key, self.events)
             self.server_thread = threading.Thread(target=self.server.serve_forever, daemon=True)
             self.server_thread.start()
             ip = get_lan_ip()

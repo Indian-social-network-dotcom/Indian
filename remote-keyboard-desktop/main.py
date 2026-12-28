@@ -232,6 +232,10 @@ class RemoteKeyboardApp:
         self.root.bind_all("<Control-r>", lambda _e: self.start_receiver())
         self.root.bind_all("<Control-q>", lambda _e: self.exit_app())
         self.build_ui()
+        self.focusable_controls = [self.password, self.apply_button, self.start_button, self.stop_button, self.exit_button, self.fullscreen_button]
+        for control in self.focusable_controls:
+            control.bind("<Tab>", self.handle_tab, add="+")
+            control.bind("<Shift-Tab>", self.handle_tab, add="+")
         self.root.after(150, self.poll_events)
         self.root.after(250, self.load_existing_config)
     def build_ui(self):
@@ -293,14 +297,38 @@ class RemoteKeyboardApp:
 
         bottom = tk.Frame(outer, bg="#101827")
         bottom.pack(side="bottom", fill="x")
-        tk.Button(bottom, text="Exit", command=self.exit_app,
+        self.exit_button = tk.Button(bottom, text="Exit", command=self.exit_app,
                   font=("Segoe UI", 13, "bold"), bg="#374151", fg="white",
                   activebackground="#4b5563", activeforeground="white",
-                  padx=28, pady=9, relief="flat", takefocus=True).pack(side="right", padx=10, pady=8)
-        tk.Button(bottom, text="Toggle Full Screen (F11)", command=self.toggle_fullscreen,
+                  padx=28, pady=9, relief="flat", takefocus=True)
+        self.exit_button.pack(side="right", padx=10, pady=8)
+        self.fullscreen_button = tk.Button(bottom, text="Toggle Full Screen (F11)", command=self.toggle_fullscreen,
                   font=("Segoe UI", 11), bg="#263548", fg="white",
                   activebackground="#334155", activeforeground="white",
-                  padx=18, pady=9, relief="flat", takefocus=True).pack(side="left", padx=10, pady=8)
+                  padx=18, pady=9, relief="flat", takefocus=True)
+        self.fullscreen_button.pack(side="left", padx=10, pady=8)
+
+    def handle_tab(self, event):
+        controls = self.focusable_controls
+        if not controls:
+            return "break"
+        try:
+            current = self.root.focus_get()
+            index = controls.index(current)
+        except (ValueError, AttributeError):
+            index = -1
+        backwards = bool(getattr(event, "state", 0) & 0x0001)
+        step = -1 if backwards else 1
+        for offset in range(1, len(controls) + 1):
+            candidate = controls[(index + step * offset) % len(controls)]
+            try:
+                if str(candidate.cget("state")) != "disabled" and candidate.winfo_ismapped():
+                    candidate.focus_set()
+                    self.root.bell()
+                    break
+            except tk.TclError:
+                continue
+        return "break"
 
     def load_existing_config(self):
         path = config_path()

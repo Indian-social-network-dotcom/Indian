@@ -222,7 +222,7 @@ class RemoteKeyboardApp:
                                    bg="#101827", justify="center")
         self.connection.pack(pady=5)
         self.help_text = tk.Label(outer,
-            text="Keep this window open while using the phone app.\\n"
+            text="Keep this window open while using the phone app.\n"
                  "Press Escape or choose Exit to stop the receiver.",
             font=("Segoe UI", 11), fg="#9fb0c4", bg="#101827", justify="center")
         self.help_text.pack(pady=(18, 20))
@@ -289,7 +289,7 @@ class RemoteKeyboardApp:
             self.server_thread.start()
             ip = get_lan_ip()
             self.connection.configure(
-                text=f"Connection details for the phone app:\\nLaptop IP: {ip}\\nPort: {PORT}\\n"
+                text=f"Connection details for the phone app:\nLaptop IP: {ip}\nPort: {PORT}\n"
                      "Both devices must be connected to the same mobile hotspot."
             )
         except OSError as exc:

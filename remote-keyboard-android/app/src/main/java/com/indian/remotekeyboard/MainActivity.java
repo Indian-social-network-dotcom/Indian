@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
     private final ExecutorService io=Executors.newCachedThreadPool();
     private final ScheduledExecutorService heartbeat=Executors.newSingleThreadScheduledExecutor();
     private Socket socket; private BufferedWriter writer; private volatile boolean connected=false;
-    private volatile boolean autoReconnect=false,reconnecting=false; private volatile String lastIp=null; private String savedPassword=""; private volatile long lastPong=0;
+    private volatile boolean autoReconnect=false,reconnecting=false; private volatile String lastIp=null; private String savedPassword=""; private volatile long lastPong=0; private ScheduledFuture<?> heartbeatTask=null;
     private AudioTrack audioTrack; private volatile boolean gestures=false;
     private LinearLayout root; private TextView status; private SharedPreferences prefs;
     private final Map<String,String> custom=new HashMap<>();
@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         }catch(Exception e){connected=false;runOnUiThread(()->{if(status!=null)status.setText("Connection error: "+e.getMessage());});scheduleReconnect();}
     }
     private boolean isLaptopReachable(String ip,int timeout){try(Socket test=new Socket()){test.connect(new InetSocketAddress(ip,PORT),timeout);return true;}catch(Exception e){return false;}}
-    private void startHeartbeat(){heartbeat.scheduleWithFixedDelay(()->{if(connected){try{JSONObject p=new JSONObject();p.put("type","ping");send(p);if(System.currentTimeMillis()-lastPong>30000){try{if(socket!=null)socket.close();}catch(Exception ignored){}}}catch(Exception ignored){}}},8,8,TimeUnit.SECONDS);}
+    private synchronized void startHeartbeat(){if(heartbeatTask!=null)heartbeatTask.cancel(false);heartbeatTask=heartbeat.scheduleWithFixedDelay(()->{if(connected){try{JSONObject p=new JSONObject();p.put("type","ping");send(p);if(System.currentTimeMillis()-lastPong>30000){try{if(socket!=null)socket.close();}catch(Exception ignored){}}}catch(Exception ignored){}}},8,8,TimeUnit.SECONDS);}
     private void scheduleReconnect(){if(!autoReconnect||reconnecting)return;reconnecting=true;io.execute(()->{try{while(autoReconnect&&!connected){try{Thread.sleep(2000);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}if(!autoReconnect||connected)break;connectAndScan(savedPassword);}}finally{reconnecting=false;}});}
     private String hex(byte[] b){StringBuilder x=new StringBuilder();for(byte v:b)x.append(String.format(Locale.US,"%02x",v&255));return x.toString();}
     private String findLaptop(){

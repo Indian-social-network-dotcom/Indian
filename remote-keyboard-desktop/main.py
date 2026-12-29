@@ -86,18 +86,28 @@ class KEYBDINPUT(ctypes.Structure):
                 ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong),
                 ("dwExtraInfo", ULONG_PTR)]
 class INPUT_UNION(ctypes.Union):
-    _fields_ = [("ki", KEYBDINPUT)]
+    # INPUT's union is sized by MOUSEINPUT (32 bytes on x64), not KEYBDINPUT.
+    # Padding is essential: otherwise SendInput receives cbSize=32 instead of 40
+    # on 64-bit Windows and rejects every key with ERROR_INVALID_PARAMETER.
+    _fields_ = [
+        ("ki", KEYBDINPUT),
+        ("_padding", ctypes.c_byte * (32 if ctypes.sizeof(ctypes.c_void_p) == 8 else 24)),
+    ]
 class INPUT(ctypes.Structure):
     _anonymous_ = ("u",)
     _fields_ = [("type", ctypes.c_ulong), ("u", INPUT_UNION)]
 
 def send_keyboard_input(vk=0, scan=0, flags=0):
+    user32 = ctypes.windll.user32
+    user32.SendInput.argtypes = (ctypes.c_uint, ctypes.POINTER(INPUT), ctypes.c_int)
+    user32.SendInput.restype = ctypes.c_uint
     item = INPUT()
     item.type = 1
     item.ki = KEYBDINPUT(vk, scan, flags, 0, ULONG_PTR(0))
-    sent = ctypes.windll.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+    sent = user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
     if sent != 1:
-        raise ctypes.WinError()
+        error = ctypes.get_last_error()
+        raise OSError(error, f"SendInput failed (INPUT size={ctypes.sizeof(INPUT)}): {ctypes.FormatError(error).strip()}")
 
 def press_key(name, down):
     key = str(name).upper().replace(" ", "")

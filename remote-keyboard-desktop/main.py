@@ -80,14 +80,32 @@ def get_lan_ip():
     finally:
         sock.close()
 
+ULONG_PTR = ctypes.c_ulonglong if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_ulong
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort),
+                ("dwFlags", ctypes.c_ulong), ("time", ctypes.c_ulong),
+                ("dwExtraInfo", ULONG_PTR)]
+class INPUT_UNION(ctypes.Union):
+    _fields_ = [("ki", KEYBDINPUT)]
+class INPUT(ctypes.Structure):
+    _anonymous_ = ("u",)
+    _fields_ = [("type", ctypes.c_ulong), ("u", INPUT_UNION)]
+
+def send_keyboard_input(vk=0, scan=0, flags=0):
+    item = INPUT()
+    item.type = 1
+    item.ki = KEYBDINPUT(vk, scan, flags, 0, ULONG_PTR(0))
+    sent = ctypes.windll.user32.SendInput(1, ctypes.byref(item), ctypes.sizeof(INPUT))
+    if sent != 1:
+        raise ctypes.WinError()
+
 def press_key(name, down):
     key = str(name).upper().replace(" ", "")
     if key not in VK:
         raise ValueError("Unsupported key: " + key)
     if sys.platform != "win32":
         raise RuntimeError("Keyboard input is available only on Windows.")
-    flags = 0 if down else 0x0002
-    ctypes.windll.user32.keybd_event(VK[key], 0, flags, 0)
+    send_keyboard_input(vk=VK[key], flags=0 if down else 0x0002)
 
 def tap_key(name):
     press_key(name, True)
@@ -96,13 +114,12 @@ def tap_key(name):
 def type_text(value):
     if sys.platform != "win32":
         raise RuntimeError("Text input is available only on Windows.")
-    user32 = ctypes.windll.user32
     KEYEVENTF_UNICODE = 0x0004
     KEYEVENTF_KEYUP = 0x0002
     for char in str(value)[:4000]:
         code = ord(char)
-        user32.keybd_event(0, code, KEYEVENTF_UNICODE, 0)
-        user32.keybd_event(0, code, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, 0)
+        send_keyboard_input(scan=code, flags=KEYEVENTF_UNICODE)
+        send_keyboard_input(scan=code, flags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
 
 class RemoteHandler(socketserver.StreamRequestHandler):
     def handle(self):
@@ -141,6 +158,7 @@ class RemoteHandler(socketserver.StreamRequestHandler):
                     packet = json.loads(line.decode("utf-8"))
                     self.process_packet(packet)
                     if isinstance(packet, dict) and packet.get("type") != "ping":
+                        server.events.put(("command_received", str(packet.get("type", "unknown"))))
                         reply = {"type": "ack", "command": str(packet.get("type", "unknown"))}
                         self.wfile.write((json.dumps(reply) + "\n").encode("utf-8"))
                         self.wfile.flush()
@@ -148,6 +166,7 @@ class RemoteHandler(socketserver.StreamRequestHandler):
                     # A failed key injection must not tear down the TCP session.
                     # Report the command error and keep listening for later commands.
                     try:
+                        server.events.put(("command_error", str(exc)[:180]))
                         reply = {"type": "error", "message": str(exc)[:240]}
                         self.wfile.write((json.dumps(reply) + "\n").encode("utf-8"))
                         self.wfile.flush()
@@ -337,6 +356,10 @@ class RemoteKeyboardApp:
                     self.status.configure(text="Phone connected, but laptop audio capture is unavailable.", fg="#fbbf24")
                 elif event == "audio_error":
                     self.status.configure(text="Phone connected, but laptop audio capture failed.", fg="#fbbf24")
+                elif event == "command_received":
+                    self.status.configure(text="Laptop received command: " + str(detail), fg="#34d399")
+                elif event == "command_error":
+                    self.status.configure(text="Command failed: " + str(detail), fg="#f87171")
         except queue.Empty:
             pass
         self.root.after(200, self.poll_events)

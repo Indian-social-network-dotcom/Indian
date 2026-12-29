@@ -140,9 +140,19 @@ class RemoteHandler(socketserver.StreamRequestHandler):
                 try:
                     packet = json.loads(line.decode("utf-8"))
                     self.process_packet(packet)
-                except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
-                    self.wfile.write((json.dumps({"type":"error","message":str(exc)}) + "\n").encode("utf-8"))
-                    self.wfile.flush()
+                    if isinstance(packet, dict) and packet.get("type") != "ping":
+                        reply = {"type": "ack", "command": str(packet.get("type", "unknown"))}
+                        self.wfile.write((json.dumps(reply) + "\n").encode("utf-8"))
+                        self.wfile.flush()
+                except Exception as exc:
+                    # A failed key injection must not tear down the TCP session.
+                    # Report the command error and keep listening for later commands.
+                    try:
+                        reply = {"type": "error", "message": str(exc)[:240]}
+                        self.wfile.write((json.dumps(reply) + "\n").encode("utf-8"))
+                        self.wfile.flush()
+                    except OSError:
+                        break
         except (OSError, UnicodeError, json.JSONDecodeError):
             pass
         finally:

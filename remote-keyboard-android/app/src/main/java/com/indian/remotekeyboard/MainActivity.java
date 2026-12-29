@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
         finally{scan.shutdownNow();}
         return null;
     }
-    private synchronized void send(JSONObject p){try{if(writer==null||!connected||socket==null||socket.isClosed())return;writer.write(p.toString());writer.write("\n");writer.flush();}catch(Exception e){final String reason=e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage());runOnUiThread(()->Toast.makeText(MainActivity.this,"Command send failed: "+reason,Toast.LENGTH_LONG).show());connected=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}scheduleReconnect();}}
+    private synchronized void send(JSONObject p){Socket owner=socket;BufferedWriter target=writer;if(target==null||!connected||owner==null||owner.isClosed())return;try{target.write(p.toString());target.write("\n");target.flush();}catch(IOException e){final String reason=e.getClass().getSimpleName()+": "+String.valueOf(e.getMessage());runOnUiThread(()->{if(status!=null)status.setText("Command send failed: "+reason);Toast.makeText(MainActivity.this,"Command send failed: "+reason,Toast.LENGTH_LONG).show();});if(socket==owner){connected=false;try{owner.close();}catch(Exception ignored){}scheduleReconnect();}}}
     private void key(String k){try{JSONObject p=new JSONObject();p.put("type","key");p.put("action","tap");p.put("key",k);send(p);}catch(Exception ignored){}}
     private void combo(List<String> keys){try{JSONObject p=new JSONObject();p.put("type","combo");p.put("keys",new JSONArray(keys));send(p);}catch(Exception ignored){}}
     private void text(String s){try{JSONObject p=new JSONObject();p.put("type","text");p.put("text",s);send(p);}catch(Exception ignored){}}

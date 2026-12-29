@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
         finally{scan.shutdownNow();}
         return null;
     }
-    private synchronized void send(JSONObject p){try{if(writer!=null&&connected){writer.write(p.toString()+"\n");writer.flush();}}catch(Exception e){connected=false;}}
+    private synchronized void send(JSONObject p){try{if(writer!=null&&connected){writer.write(p.toString()+"\n");writer.flush();}}catch(Exception e){connected=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}scheduleReconnect();}}
     private void key(String k){try{JSONObject p=new JSONObject();p.put("type","key");p.put("action","tap");p.put("key",k);send(p);}catch(Exception ignored){}}
     private void combo(List<String> keys){try{JSONObject p=new JSONObject();p.put("type","combo");p.put("keys",new JSONArray(keys));send(p);}catch(Exception ignored){}}
     private void text(String s){try{JSONObject p=new JSONObject();p.put("type","text");p.put("text",s);send(p);}catch(Exception ignored){}}

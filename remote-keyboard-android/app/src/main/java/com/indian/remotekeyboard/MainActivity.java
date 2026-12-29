@@ -52,17 +52,18 @@ public class MainActivity extends Activity {
         String ip=lastIp;
         if(ip==null||!isLaptopReachable(ip,500)){ip=findLaptop();}
         if(ip==null){runOnUiThread(()->status.setText("Laptop nahi mila. Same hotspot check karo aur dobara try karo."));scheduleReconnect();return;}
+        final String connectedIp=ip;
         try{
-            Socket s=new Socket();s.connect(new InetSocketAddress(ip,PORT),1800);s.setTcpNoDelay(true);s.setKeepAlive(true);s.setSoTimeout(10000);
+            Socket s=new Socket();s.connect(new InetSocketAddress(connectedIp,PORT),1800);s.setTcpNoDelay(true);s.setKeepAlive(true);s.setSoTimeout(10000);
             BufferedReader in=new BufferedReader(new InputStreamReader(s.getInputStream(),"UTF-8"));BufferedWriter out=new BufferedWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"));
             JSONObject challenge=new JSONObject(in.readLine());byte[] salt=Base64.getDecoder().decode(challenge.getString("salt"));byte[] nonce=Base64.getDecoder().decode(challenge.getString("nonce"));
             SecretKeyFactory f=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");PBEKeySpec spec=new PBEKeySpec(password.toCharArray(),salt,ROUNDS,256);byte[] key=f.generateSecret(spec).getEncoded();
             Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));String proof=hex(mac.doFinal(nonce));
             JSONObject auth=new JSONObject();auth.put("type","auth");auth.put("proof",proof);out.write(auth.toString()+"\n");out.flush();
             JSONObject response=new JSONObject(in.readLine());if(!response.optString("type").equals("authenticated"))throw new Exception("Authentication failed");
-            socket=s;writer=out;connected=true;lastIp=ip;lastPong=System.currentTimeMillis();s.setSoTimeout(0);
-            runOnUiThread(()->{if(status!=null)showController(ip);});
-            startHeartbeat();io.execute(()->readControl(in));io.execute(()->receiveAudio(ip));
+            socket=s;writer=out;connected=true;lastIp=connectedIp;lastPong=System.currentTimeMillis();s.setSoTimeout(0);
+            runOnUiThread(()->{if(status!=null)showController(connectedIp);});
+            startHeartbeat();io.execute(()->readControl(in));io.execute(()->receiveAudio(connectedIp));
         }catch(Exception e){connected=false;runOnUiThread(()->{if(status!=null)status.setText("Connection error: "+e.getMessage());});scheduleReconnect();}
     }
     private boolean isLaptopReachable(String ip,int timeout){try(Socket test=new Socket()){test.connect(new InetSocketAddress(ip,PORT),timeout);return true;}catch(Exception e){return false;}}

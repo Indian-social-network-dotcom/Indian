@@ -33,7 +33,9 @@ import org.json.*;
 public class MainActivity extends Activity {
     private static final int PORT=45871, AUDIO_PORT=45872, ROUNDS=200000;
     private final ExecutorService io=Executors.newCachedThreadPool();
+    private final ScheduledExecutorService heartbeat=Executors.newSingleThreadScheduledExecutor();
     private Socket socket; private BufferedWriter writer; private volatile boolean connected=false;
+    private volatile boolean autoReconnect=false,reconnecting=false; private volatile String lastIp=null; private String savedPassword=""; private volatile long lastPong=0;
     private AudioTrack audioTrack; private volatile boolean gestures=false;
     private LinearLayout root; private TextView status; private SharedPreferences prefs;
     private final Map<String,String> custom=new HashMap<>();
@@ -45,22 +47,27 @@ public class MainActivity extends Activity {
     private TextView label(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.BLACK);t.setPadding(12,12,12,12);return t;}
     private Button btn(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());return b;}
     private void base(String title){root=new LinearLayout(this);root.setOrientation(1);root.setPadding(18,18,18,18);root.setBackgroundColor(Color.WHITE);ScrollView sc=new ScrollView(this);sc.addView(root);setContentView(sc);root.addView(label(title,24));}
-    private void showLogin(){backAction=null;base("Remote Keyboard");EditText pass=new EditText(this);pass.setHint("Password");pass.setSingleLine(true);pass.setInputType(129);root.addView(pass);status=label("Laptop EXE ko open rakho. Phone aur laptop same Wi-Fi/hotspot par hon.",15);root.addView(status);root.addView(btn("Start Remote Keyboard",()->{String p=pass.getText().toString();if(!p.equals("roz")){status.setText("Password incorrect");return;}status.setText("Laptop ko dhoondh raha hoon...");io.execute(()->connectAndScan(p));}));}
+    private void showLogin(){backAction=null;base("Remote Keyboard");EditText pass=new EditText(this);pass.setHint("Password");pass.setSingleLine(true);pass.setInputType(129);root.addView(pass);status=label("Laptop EXE ko open rakho. Phone aur laptop same Wi-Fi/hotspot par hon.",15);root.addView(status);root.addView(btn("Start Remote Keyboard",()->{String p=pass.getText().toString();if(!p.equals("roz")){status.setText("Password incorrect");return;}savedPassword=p;autoReconnect=true;lastIp=null;status.setText("Laptop ko dhoondh raha hoon...");io.execute(()->connectAndScan(p));}));}
     private void connectAndScan(String password){
-        String ip=findLaptop(); if(ip==null){runOnUiThread(()->status.setText("Laptop nahi mila. Same hotspot check karo aur dobara try karo."));return;}
+        String ip=lastIp;
+        if(ip==null||!isLaptopReachable(ip,500)){ip=findLaptop();}
+        if(ip==null){runOnUiThread(()->status.setText("Laptop nahi mila. Same hotspot check karo aur dobara try karo."));scheduleReconnect();return;}
         try{
-            Socket s=new Socket();s.connect(new InetSocketAddress(ip,PORT),2500);s.setSoTimeout(10000);
+            Socket s=new Socket();s.connect(new InetSocketAddress(ip,PORT),1800);s.setTcpNoDelay(true);s.setKeepAlive(true);s.setSoTimeout(10000);
             BufferedReader in=new BufferedReader(new InputStreamReader(s.getInputStream(),"UTF-8"));BufferedWriter out=new BufferedWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"));
             JSONObject challenge=new JSONObject(in.readLine());byte[] salt=Base64.getDecoder().decode(challenge.getString("salt"));byte[] nonce=Base64.getDecoder().decode(challenge.getString("nonce"));
             SecretKeyFactory f=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");PBEKeySpec spec=new PBEKeySpec(password.toCharArray(),salt,ROUNDS,256);byte[] key=f.generateSecret(spec).getEncoded();
             Mac mac=Mac.getInstance("HmacSHA256");mac.init(new SecretKeySpec(key,"HmacSHA256"));String proof=hex(mac.doFinal(nonce));
             JSONObject auth=new JSONObject();auth.put("type","auth");auth.put("proof",proof);out.write(auth.toString()+"\n");out.flush();
             JSONObject response=new JSONObject(in.readLine());if(!response.optString("type").equals("authenticated"))throw new Exception("Authentication failed");
-            socket=s;writer=out;connected=true;s.setSoTimeout(0);
-            runOnUiThread(()->showController(ip));
-            io.execute(()->readControl(in));io.execute(()->receiveAudio(ip));
-        }catch(Exception e){runOnUiThread(()->status.setText("Connection error: "+e.getMessage()));}
+            socket=s;writer=out;connected=true;lastIp=ip;lastPong=System.currentTimeMillis();s.setSoTimeout(0);
+            runOnUiThread(()->{if(status!=null)showController(ip);});
+            startHeartbeat();io.execute(()->readControl(in));io.execute(()->receiveAudio(ip));
+        }catch(Exception e){connected=false;runOnUiThread(()->{if(status!=null)status.setText("Connection error: "+e.getMessage());});scheduleReconnect();}
     }
+    private boolean isLaptopReachable(String ip,int timeout){try(Socket test=new Socket()){test.connect(new InetSocketAddress(ip,PORT),timeout);return true;}catch(Exception e){return false;}}
+    private void startHeartbeat(){heartbeat.scheduleWithFixedDelay(()->{if(connected){try{JSONObject p=new JSONObject();p.put("type","ping");send(p);if(System.currentTimeMillis()-lastPong>30000){try{if(socket!=null)socket.close();}catch(Exception ignored){}}}catch(Exception ignored){}}},8,8,TimeUnit.SECONDS);}
+    private void scheduleReconnect(){if(!autoReconnect||reconnecting)return;reconnecting=true;io.execute(()->{try{while(autoReconnect&&!connected){try{Thread.sleep(2000);}catch(InterruptedException e){Thread.currentThread().interrupt();break;}if(!autoReconnect||connected)break;connectAndScan(savedPassword);}}finally{reconnecting=false;}});}
     private String hex(byte[] b){StringBuilder x=new StringBuilder();for(byte v:b)x.append(String.format(Locale.US,"%02x",v&255));return x.toString();}
     private String findLaptop(){
         Set<String> prefixes=new LinkedHashSet<>();
@@ -136,7 +143,7 @@ public class MainActivity extends Activity {
     private void key(String k){try{JSONObject p=new JSONObject();p.put("type","key");p.put("action","tap");p.put("key",k);send(p);}catch(Exception ignored){}}
     private void combo(List<String> keys){try{JSONObject p=new JSONObject();p.put("type","combo");p.put("keys",new JSONArray(keys));send(p);}catch(Exception ignored){}}
     private void text(String s){try{JSONObject p=new JSONObject();p.put("type","text");p.put("text",s);send(p);}catch(Exception ignored){}}
-    private void readControl(BufferedReader in){try{while(connected&&in.readLine()!=null){}}catch(Exception ignored){}connected=false;runOnUiThread(()->{if(status!=null)status.setText("Laptop disconnected");});}
+    private void readControl(BufferedReader in){try{String line;while(connected&&(line=in.readLine())!=null){try{JSONObject packet=new JSONObject(line);if(packet.optString("type").equals("pong"))lastPong=System.currentTimeMillis();}catch(Exception ignored){}}}catch(Exception ignored){}if(connected){connected=false;runOnUiThread(()->{if(status!=null)status.setText("Laptop disconnected. Automatically reconnecting...");});scheduleReconnect();}}
     private void receiveAudio(String host){try(DatagramSocket udp=new DatagramSocket(AUDIO_PORT)){udp.setSoTimeout(0);int min=AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);audioTrack=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setBufferSizeInBytes(Math.max(min,6400)).setTransferMode(AudioTrack.MODE_STREAM).build();audioTrack.play();byte[] data=new byte[4096];while(connected){DatagramPacket packet=new DatagramPacket(data,data.length);udp.receive(packet);if(audioTrack!=null)audioTrack.write(data,0,packet.getLength());}}catch(Exception ignored){}finally{if(audioTrack!=null){audioTrack.stop();audioTrack.release();audioTrack=null;}}}
     private void showController(String ip){backAction=()->{disconnect();};base("Remote Keyboard connected");root.addView(label("Laptop: "+ip+"   |   Connection active",16));root.addView(btn("Start Gesture Commands",()->startGestures()));root.addView(btn("Gesture List",()->showGestureList()));root.addView(btn("Set Your Custom Key Gesture",()->showCustom()));root.addView(btn("Open Full-Screen Keyboard",()->showKeyboard(true)));root.addView(btn("Keyboard",()->showKeyboard(false)));root.addView(btn("Voice Type (English)",()->voiceType()));root.addView(btn("Disconnect",()->disconnect()));}
     private void startGestures(){backAction=()->{gestures=false;showController("connected");};gestures=true;base("Gesture Commands ON");root.addView(label("Swipe down and right to close gesture navigation.",18));root.addView(btn("Stop Gesture Commands",()->{gestures=false;showController("connected");}));GesturePad pad=new GesturePad(this);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,0,1);root.addView(pad,new LinearLayout.LayoutParams(-1,520));}
@@ -177,7 +184,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==52){if(grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED)startVoiceRecognition();else Toast.makeText(this,"Microphone permission is needed for voice typing.",Toast.LENGTH_LONG).show();}}
     @Override protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==51&&c==RESULT_OK&&d!=null){ArrayList<String>a=d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty()){String spoken=a.get(0);if(containsDevanagari(spoken)){Toast.makeText(this,"Please speak in English or Roman words and try again.",Toast.LENGTH_LONG).show();}else text(spoken);}}}
     private boolean containsDevanagari(String value){for(int i=0;i<value.length();i++){char ch=value.charAt(i);if(ch>=0x0900&&ch<=0x097F)return true;}return false;}
-    private void disconnect(){gestures=false;connected=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}socket=null;writer=null;showLogin();}
+    private void disconnect(){autoReconnect=false;gestures=false;connected=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}socket=null;writer=null;lastIp=null;showLogin();}
     @Override public void onBackPressed(){if(backAction!=null){backAction.run();}else super.onBackPressed();}
-    @Override protected void onDestroy(){disconnect();io.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){disconnect();heartbeat.shutdownNow();io.shutdownNow();super.onDestroy();}
 }

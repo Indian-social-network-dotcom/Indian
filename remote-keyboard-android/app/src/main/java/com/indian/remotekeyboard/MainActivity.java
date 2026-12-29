@@ -63,9 +63,74 @@ public class MainActivity extends Activity {
     }
     private String hex(byte[] b){StringBuilder x=new StringBuilder();for(byte v:b)x.append(String.format(Locale.US,"%02x",v&255));return x.toString();}
     private String findLaptop(){
-        try{WifiManager wm=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);int dhcp=wm.getDhcpInfo().ipAddress;String local=String.format(Locale.US,"%d.%d.%d.%d",dhcp&255,(dhcp>>8)&255,(dhcp>>16)&255,(dhcp>>24)&255);String[] a=local.split("\\.");String prefix=a[0]+"."+a[1]+"."+a[2]+".";
-            for(int i=1;i<255;i++){String host=prefix+i;if(host.equals(local))continue;try(Socket s=new Socket()){s.connect(new InetSocketAddress(host,PORT),100);return host;}catch(Exception ignored){}}
-        }catch(Exception ignored){}return null;
+        Set<String> prefixes=new LinkedHashSet<>();
+        try{
+            Enumeration<NetworkInterface> interfaces=NetworkInterface.getNetworkInterfaces();
+            while(interfaces!=null&&interfaces.hasMoreElements()){
+                NetworkInterface ni=interfaces.nextElement();
+                String name=ni.getName()==null?"":ni.getName().toLowerCase(Locale.US);
+                if(!(name.startsWith("wlan")||name.startsWith("ap")||name.startsWith("swlan")||name.contains("wifi")))continue;
+                try{if(!ni.isUp()||ni.isLoopback())continue;}catch(Exception ignored){continue;}
+                Enumeration<InetAddress> addresses=ni.getInetAddresses();
+                while(addresses.hasMoreElements()){
+                    InetAddress address=addresses.nextElement();
+                    if(!(address instanceof Inet4Address)||address.isLoopbackAddress()||address.isLinkLocalAddress()||!address.isSiteLocalAddress())continue;
+                    byte[] raw=address.getAddress();
+                    int a=raw[0]&255,b=raw[1]&255,c=raw[2]&255,d=raw[3]&255;
+                    if(a==0||a==127||a>=224)continue;
+                    int prefix=24;
+                    for(InterfaceAddress ia:ni.getInterfaceAddresses()){
+                        if(address.equals(ia.getAddress())){short p=ia.getNetworkPrefixLength();if(p>=23&&p<=30)prefix=p;break;}
+                    }
+                    int ip=(a<<24)|(b<<16)|(c<<8)|d;
+                    int mask=prefix==24?0xFFFFFF00:(int)(0xFFFFFFFFL<<(32-prefix));
+                    int network=ip&mask;
+                    int count=1<<(32-prefix);
+                    if(count>512){mask=0xFFFFFF00;network=ip&mask;count=256;}
+                    prefixes.add(String.format(Locale.US,"%d.%d.%d.",(network>>>24)&255,(network>>>16)&255,(network>>>8)&255));
+                }
+            }
+        }catch(Exception ignored){}
+        // Also retain the normal Wi-Fi client-mode address as a fallback.
+        try{
+            WifiManager wm=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
+            if(wm!=null){
+                int dhcp=wm.getDhcpInfo().ipAddress;
+                if(dhcp!=0){
+                    String local=String.format(Locale.US,"%d.%d.%d.%d",dhcp&255,(dhcp>>8)&255,(dhcp>>16)&255,(dhcp>>24)&255);
+                    String[] a=local.split("\\.");
+                    if(a.length==4)prefixes.add(a[0]+"."+a[1]+"."+a[2]+".");
+                }
+            }
+        }catch(Exception ignored){}
+        if(prefixes.isEmpty())return null;
+        ExecutorService scan=Executors.newFixedThreadPool(48);
+        CompletionService<String> completed=new ExecutorCompletionService<>(scan);
+        int submitted=0;
+        try{
+            for(String prefix:prefixes){
+                for(int i=1;i<255;i++){
+                    final String host=prefix+i;
+                    completed.submit(()->{
+                        try(Socket candidate=new Socket()){
+                            candidate.connect(new InetSocketAddress(host,PORT),350);
+                            return host;
+                        }catch(Exception ignored){return null;}
+                    });
+                    submitted++;
+                }
+            }
+            long deadline=System.currentTimeMillis()+10000;
+            for(int i=0;i<submitted;i++){
+                long left=deadline-System.currentTimeMillis();
+                if(left<=0)break;
+                Future<String> result=completed.poll(left,TimeUnit.MILLISECONDS);
+                if(result==null)break;
+                try{String host=result.get();if(host!=null)return host;}catch(Exception ignored){}
+            }
+        }catch(InterruptedException e){Thread.currentThread().interrupt();}
+        finally{scan.shutdownNow();}
+        return null;
     }
     private synchronized void send(JSONObject p){try{if(writer!=null&&connected){writer.write(p.toString()+"\n");writer.flush();}}catch(Exception e){connected=false;}}
     private void key(String k){try{JSONObject p=new JSONObject();p.put("type","key");p.put("action","tap");p.put("key",k);send(p);}catch(Exception ignored){}}

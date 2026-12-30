@@ -509,8 +509,12 @@ class MainActivity : ComponentActivity() {
                 when (screen) {
                     Screen.HOME -> HomeScreen(
                         projects = projects,
-                        onNewProject = { screen = Screen.SETUP },
+                        onNewProject = {
+                            history.clear()
+                            screen = Screen.SETUP
+                        },
                         onOpenProject = {
+                            history.clear()
                             project = storage.loadProject(it.id) ?: it
                             screen = Screen.START_GESTURE
                         },

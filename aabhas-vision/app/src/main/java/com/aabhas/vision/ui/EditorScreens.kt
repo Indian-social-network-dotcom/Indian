@@ -42,11 +42,11 @@ fun HomeScreen(
         ).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Sadre Video Editor", style = MaterialTheme.typography.headlineMedium)
+        Text("Sadre Video Editor", Modifier.readerFocusable("Sadre Video Editor", announcer), style = MaterialTheme.typography.headlineMedium)
         Button(onClick = onNewProject, modifier = Modifier.fillMaxWidth().focusRequester(firstFocus).readerFocusable("New Project", announcer, onNewProject)) { Text("New Project") }
         OutlinedButton(onClick = onOpenGestures, modifier = Modifier.fillMaxWidth().readerFocusable("Gesture List", announcer, onOpenGestures)) { Text("Gesture List") }
         OutlinedButton(onClick = onOpenKeyboard, modifier = Modifier.fillMaxWidth().readerFocusable("Keyboard List", announcer, onOpenKeyboard)) { Text("Keyboard List") }
-        Text("Saved Projects (Re-edit)", style = MaterialTheme.typography.titleMedium)
+        Text("Saved Projects (Re-edit)", Modifier.readerFocusable("Saved Projects", announcer), style = MaterialTheme.typography.titleMedium)
         LazyColumn(Modifier.weight(1f)) {
             itemsIndexed(projects, key = { _, p -> p.id }) { _, proj ->
                 Card(
@@ -68,7 +68,7 @@ fun FrameSetupScreen(onBack: () -> Unit, onNext: (String, FrameAspect) -> Unit, 
     var name by remember { mutableStateOf("My Edit") }
     var aspect by remember { mutableStateOf(FrameAspect.LANDSCAPE) }
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("New Project Setup", style = MaterialTheme.typography.headlineSmall)
+        Text("New Project Setup", Modifier.readerFocusable("New Project Setup", announcer), style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Project Name") }, modifier = Modifier.fillMaxWidth().focusRequester(firstFocus).readerFocusable("Project Name", announcer))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = aspect == FrameAspect.LANDSCAPE, onClick = { aspect = FrameAspect.LANDSCAPE }, label = { Text("16:9") }, modifier = Modifier.readerFocusable("Landscape 16 by 9", announcer, { aspect = FrameAspect.LANDSCAPE }))
@@ -91,7 +91,7 @@ fun StartGestureEditingScreen(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(project.name, style = MaterialTheme.typography.headlineSmall)
+        Text(project.name, Modifier.readerFocusable(project.name, announcer), style = MaterialTheme.typography.headlineSmall)
         Button(onClick = onStartEditing, modifier = Modifier.fillMaxWidth().focusRequester(firstFocus).readerFocusable("Start Gesture Editing", announcer, onStartEditing)) { Text("Start Gesture Editing") }
         OutlinedButton(onClick = onOpenGestures, modifier = Modifier.fillMaxWidth().readerFocusable("Gesture List", announcer, onOpenGestures)) { Text("Gesture List") }
         OutlinedButton(onClick = onOpenKeyboard, modifier = Modifier.fillMaxWidth().readerFocusable("Keyboard List", announcer, onOpenKeyboard)) { Text("Keyboard List") }
@@ -104,7 +104,7 @@ fun InfoListScreen(title: String, lines: List<String>, onBack: () -> Unit, annou
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, Modifier.readerFocusable(title, announcer), style = MaterialTheme.typography.headlineSmall)
         LazyColumn(Modifier.weight(1f)) {
             itemsIndexed(lines) { _, line ->
                 Text("• $line", Modifier.padding(vertical = 6.dp).focusRequester(firstFocus).readerFocusable(line, announcer))
@@ -160,6 +160,7 @@ fun EditorScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .semantics { contentDescription = "Gesture editing area. $statusAnnouncement" }
+                .readerFocusable("Gesture editing area. ${actions.getOrNull(selectedSideIndex)?.label ?: "No action selected"}", announcer)
                 .blindGesturePad(
                     enabled = gesturesActive,
                     onCommand = onCommand,
@@ -173,7 +174,7 @@ fun EditorScreen(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        Text("Timeline clips. Select a clip to edit it.", Modifier.padding(start = 8.dp, top = 4.dp))
+        Text("Timeline clips. Select a clip to edit it.", Modifier.padding(start = 8.dp, top = 4.dp).readerFocusable("Timeline clips", announcer))
         LazyRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

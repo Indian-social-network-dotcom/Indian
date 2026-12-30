@@ -87,7 +87,7 @@ fun ClipPreview(
                     (player.currentPosition / clip.speed.coerceAtLeast(0.01f)).toLong()
                 onPlaybackPositionChanged(timelinePosition.coerceAtMost(clip.offsetMs + clip.durationMs))
                 delay(100L)
-                if (!player.isPlaying && !player.playWhenReady) break
+                if (!playing || !player.playWhenReady || player.playbackState == androidx.media3.common.Player.STATE_ENDED) break
             }
         } else if (!playing && clip != null && clip.kind != MediaKind.PHOTO && player.mediaItemCount > 0) {
             val timelinePosition = clip.offsetMs +

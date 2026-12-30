@@ -213,3 +213,5 @@ fun EditorScreen(
         ) {
             Text("Back / Exit App")
         }
+    }
+}

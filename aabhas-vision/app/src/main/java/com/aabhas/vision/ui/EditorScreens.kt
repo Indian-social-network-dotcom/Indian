@@ -134,6 +134,7 @@ fun EditorScreen(
     activeClip: TimelineClip?,
     onSelectClip: (TimelineClip) -> Unit,
     onSetCursor: (Long) -> Unit,
+    onPlaybackPositionChanged: (Long) -> Unit,
     onCommand: (EditorCommand) -> Unit,
     onDoubleTap: () -> Unit,
     onTwoFingerTap: () -> Unit,
@@ -175,6 +176,7 @@ fun EditorScreen(
             playing = project.isPlayingFinal,
             volume = activeClip?.volume ?: 1f,
             muted = activeClip?.muted ?: false,
+            onPlaybackPositionChanged = onPlaybackPositionChanged,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         )
         Text(

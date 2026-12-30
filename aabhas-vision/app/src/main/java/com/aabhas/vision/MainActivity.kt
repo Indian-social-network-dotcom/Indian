@@ -587,6 +587,7 @@ class MainActivity : ComponentActivity() {
                             onTwoFingerTap = { handleCommand(EditorCommand.StepBack1s) },
                             onSideAction = { action, idx -> handleSideAction(action, idx) },
                             onPickMedia = { handleSideAction(SideAction.PICK_MEDIA, SideAction.entries.indexOf(SideAction.PICK_MEDIA)) },
+                            onExitApp = { exitApp() },
                             announcer = announcer
                         )
                     }

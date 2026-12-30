@@ -122,6 +122,7 @@ fun EditorScreen(
     onSelectClip: (TimelineClip) -> Unit,
     onCommand: (EditorCommand) -> Unit,
     onDoubleTap: () -> Unit,
+    onTwoFingerTap: () -> Unit,
     onSideAction: (SideAction, Int) -> Unit,
     onPickMedia: () -> Unit,
     announcer: VoiceAnnouncer
@@ -159,7 +160,8 @@ fun EditorScreen(
                 .blindGesturePad(
                     enabled = gesturesActive,
                     onCommand = onCommand,
-                    onDoubleTap = onDoubleTap
+                    onDoubleTap = onDoubleTap,
+                    onTwoFingerTap = onTwoFingerTap
                 )
                 .padding(16.dp)
         ) {

@@ -207,8 +207,11 @@ fun EditorScreen(
         ) {
             itemsIndexed(project.clips.sortedWith(compareBy<TimelineClip> { it.offsetMs }.thenBy { it.rowIndex })) { _, clip ->
                 val selected = clip.id == project.activeClipId
-                OutlinedButton(onClick = { onSelectClip(clip) }, modifier = Modifier.readerFocusable("${if (selected) "Selected. " else ""}Track ${clip.rowIndex + 1}. ${clip.kind}. ${clip.durationMs / 1000} seconds", announcer, { onSelectClip(clip) })) {
-                    Text("${if (selected) "Selected. " else ""}Track ${clip.rowIndex + 1}. ${clip.kind}. ${clip.durationMs / 1000}s")
+                val startSeconds = clip.offsetMs / 1000
+                val durationSeconds = clip.durationMs / 1000
+                val clipLabel = "${clip.kind}. Track ${clip.rowIndex + 1}. Starts at ${startSeconds} seconds. Duration ${durationSeconds} seconds."
+                OutlinedButton(onClick = { onSelectClip(clip) }, modifier = Modifier.readerFocusable("${if (selected) "Selected. " else ""}$clipLabel", announcer, { onSelectClip(clip) })) {
+                    Text("${if (selected) "Selected. " else ""}${clip.kind}. Track ${clip.rowIndex + 1}. ${startSeconds}s to ${startSeconds + durationSeconds}s")
                 }
             }
         }

@@ -56,7 +56,8 @@ object KeyboardMapper {
 fun Modifier.blindGesturePad(
     enabled: Boolean,
     onCommand: (EditorCommand) -> Unit,
-    onDoubleTap: () -> Unit
+    onDoubleTap: () -> Unit,
+    onTwoFingerTap: () -> Unit = {}
 ): Modifier {
     if (!enabled) return this
     return this
@@ -99,6 +100,10 @@ fun Modifier.blindGesturePad(
                 val totalDx = current.x - start.x
                 val totalDy = current.y - start.y
                 val threshold = 90f
+                if (maxPointers >= 2 && !moved) {
+                    onTwoFingerTap()
+                    return@awaitEachGesture
+                }
                 if (!moved || hypot(totalDx, totalDy) < threshold) return@awaitEachGesture
 
                 if (maxPointers >= 2) {

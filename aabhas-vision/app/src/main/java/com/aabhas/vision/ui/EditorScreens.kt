@@ -65,7 +65,7 @@ fun HomeScreen(
 fun FrameSetupScreen(onBack: () -> Unit, onNext: (String, FrameAspect) -> Unit, announcer: VoiceAnnouncer) {
     val focusManager = LocalFocusManager.current
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
+    LaunchedEffect(Unit) { firstFocus.requestFocus() }
     var name by remember { mutableStateOf("My Edit") }
     var aspect by remember { mutableStateOf(FrameAspect.LANDSCAPE) }
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

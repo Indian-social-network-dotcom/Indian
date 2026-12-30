@@ -62,12 +62,7 @@ class MainActivity : ComponentActivity() {
         var failed = 0
         uris.forEach { uri ->
             runCatching {
-                val mime = contentResolver.getType(uri).orEmpty()
-                val kind = when {
-                    mime.startsWith("audio/") -> MediaKind.AUDIO
-                    mime.startsWith("image/") -> MediaKind.PHOTO
-                    else -> MediaKind.VIDEO
-                }
+                val kind = resolveMediaKind(uri)
                 val ext = when (kind) {
                     MediaKind.AUDIO -> "m4a"
                     MediaKind.PHOTO -> "jpg"
@@ -325,7 +320,7 @@ class MainActivity : ComponentActivity() {
                         SideAction.PLAY_FINAL -> {
                             val next = cur.copy(isPlayingFinal = !cur.isPlayingFinal)
                             project = next
-                            status = if (next.isPlayingFinal) "Playing final video" else "Paused"
+                            status = if (next.isPlayingFinal) "Playing selected media" else "Paused"
                             announcer.speak(status)
                         }
                         SideAction.EXPORT_MP4 -> {
@@ -695,6 +690,26 @@ class MainActivity : ComponentActivity() {
         } else {
             output?.delete()
             announcer.speak("Voice recording was too short or could not be saved")
+        }
+    }
+
+    private fun resolveMediaKind(uri: Uri): MediaKind {
+        val mime = contentResolver.getType(uri).orEmpty().lowercase()
+        if (mime.startsWith("audio/")) return MediaKind.AUDIO
+        if (mime.startsWith("image/")) return MediaKind.PHOTO
+        if (mime.startsWith("video/")) return MediaKind.VIDEO
+
+        val displayName = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else "" }
+                .orEmpty()
+        }.getOrDefault("")
+        val extension = displayName.substringAfterLast('.', "").lowercase()
+        return when (extension) {
+            "mp3", "m4a", "aac", "wav", "ogg", "opus", "flac", "amr", "3gp" -> MediaKind.AUDIO
+            "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif" -> MediaKind.PHOTO
+            "mp4", "m4v", "mov", "webm", "mkv", "avi", "3gpp", "ts" -> MediaKind.VIDEO
+            else -> throw IllegalArgumentException("Unsupported or unrecognized media type")
         }
     }
 

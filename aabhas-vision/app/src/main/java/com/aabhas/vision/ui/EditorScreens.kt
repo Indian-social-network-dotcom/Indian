@@ -143,9 +143,9 @@ fun EditorScreen(
     Column(Modifier.fillMaxSize()) {
         Button(
             onClick = onPickMedia,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).focusRequester(firstFocus).readerFocusable("Choose Video, Music, or Photo", announcer, onPickMedia)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).focusRequester(firstFocus).readerFocusable("Choose Media", announcer, onPickMedia)
         ) {
-            Text("Choose Video, Music, or Photo")
+            Text("Choose Media")
         }
         ClipPreview(
             file = previewFile,

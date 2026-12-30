@@ -15,6 +15,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aabhas.vision.input.EditorCommand
 import com.aabhas.vision.input.blindGesturePad
 import com.aabhas.vision.input.readerFocusable
@@ -137,8 +140,23 @@ fun EditorScreen(
     announcer: VoiceAnnouncer
 ) {
     val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { firstFocus.requestFocus() }
+
+    // The Android document picker temporarily takes the foreground. When it
+    // closes (including cancel), restore the app reader cursor to Choose Media.
+    DisposableEffect(lifecycleOwner, firstFocus) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                firstFocus.requestFocus()
+                announcer.speak("Editor ready. Choose Media selected.")
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val actions = SideAction.entries
     Column(Modifier.fillMaxSize()) {
         Button(

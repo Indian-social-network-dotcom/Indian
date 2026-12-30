@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -200,18 +202,73 @@ fun EditorScreen(
                 style = MaterialTheme.typography.titleMedium
             )
         }
-        Text("Timeline clips. Select a clip to edit it.", Modifier.padding(start = 8.dp, top = 4.dp).readerFocusable("Timeline clips", announcer).focusable())
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }),
+        Text(
+            "Timeline. Select a clip to edit. Left and right controls move the cursor by one second.",
+            Modifier.padding(start = 8.dp, top = 4.dp).readerFocusable("Timeline. Select a clip to edit.", announcer).focusable()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            itemsIndexed(project.clips.sortedWith(compareBy<TimelineClip> { it.offsetMs }.thenBy { it.rowIndex })) { _, clip ->
-                val selected = clip.id == project.activeClipId
-                val startSeconds = clip.offsetMs / 1000
-                val durationSeconds = clip.durationMs / 1000
-                val clipLabel = "${clip.kind}. Track ${clip.rowIndex + 1}. Starts at ${startSeconds} seconds. Duration ${durationSeconds} seconds."
-                OutlinedButton(onClick = { onSelectClip(clip) }, modifier = Modifier.readerFocusable("${if (selected) "Selected. " else ""}$clipLabel", announcer, { onSelectClip(clip) })) {
-                    Text("${if (selected) "Selected. " else ""}${clip.kind}. Track ${clip.rowIndex + 1}. ${startSeconds}s to ${startSeconds + durationSeconds}s")
+            OutlinedButton(
+                onClick = { onCommand(EditorCommand.StepBack1s) },
+                modifier = Modifier.weight(1f).readerFocusable("Move timeline cursor back one second", announcer, { onCommand(EditorCommand.StepBack1s) })
+            ) { Text("−1 sec") }
+            Text(
+                "Cursor ${project.cursorMs / 1000}s",
+                modifier = Modifier.weight(1f).padding(top = 14.dp)
+                    .readerFocusable("Timeline cursor at ${project.cursorMs / 1000} seconds", announcer).focusable()
+            )
+            OutlinedButton(
+                onClick = { onCommand(EditorCommand.StepForward1sPause) },
+                modifier = Modifier.weight(1f).readerFocusable("Move timeline cursor forward one second", announcer, { onCommand(EditorCommand.StepForward1sPause) })
+            ) { Text("+1 sec") }
+        }
+        val orderedClips = project.clips.sortedWith(compareBy<TimelineClip> { it.offsetMs }.thenBy { it.rowIndex })
+        val timelineEndSeconds = (project.clips.maxOfOrNull { it.offsetMs + it.durationMs } ?: 0L)
+            .let { (it / 1000L + 10L).coerceAtLeast(10L) }
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 190.dp)
+                .horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)
+        ) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                repeat((timelineEndSeconds / 5L).toInt().coerceAtMost(60) + 1) { tick ->
+                    Text(
+                        "${tick * 5}s",
+                        modifier = Modifier.width(80.dp).readerFocusable("Timeline ruler at ${tick * 5} seconds", announcer).focusable(),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+            project.clips.map { it.rowIndex }.distinct().sorted().forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text("Track ${row + 1}", modifier = Modifier.width(64.dp).readerFocusable("Track ${row + 1}", announcer).focusable())
+                    val rowClips = orderedClips.filter { it.rowIndex == row }
+                    val maxOffset = rowClips.maxOfOrNull { it.offsetMs } ?: 0L
+                    val sortedRowClips = rowClips.sortedBy { it.offsetMs }
+                    var previousEnd = 0L
+                    sortedRowClips.forEach { clip ->
+                        val gap = (clip.offsetMs - previousEnd).coerceAtLeast(0L)
+                        if (gap > 0L) Spacer(Modifier.width((gap / 1000f * 8f).coerceIn(0f, 480f).dp))
+                        val selected = clip.id == project.activeClipId
+                        val startSeconds = clip.offsetMs / 1000L
+                        val endSeconds = (clip.offsetMs + clip.durationMs) / 1000L
+                        val clipWidth = (clip.durationMs / 1000f * 8f).coerceIn(76f, 300f).dp
+                        OutlinedButton(
+                            onClick = { onSelectClip(clip) },
+                            modifier = Modifier.width(clipWidth).readerFocusable(
+                                "${if (selected) "Selected. " else ""}${clip.kind}, Track ${clip.rowIndex + 1}, starts at ${startSeconds} seconds, ends at ${endSeconds} seconds",
+                                announcer,
+                                { onSelectClip(clip) }
+                            )
+                        ) {
+                            Text("${if (selected) "Selected " else ""}${clip.kind}\n${startSeconds}s–${endSeconds}s")
+                        }
+                        previousEnd = clip.offsetMs + clip.durationMs
+                    }
                 }
             }
         }

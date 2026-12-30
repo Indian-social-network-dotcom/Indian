@@ -189,7 +189,10 @@ class MainActivity : ComponentActivity() {
                         }
                         SideAction.EXTRACT_AUDIO_TOGGLE -> {
                             val clip = targetClip()
-                            if (clip != null && (clip.kind == MediaKind.VIDEO || clip.kind == MediaKind.CAMERA)) {
+                            if (clip?.kind == MediaKind.PHOTO) {
+                                status = "A photo has no audio to extract"
+                                announcer.speak(status)
+                            } else if (clip != null && (clip.kind == MediaKind.VIDEO || clip.kind == MediaKind.CAMERA)) {
                                 history.record(cur)
                                 val next = TimelineEngine.updateClip(cur, clip.id) {
                                     it.copy(kind = MediaKind.AUDIO, rowIndex = 1)

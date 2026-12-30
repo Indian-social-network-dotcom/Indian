@@ -132,6 +132,8 @@ fun EditorScreen(
     statusAnnouncement: String,
     previewFile: File?,
     activeClip: TimelineClip?,
+    finalPreviewFile: File? = null,
+    finalPreviewActive: Boolean = false,
     onSelectClip: (TimelineClip) -> Unit,
     onSetCursor: (Long) -> Unit,
     onPlaybackPositionChanged: (Long) -> Unit,
@@ -169,13 +171,27 @@ fun EditorScreen(
         ) {
             Text("Choose Media")
         }
+        val finalDurationMs = project.clips.maxOfOrNull { it.offsetMs + it.durationMs } ?: 0L
+        val finalPreviewClip = remember(finalPreviewFile, finalDurationMs) {
+            finalPreviewFile?.let {
+                TimelineClip(
+                    id = "final-preview",
+                    rowIndex = 0,
+                    kind = if (project.clips.any { c -> c.kind == MediaKind.VIDEO || c.kind == MediaKind.CAMERA || c.kind == MediaKind.PHOTO }) MediaKind.VIDEO else MediaKind.AUDIO,
+                    localFileName = it.name,
+                    offsetMs = 0L,
+                    startMs = 0L,
+                    endMs = finalDurationMs.coerceAtLeast(1000L)
+                )
+            }
+        }
         ClipPreview(
-            file = previewFile,
-            clip = activeClip,
-            cursorMs = project.cursorMs,
+            file = if (finalPreviewActive) finalPreviewFile else previewFile,
+            clip = if (finalPreviewActive) finalPreviewClip else activeClip,
+            cursorMs = if (finalPreviewActive) 0L else project.cursorMs,
             playing = project.isPlayingFinal,
-            volume = activeClip?.volume ?: 1f,
-            muted = activeClip?.muted ?: false,
+            volume = if (finalPreviewActive) 1f else activeClip?.volume ?: 1f,
+            muted = if (finalPreviewActive) false else activeClip?.muted ?: false,
             onPlaybackPositionChanged = onPlaybackPositionChanged,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
         )

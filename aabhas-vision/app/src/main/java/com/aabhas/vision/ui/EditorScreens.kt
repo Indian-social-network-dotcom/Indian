@@ -26,6 +26,7 @@ import com.aabhas.vision.input.readerFocusable
 import com.aabhas.vision.input.readerSwipeNavigation
 import com.aabhas.vision.audio.VoiceAnnouncer
 import com.aabhas.vision.model.*
+import com.aabhas.vision.timeline.TimelineEngine
 import java.io.File
 
 @Composable
@@ -164,6 +165,7 @@ fun EditorScreen(
     }
 
     val actions = SideAction.entries
+    val cursorClipId = TimelineEngine.clipAtCursor(project)?.id ?: project.activeClipId
     Column(Modifier.fillMaxSize()) {
         Button(
             onClick = onPickMedia,
@@ -296,7 +298,7 @@ fun EditorScreen(
                     sortedRowClips.forEach { clip ->
                         val gap = (clip.offsetMs - previousEnd).coerceAtLeast(0L)
                         if (gap > 0L) Spacer(Modifier.width((gap / 1000f * 8f).coerceIn(0f, 480f).dp))
-                        val selected = clip.id == project.activeClipId
+                        val selected = clip.id == cursorClipId
                         val startSeconds = clip.offsetMs / 1000L
                         val endSeconds = (clip.offsetMs + clip.durationMs) / 1000L
                         val clipWidth = (clip.durationMs / 1000f * 8f).coerceIn(76f, 300f).dp

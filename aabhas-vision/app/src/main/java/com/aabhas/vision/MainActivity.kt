@@ -162,7 +162,12 @@ class MainActivity : ComponentActivity() {
 
                 fun handleSideAction(action: SideAction, idx: Int) {
                     sideIndex = idx
-                    val cur = project ?: return
+                    var cur = project ?: return
+                    if (action != SideAction.PLAY_FINAL && finalPreviewActive) {
+                        finalPreviewActive = false
+                        cur = cur.copy(isPlayingFinal = false)
+                        project = cur
+                    }
                     when (action) {
                         SideAction.GO_TO_TIMELINE -> {
                             gesturesActive = true
@@ -428,8 +433,13 @@ class MainActivity : ComponentActivity() {
                 }
 
                 fun handleCommand(cmd: EditorCommand) {
-                    val cur = project ?: return
+                    var cur = project ?: return
                     val actions = SideAction.entries
+                    if (finalPreviewActive) {
+                        finalPreviewActive = false
+                        cur = cur.copy(isPlayingFinal = false)
+                        project = cur
+                    }
                     when (cmd) {
                         EditorCommand.StepForward1sPause -> {
                             val next = cur.copy(cursorMs = cur.cursorMs + 1000L, isPlayingFinal = false)
@@ -634,13 +644,15 @@ class MainActivity : ComponentActivity() {
                             finalPreviewFile = finalPreviewFile,
                             finalPreviewActive = finalPreviewActive,
                             onSelectClip = { selected ->
-                                val next = cur.copy(activeRow = selected.rowIndex, activeClipId = selected.id, cursorMs = selected.offsetMs)
+                                finalPreviewActive = false
+                                val next = cur.copy(activeRow = selected.rowIndex, activeClipId = selected.id, cursorMs = selected.offsetMs, isPlayingFinal = false)
                                 project = next
                                 storage.saveProject(next)
                                 status = "Selected ${selected.kind} clip on track ${selected.rowIndex + 1}"
                                 announcer.speak(status)
                             },
                             onSetCursor = { positionMs ->
+                                finalPreviewActive = false
                                 val next = cur.copy(cursorMs = positionMs.coerceAtLeast(0L), isPlayingFinal = false)
                                 project = next
                                 currentProjectState = next

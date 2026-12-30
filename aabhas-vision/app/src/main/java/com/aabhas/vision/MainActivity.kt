@@ -583,6 +583,14 @@ class MainActivity : ComponentActivity() {
                                 status = "Selected ${selected.kind} clip on track ${selected.rowIndex + 1}"
                                 announcer.speak(status)
                             },
+                            onSetCursor = { positionMs ->
+                                val next = cur.copy(cursorMs = positionMs.coerceAtLeast(0L), isPlayingFinal = false)
+                                project = next
+                                currentProjectState = next
+                                storage.saveProject(next)
+                                status = "Cursor moved to ${next.cursorMs} milliseconds"
+                                announcer.speak(status)
+                            },
                             onCommand = { handleCommand(it) },
                             onDoubleTap = { handleSideAction(SideAction.entries[sideIndex], sideIndex) },
                             onTwoFingerTap = { handleCommand(EditorCommand.StepBack1s) },

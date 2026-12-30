@@ -131,6 +131,9 @@ class MainActivity : ComponentActivity() {
                 var sideIndex by remember { mutableStateOf(SideAction.entries.indexOf(SideAction.PICK_MEDIA).coerceAtLeast(0)) }
                 var status by remember { mutableStateOf("Ready") }
                 var infoReturnScreen by remember { mutableStateOf(Screen.HOME) }
+                var finalPreviewFile by remember { mutableStateOf<File?>(null) }
+                var finalPreviewKey by remember { mutableStateOf<Int?>(null) }
+                var finalPreviewActive by remember { mutableStateOf(false) }
 
                 fun exitApp() {
                     gesturesActive = false
@@ -318,10 +321,46 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         SideAction.PLAY_FINAL -> {
-                            val next = cur.copy(isPlayingFinal = !cur.isPlayingFinal)
-                            project = next
-                            status = if (next.isPlayingFinal) "Playing selected media" else "Paused"
-                            announcer.speak(status)
+                            val currentKey = cur.clips.hashCode()
+                            if (finalPreviewActive && cur.isPlayingFinal && finalPreviewKey == currentKey) {
+                                val paused = cur.copy(isPlayingFinal = false)
+                                project = paused
+                                finalPreviewActive = false
+                                status = "Final preview paused. You can continue editing."
+                                announcer.speak(status)
+                            } else if (finalPreviewFile != null && finalPreviewFile!!.exists() &&
+                                finalPreviewKey == currentKey) {
+                                val playing = cur.copy(cursorMs = 0L, isPlayingFinal = true)
+                                project = playing
+                                finalPreviewActive = true
+                                status = "Playing complete edited timeline preview"
+                                announcer.speak(status)
+                            } else {
+                                val output = File(cacheDir, "${cur.id}_final_preview.mp4")
+                                finalPreviewActive = false
+                                project = cur.copy(isPlayingFinal = false)
+                                TimelineExportManager.exportMp4(this@MainActivity, cur, storage, output,
+                                    object : TimelineExportManager.Callback {
+                                        override fun onStarted() {
+                                            status = "Preparing complete timeline preview. Editing remains unlocked."
+                                            announcer.speak(status)
+                                        }
+                                        override fun onCompleted(output: File) {
+                                            finalPreviewFile = output
+                                            finalPreviewKey = currentKey
+                                            finalPreviewActive = true
+                                            val latest = project ?: cur
+                                            project = latest.copy(cursorMs = 0L, isPlayingFinal = true)
+                                            status = "Final timeline preview ready. You can pause and edit again."
+                                            announcer.speak(status)
+                                        }
+                                        override fun onFailed(message: String) {
+                                            finalPreviewActive = false
+                                            status = "Final preview failed: $message"
+                                            announcer.speak(status)
+                                        }
+                                    })
+                            }
                         }
                         SideAction.EXPORT_MP4 -> {
                             val output = File(cacheDir, "${cur.id}_export.mp4")
@@ -459,26 +498,42 @@ class MainActivity : ComponentActivity() {
                             announcer.speak(status)
                         }
                         EditorCommand.JumpForward5sPlay -> {
-                            val next = cur.copy(cursorMs = cur.cursorMs + 5000L, isPlayingFinal = true)
+                            val position = cur.cursorMs + 5000L
+                            val clip = cur.clips.firstOrNull { position >= it.offsetMs && position < it.offsetMs + it.durationMs }
+                            finalPreviewActive = false
+                            val next = cur.copy(cursorMs = position, activeRow = clip?.rowIndex ?: cur.activeRow, activeClipId = clip?.id ?: cur.activeClipId, isPlayingFinal = clip != null)
                             project = next
                             storage.saveProject(next)
-                            status = "L: +5s play"
+                            status = if (clip != null) "Moved forward five seconds and playing clip under cursor" else "Moved forward five seconds. No clip at cursor"
                             announcer.speak(status)
                         }
                         EditorCommand.JumpBack5sPlay -> {
-                            val next = cur.copy(cursorMs = (cur.cursorMs - 5000L).coerceAtLeast(0L), isPlayingFinal = true)
+                            val position = (cur.cursorMs - 5000L).coerceAtLeast(0L)
+                            val clip = cur.clips.firstOrNull { position >= it.offsetMs && position < it.offsetMs + it.durationMs }
+                            finalPreviewActive = false
+                            val next = cur.copy(cursorMs = position, activeRow = clip?.rowIndex ?: cur.activeRow, activeClipId = clip?.id ?: cur.activeClipId, isPlayingFinal = clip != null)
                             project = next
                             storage.saveProject(next)
-                            status = "J: -5s play"
+                            status = if (clip != null) "Moved back five seconds and playing clip under cursor" else "Moved back five seconds. No clip at cursor"
                             announcer.speak(status)
                         }
                         EditorCommand.SoloTogglePlay -> {
-                            val clip = TimelineEngine.activeClip(cur)
-                            val nextSolo = if (cur.soloClipId == null) clip?.id else null
-                            val next = cur.copy(soloClipId = nextSolo, isPlayingFinal = true)
-                            project = next
-                            storage.saveProject(next)
-                            status = if (nextSolo != null) "K: Solo clip playing" else "K: Multi-track playing"
+                            val clip = TimelineEngine.clipAtCursor(cur)
+                            if (clip == null) {
+                                project = cur.copy(isPlayingFinal = false)
+                                status = "No clip under the timeline cursor"
+                            } else {
+                                val isSameClipPlaying = cur.isPlayingFinal && cur.activeClipId == clip.id && !finalPreviewActive
+                                finalPreviewActive = false
+                                val next = cur.copy(
+                                    activeRow = clip.rowIndex,
+                                    activeClipId = clip.id,
+                                    soloClipId = clip.id,
+                                    isPlayingFinal = !isSameClipPlaying
+                                )
+                                project = next
+                                status = if (next.isPlayingFinal) "Playing only the clip under cursor from cursor position" else "Selected clip paused at cursor"
+                            }
                             announcer.speak(status)
                         }
                         EditorCommand.FocusTimeline -> {
@@ -576,6 +631,8 @@ class MainActivity : ComponentActivity() {
                             statusAnnouncement = status,
                             previewFile = TimelineEngine.activeClip(cur)?.let { storage.mediaFile(cur.id, it.localFileName) },
                             activeClip = TimelineEngine.activeClip(cur),
+                            finalPreviewFile = finalPreviewFile,
+                            finalPreviewActive = finalPreviewActive,
                             onSelectClip = { selected ->
                                 val next = cur.copy(activeRow = selected.rowIndex, activeClipId = selected.id, cursorMs = selected.offsetMs)
                                 project = next

@@ -35,13 +35,17 @@ class VoiceAnnouncer(context: Context) {
         }
     }
 
-    /** Called when the app's own navigation cursor enters a new control. */
+    /** Short confirmation sound for completed editing/record actions only. */
+    fun playTick() {
+        tick.startTone(ToneGenerator.TONE_PROP_ACK, 45)
+    }
+
+    /** Called when the app\'s own navigation cursor enters a new control. */
     fun onFocus(label: String) {
         val now = System.currentTimeMillis()
         if (label == lastFocusLabel && now - lastFocusAt < 180L) return
         lastFocusLabel = label
         lastFocusAt = now
-        tick.startTone(ToneGenerator.TONE_PROP_ACK, 45)
         speak(label)
     }
 

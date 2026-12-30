@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.geometry.Offset
@@ -38,9 +39,9 @@ fun Modifier.readerSwipeNavigation(
         var triggered = false
 
         while (true) {
-            val event = awaitPointerEvent()
+            val event = awaitPointerEvent(PointerEventPass.Final)
             val change = event.changes.firstOrNull()
-            if (change != null) {
+            if (change != null && !change.isConsumed) {
                 val delta = change.position - last
                 total += delta
                 last = change.position

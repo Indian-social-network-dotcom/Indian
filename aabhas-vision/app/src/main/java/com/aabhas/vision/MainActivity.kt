@@ -591,6 +591,14 @@ class MainActivity : ComponentActivity() {
                                 status = "Cursor moved to ${next.cursorMs} milliseconds"
                                 announcer.speak(status)
                             },
+                            onPlaybackPositionChanged = { positionMs ->
+                                val latest = project ?: cur
+                                if (latest.id == cur.id && latest.cursorMs != positionMs) {
+                                    val next = latest.copy(cursorMs = positionMs.coerceAtLeast(0L))
+                                    project = next
+                                    currentProjectState = next
+                                }
+                            },
                             onCommand = { handleCommand(it) },
                             onDoubleTap = { handleSideAction(SideAction.entries[sideIndex], sideIndex) },
                             onTwoFingerTap = { handleCommand(EditorCommand.StepBack1s) },

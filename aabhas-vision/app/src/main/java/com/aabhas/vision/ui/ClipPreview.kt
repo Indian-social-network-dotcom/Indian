@@ -99,7 +99,7 @@ fun ClipPreview(
             factory = { viewContext ->
                 PlayerView(viewContext).apply {
                     this.player = player
-                    useController = true
+                    useController = false
                     contentDescription = "Media preview player for ${file.name}"
                 }
             },

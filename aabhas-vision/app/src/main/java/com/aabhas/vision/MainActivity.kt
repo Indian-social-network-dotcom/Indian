@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
@@ -116,6 +117,22 @@ class MainActivity : ComponentActivity() {
                     gesturesActive = false
                     announcer.speak("Exiting Sadre Editor")
                     finishAndRemoveTask()
+                }
+
+                BackHandler {
+                    when (screen) {
+                        Screen.HOME -> exitApp()
+                        Screen.SETUP -> screen = Screen.HOME
+                        Screen.START_GESTURE -> screen = Screen.HOME
+                        Screen.EDITOR -> {
+                            gesturesActive = false
+                            screen = Screen.START_GESTURE
+                            announcer.speak("Back to project options")
+                        }
+                        Screen.GESTURES, Screen.KEYBOARD -> {
+                            screen = if (project != null) Screen.START_GESTURE else Screen.HOME
+                        }
+                    }
                 }
 
                 fun handleSideAction(action: SideAction, idx: Int) {

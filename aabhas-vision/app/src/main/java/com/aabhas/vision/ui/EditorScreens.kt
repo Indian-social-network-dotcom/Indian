@@ -101,10 +101,17 @@ fun EditorScreen(
     onSelectClip: (TimelineClip) -> Unit,
     onCommand: (EditorCommand) -> Unit,
     onDoubleTap: () -> Unit,
-    onSideAction: (SideAction, Int) -> Unit
+    onSideAction: (SideAction, Int) -> Unit,
+    onPickMedia: () -> Unit
 ) {
     val actions = SideAction.entries
     Column(Modifier.fillMaxSize()) {
+        Button(
+            onClick = onPickMedia,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            Text("Choose Video, Music, or Photo")
+        }
         ClipPreview(
             file = previewFile,
             clip = activeClip,

@@ -337,11 +337,6 @@ class MainActivity : ComponentActivity() {
                         }
                         SideAction.SPEED_PLUS -> {
                             val clip = targetClip() ?: return
-                            if (clip.kind == MediaKind.PHOTO) {
-                                status = "This photo clip has no audio for this option"
-                                announcer.speak(status)
-                                return
-                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(speed = (it.speed + 0.25f).coerceAtMost(3.0f))
@@ -354,11 +349,6 @@ class MainActivity : ComponentActivity() {
                         }
                         SideAction.SPEED_MINUS -> {
                             val clip = targetClip() ?: return
-                            if (clip.kind == MediaKind.PHOTO) {
-                                status = "This photo clip has no audio for this option"
-                                announcer.speak(status)
-                                return
-                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(speed = (it.speed - 0.25f).coerceAtLeast(0.25f))

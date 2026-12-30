@@ -511,11 +511,14 @@ class MainActivity : ComponentActivity() {
                         projects = projects,
                         onNewProject = {
                             history.clear()
+                            currentProjectState = null
                             screen = Screen.SETUP
                         },
                         onOpenProject = {
                             history.clear()
-                            project = storage.loadProject(it.id) ?: it
+                            val loaded = storage.loadProject(it.id) ?: it
+                            project = loaded
+                            currentProjectState = loaded
                             screen = Screen.START_GESTURE
                         },
                         onOpenGestures = { infoReturnScreen = Screen.HOME; screen = Screen.GESTURES },
@@ -535,6 +538,7 @@ class MainActivity : ComponentActivity() {
                             storage.saveProject(newProj)
                             projects = storage.listProjects()
                             project = newProj
+                            currentProjectState = newProj
                             screen = Screen.START_GESTURE
                         }
                     )

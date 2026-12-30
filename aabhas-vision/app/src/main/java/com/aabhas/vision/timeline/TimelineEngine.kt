@@ -18,19 +18,27 @@ object TimelineEngine {
         } else {
             kind
         }
-        val nextRow = if (project.clips.isEmpty()) 0 else (project.clips.maxOf { it.rowIndex } + 1)
+        // Keep one visual lane and one audio lane. Every newly added item
+        // starts after the latest item on the shared project timeline, so
+        // selecting another file never overwrites or overlaps earlier media.
+        val nextRow = when (effectiveKind) {
+            MediaKind.AUDIO, MediaKind.VOICE -> 1
+            MediaKind.VIDEO, MediaKind.CAMERA, MediaKind.PHOTO -> 0
+        }
+        val appendAtMs = project.clips.maxOfOrNull { it.offsetMs + it.durationMs } ?: 0L
         val clip = TimelineClip(
             id = UUID.randomUUID().toString(),
             rowIndex = nextRow,
             kind = effectiveKind,
             localFileName = localFileName,
-            offsetMs = project.cursorMs,
+            offsetMs = appendAtMs,
             startMs = 0L,
             endMs = durationMs.coerceAtLeast(1000L)
         )
         return project.copy(
             activeRow = nextRow,
             activeClipId = clip.id,
+            cursorMs = appendAtMs,
             clips = project.clips + clip
         )
     }

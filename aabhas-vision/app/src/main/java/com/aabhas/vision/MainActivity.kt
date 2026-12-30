@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
                     sideIndex = idx
                     var cur = project ?: return
                     fun targetClip(): TimelineClip? {
-                        val clip = TimelineEngine.clipAtCursor(cur) ?: TimelineEngine.activeClip(cur)
+                        val clip = TimelineEngine.clipAtCursor(cur)
                         if (clip == null) {
                             status = "No clip at the timeline cursor. Move the cursor onto a clip first."
                             announcer.speak(status)
@@ -508,7 +508,7 @@ class MainActivity : ComponentActivity() {
                     when (cmd) {
                         EditorCommand.StepForward1sPause -> {
                             val position = cur.cursorMs + 1000L
-                            val target = cur.clips.firstOrNull { position >= it.offsetMs && position < it.offsetMs + it.durationMs }
+                            val target = TimelineEngine.clipAtCursor(cur.copy(cursorMs = position))
                             val next = cur.copy(
                                 cursorMs = position,
                                 activeRow = target?.rowIndex ?: cur.activeRow,
@@ -732,9 +732,7 @@ class MainActivity : ComponentActivity() {
                             onSetCursor = { positionMs ->
                                 finalPreviewActive = false
                                 val position = positionMs.coerceAtLeast(0L)
-                                val target = cur.clips.firstOrNull {
-                                    position >= it.offsetMs && position < it.offsetMs + it.durationMs
-                                }
+                                val target = TimelineEngine.clipAtCursor(cur.copy(cursorMs = position))
                                 val next = cur.copy(
                                     cursorMs = position,
                                     activeRow = target?.rowIndex ?: cur.activeRow,

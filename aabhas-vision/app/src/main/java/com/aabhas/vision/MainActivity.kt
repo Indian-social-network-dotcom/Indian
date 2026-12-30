@@ -528,7 +528,10 @@ class MainActivity : ComponentActivity() {
                             project = loaded
                             currentProjectState = loaded
                             externalProjectPending = false
-                            screen = Screen.START_GESTURE
+                            gesturesActive = true
+                            sideIndex = SideAction.entries.indexOf(SideAction.PICK_MEDIA).coerceAtLeast(0)
+                            screen = Screen.EDITOR
+                            announcer.speak("Editor opened. Choose Media is selected. The system media picker will open for video, music, or photo selection.")
                         },
                         onOpenGestures = { infoReturnScreen = Screen.HOME; screen = Screen.GESTURES },
                         onOpenKeyboard = { infoReturnScreen = Screen.HOME; screen = Screen.KEYBOARD },
@@ -549,7 +552,10 @@ class MainActivity : ComponentActivity() {
                             project = newProj
                             currentProjectState = newProj
                             externalProjectPending = false
-                            screen = Screen.START_GESTURE
+                            gesturesActive = true
+                            sideIndex = SideAction.entries.indexOf(SideAction.PICK_MEDIA).coerceAtLeast(0)
+                            screen = Screen.EDITOR
+                            announcer.speak("Editor opened. Choose Media is selected. The system media picker will open for video, music, or photo selection.")
                         }
                     )
                     Screen.START_GESTURE -> project?.let { cur ->

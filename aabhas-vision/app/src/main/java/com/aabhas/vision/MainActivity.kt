@@ -163,6 +163,14 @@ class MainActivity : ComponentActivity() {
                 fun handleSideAction(action: SideAction, idx: Int) {
                     sideIndex = idx
                     var cur = project ?: return
+                    fun targetClip(): TimelineClip? {
+                        val clip = TimelineEngine.clipAtCursor(cur) ?: TimelineEngine.activeClip(cur)
+                        if (clip == null) {
+                            status = "No clip at the timeline cursor. Move the cursor onto a clip first."
+                            announcer.speak(status)
+                        }
+                        return clip
+                    }
                     if (action != SideAction.PLAY_FINAL && finalPreviewActive) {
                         finalPreviewActive = false
                         cur = cur.copy(isPlayingFinal = false)
@@ -180,12 +188,28 @@ class MainActivity : ComponentActivity() {
                             unifiedPicker.launch(arrayOf("video/*", "audio/*", "image/*"))
                         }
                         SideAction.EXTRACT_AUDIO_TOGGLE -> {
-                            history.record(cur)
-                            val next = cur.copy(extractAudioOnly = !cur.extractAudioOnly)
-                            project = next
-                            storage.saveProject(next)
-                            status = "Extract audio only: ${next.extractAudioOnly}"
-                            announcer.speak(status)
+                            val clip = targetClip()
+                            if (clip != null && (clip.kind == MediaKind.VIDEO || clip.kind == MediaKind.CAMERA)) {
+                                history.record(cur)
+                                val next = TimelineEngine.updateClip(cur, clip.id) {
+                                    it.copy(kind = MediaKind.AUDIO, rowIndex = 1)
+                                }.copy(activeRow = 1, activeClipId = clip.id, extractAudioOnly = true)
+                                project = next
+                                storage.saveProject(next)
+                                status = "Audio extracted from selected video clip. It is now on the audio track."
+                                announcer.speak(status)
+                            } else {
+                                history.record(cur)
+                                val next = cur.copy(extractAudioOnly = !cur.extractAudioOnly)
+                                project = next
+                                storage.saveProject(next)
+                                status = if (next.extractAudioOnly) {
+                                    "Extract Audio Only is on for newly added videos"
+                                } else {
+                                    "Extract Audio Only is off"
+                                }
+                                announcer.speak(status)
+                            }
                         }
                         SideAction.RECORD_VOICE -> {
                             if (activeVoiceRecorder != null) {
@@ -212,30 +236,46 @@ class MainActivity : ComponentActivity() {
                             announcer.speak(status)
                         }
                         SideAction.ECHO_TOGGLE -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(echoEnabled = !it.echoEnabled, echoLevel = if (!it.echoEnabled && it.echoLevel == 0) 10 else it.echoLevel)
                             }
                             project = next
                             storage.saveProject(next)
-                            status = "Echo toggled"
+                            val changed = next.clips.firstOrNull { it.id == clip.id }
+                            status = if (changed?.echoEnabled == true) "Echo on" else "Echo off"
                             announcer.speak(status)
                         }
                         SideAction.ECHO_PLUS -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(echoEnabled = true, echoLevel = (it.echoLevel + 2).coerceAtMost(100))
                             }
                             project = next
                             storage.saveProject(next)
-                            val lvl = TimelineEngine.activeClip(next)?.echoLevel ?: 0
+                            val lvl = next.clips.firstOrNull { it.id == clip.id }?.echoLevel ?: 0
                             status = "Echo $lvl"
                             announcer.speak(status)
                         }
                         SideAction.ECHO_MINUS -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(echoLevel = (it.echoLevel - 2).coerceAtLeast(0))
@@ -247,56 +287,86 @@ class MainActivity : ComponentActivity() {
                             announcer.speak(status)
                         }
                         SideAction.VOLUME_PLUS -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(volume = (it.volume + 0.1f).coerceAtMost(2.0f))
                             }
                             project = next
                             storage.saveProject(next)
-                            status = "Volume up"
+                            val level = next.clips.firstOrNull { it.id == clip.id }?.volume ?: 1f
+                            status = "Volume ${(level * 100).toInt()} percent"
                             announcer.speak(status)
                         }
                         SideAction.VOLUME_MINUS -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(volume = (it.volume - 0.1f).coerceAtLeast(0.0f))
                             }
                             project = next
                             storage.saveProject(next)
-                            status = "Volume down"
+                            val level = next.clips.firstOrNull { it.id == clip.id }?.volume ?: 1f
+                            status = "Volume ${(level * 100).toInt()} percent"
                             announcer.speak(status)
                         }
                         SideAction.MUTE_TOGGLE -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) { it.copy(muted = !it.muted) }
                             project = next
                             storage.saveProject(next)
-                            status = "Mute toggled"
+                            val muted = next.clips.firstOrNull { it.id == clip.id }?.muted == true
+                            status = if (muted) "Clip muted" else "Clip unmuted"
                             announcer.speak(status)
                         }
                         SideAction.SPEED_PLUS -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(speed = (it.speed + 0.25f).coerceAtMost(3.0f))
                             }
                             project = next
                             storage.saveProject(next)
-                            status = "Speed up"
+                            val speed = next.clips.firstOrNull { it.id == clip.id }?.speed ?: 1f
+                            status = "Speed ${speed} times"
                             announcer.speak(status)
                         }
                         SideAction.SPEED_MINUS -> {
-                            val clip = TimelineEngine.activeClip(cur) ?: return
+                            val clip = targetClip() ?: return
+                            if (clip.kind == MediaKind.PHOTO) {
+                                status = "This photo clip has no audio for this option"
+                                announcer.speak(status)
+                                return
+                            }
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) {
                                 it.copy(speed = (it.speed - 0.25f).coerceAtLeast(0.25f))
                             }
                             project = next
                             storage.saveProject(next)
-                            status = "Speed down"
+                            val speed = next.clips.firstOrNull { it.id == clip.id }?.speed ?: 1f
+                            status = "Speed ${speed} times"
                             announcer.speak(status)
                         }
                         SideAction.DELETE_CLIP -> {

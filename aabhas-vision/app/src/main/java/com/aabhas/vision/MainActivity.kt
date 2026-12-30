@@ -282,7 +282,7 @@ class MainActivity : ComponentActivity() {
                             }
                             project = next
                             storage.saveProject(next)
-                            val lvl = TimelineEngine.activeClip(next)?.echoLevel ?: 0
+                            val lvl = next.clips.firstOrNull { it.id == clip.id }?.echoLevel ?: 0
                             status = "Echo $lvl"
                             announcer.speak(status)
                         }
@@ -522,7 +522,7 @@ class MainActivity : ComponentActivity() {
                         }
                         EditorCommand.StepBack1s -> {
                             val position = (cur.cursorMs - 1000L).coerceAtLeast(0L)
-                            val target = cur.clips.firstOrNull { position >= it.offsetMs && position < it.offsetMs + it.durationMs }
+                            val target = TimelineEngine.clipAtCursor(cur.copy(cursorMs = position))
                             val next = cur.copy(
                                 cursorMs = position,
                                 activeRow = target?.rowIndex ?: cur.activeRow,

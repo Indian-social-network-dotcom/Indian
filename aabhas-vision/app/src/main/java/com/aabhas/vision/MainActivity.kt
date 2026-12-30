@@ -393,12 +393,14 @@ class MainActivity : ComponentActivity() {
                             project = next
                             storage.saveProject(next)
                             status = "Cursor ${next.cursorMs} ms"
+                            announcer.speak(status)
                         }
                         EditorCommand.StepBack1s -> {
                             val next = cur.copy(cursorMs = (cur.cursorMs - 1000L).coerceAtLeast(0L))
                             project = next
                             storage.saveProject(next)
                             status = "Cursor ${next.cursorMs} ms"
+                            announcer.speak(status)
                         }
                         EditorCommand.RowUpSync -> {
                             val next = TimelineEngine.moveRowSync(cur, -1)

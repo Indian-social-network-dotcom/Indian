@@ -235,7 +235,7 @@ fun EditorScreen(
                 repeat((timelineEndSeconds / 5L).toInt().coerceAtMost(60) + 1) { tick ->
                     Text(
                         "${tick * 5}s",
-                        modifier = Modifier.width(80.dp).readerFocusable("Timeline ruler at ${tick * 5} seconds", announcer).focusable(),
+                        modifier = Modifier.width(40.dp).readerFocusable("Timeline ruler at ${tick * 5} seconds", announcer).focusable(),
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -247,7 +247,6 @@ fun EditorScreen(
                 ) {
                     Text("Track ${row + 1}", modifier = Modifier.width(64.dp).readerFocusable("Track ${row + 1}", announcer).focusable())
                     val rowClips = orderedClips.filter { it.rowIndex == row }
-                    val maxOffset = rowClips.maxOfOrNull { it.offsetMs } ?: 0L
                     val sortedRowClips = rowClips.sortedBy { it.offsetMs }
                     var previousEnd = 0L
                     sortedRowClips.forEach { clip ->

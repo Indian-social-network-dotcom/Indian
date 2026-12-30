@@ -22,11 +22,11 @@ fun Modifier.readerFocusable(
 ): Modifier {
     // Interactive controls activate on a deliberate double tap. The no-op
     // single-click handler keeps the inner Button from firing on the first tap.
-    val activationModifier = if (onActivate == null) this else {
-        this.combinedClickable(onClick = {}, onDoubleClick = onActivate)
-    }
-    return activationModifier.onFocusChanged { state ->
+    val focusModifier = this.onFocusChanged { state ->
         if (state.isFocused) announcer.onFocus(label)
+    }
+    return if (onActivate == null) focusModifier else {
+        focusModifier.combinedClickable(onClick = {}, onDoubleClick = onActivate)
     }
 }
 

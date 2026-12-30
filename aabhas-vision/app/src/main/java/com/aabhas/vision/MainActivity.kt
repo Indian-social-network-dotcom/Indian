@@ -144,7 +144,10 @@ class MainActivity : ComponentActivity() {
                     when (screen) {
                         Screen.HOME -> exitApp()
                         Screen.SETUP -> screen = Screen.HOME
-                        Screen.START_GESTURE -> screen = Screen.HOME
+                        Screen.START_GESTURE -> {
+                            projects = storage.listProjects()
+                            screen = Screen.HOME
+                        }
                         Screen.EDITOR -> {
                             gesturesActive = false
                             screen = Screen.START_GESTURE
@@ -508,7 +511,7 @@ class MainActivity : ComponentActivity() {
                         projects = projects,
                         onNewProject = { screen = Screen.SETUP },
                         onOpenProject = {
-                            project = it
+                            project = storage.loadProject(it.id) ?: it
                             screen = Screen.START_GESTURE
                         },
                         onOpenGestures = { infoReturnScreen = Screen.HOME; screen = Screen.GESTURES },

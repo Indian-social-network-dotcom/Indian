@@ -577,27 +577,39 @@ class MainActivity : ComponentActivity() {
                             history.record(cur)
                             val next = TimelineEngine.trimRight(cur)
                             project = next
-                            if (next != cur) announcer.playTick()
+                            if (next != cur) {
+                                announcer.playTick()
+                                status = "Trimmed right"
+                            } else {
+                                status = "Nothing to trim at the cursor"
+                            }
                             storage.saveProject(next)
-                            status = "Trimmed right"
                             announcer.speak(status)
                         }
                         EditorCommand.TrimLeft -> {
                             history.record(cur)
                             val next = TimelineEngine.trimLeft(cur)
                             project = next
-                            if (next != cur) announcer.playTick()
+                            if (next != cur) {
+                                announcer.playTick()
+                                status = "Trimmed left"
+                            } else {
+                                status = "Nothing to trim at the cursor"
+                            }
                             storage.saveProject(next)
-                            status = "Trimmed left"
                             announcer.speak(status)
                         }
                         EditorCommand.SplitAtCursor -> {
                             history.record(cur)
                             val next = TimelineEngine.splitAtCursor(cur)
                             project = next
-                            if (next != cur) announcer.playTick()
+                            if (next != cur) {
+                                announcer.playTick()
+                                status = "Split at ${cur.cursorMs} ms"
+                            } else {
+                                status = "Cannot split at this cursor position"
+                            }
                             storage.saveProject(next)
-                            status = "Split at ${cur.cursorMs} ms"
                             announcer.speak(status)
                         }
                         EditorCommand.JumpForward5sPlay -> {

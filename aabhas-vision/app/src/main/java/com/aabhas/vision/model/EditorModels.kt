@@ -24,7 +24,7 @@ enum class SideAction(val label: String) {
     DELETE_CLIP("Delete Active Clip"),
     UNDO("Undo"),
     REDO("Redo"),
-    PLAY_FINAL("Play/Pause Selected Clip"),
+    PLAY_FINAL("Final Play / Pause - Full Timeline"),
     EXPORT_MP4("Export MP4 to Gallery"),
     EXPORT_M4A("Export M4A Audio")
 }

@@ -9,7 +9,7 @@ enum class MediaKind { VIDEO, AUDIO, PHOTO, VOICE, CAMERA }
 
 enum class SideAction(val label: String) {
     GO_TO_TIMELINE("Go to Timeline"),
-    PICK_MEDIA("Choose Video, Music, or Photo"),
+    PICK_MEDIA("Choose Media"),
     EXTRACT_AUDIO_TOGGLE("Extract Audio Only"),
     RECORD_VOICE("Voice Record"),
     RECORD_CAMERA("Camera Record"),

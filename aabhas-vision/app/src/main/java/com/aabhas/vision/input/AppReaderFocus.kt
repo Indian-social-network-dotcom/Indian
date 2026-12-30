@@ -1,6 +1,5 @@
 package com.aabhas.vision.input
 
-import androidx.compose.foundation.focusable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
@@ -22,11 +21,9 @@ fun Modifier.readerFocusable(
 ): Modifier {
     // Do not intercept touch events here: doing so prevents Compose Button,
     // Card and picker controls from receiving their normal click events.
-    return this
-        .onFocusChanged { state ->
-            if (state.isFocused) announcer.onFocus(label)
-        }
-        .focusable()
+    return this.onFocusChanged { state ->
+        if (state.isFocused) announcer.onFocus(label)
+    }
 }
 
 /**

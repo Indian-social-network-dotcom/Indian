@@ -162,10 +162,25 @@ object TimelineEngine {
                     other
                 }
             }
-        val nextClip = remaining.firstOrNull { it.rowIndex == clip.rowIndex } ?: remaining.firstOrNull()
+        // Keep the playhead on a real neighboring clip after deletion.
+        // Prefer the next clip on the same track; otherwise use the previous one.
+        val nextOnRow = remaining
+            .filter { it.rowIndex == clip.rowIndex && it.offsetMs >= clip.offsetMs }
+            .minByOrNull { it.offsetMs }
+        val previousOnRow = remaining
+            .filter { it.rowIndex == clip.rowIndex && it.offsetMs + it.durationMs <= clip.offsetMs }
+            .maxByOrNull { it.offsetMs + it.durationMs }
+        val nextClip = nextOnRow ?: previousOnRow ?: remaining.firstOrNull()
+        val nextCursor = when {
+            nextOnRow != null -> nextOnRow.offsetMs
+            previousOnRow != null -> (previousOnRow.offsetMs + previousOnRow.durationMs - 1L).coerceAtLeast(0L)
+            nextClip != null -> nextClip.offsetMs
+            else -> clip.offsetMs
+        }
         return project.copy(
             clips = remaining,
-            activeRow = nextClip?.rowIndex ?: 0,
+            cursorMs = nextCursor,
+            activeRow = nextClip?.rowIndex ?: clip.rowIndex,
             activeClipId = nextClip?.id,
             soloClipId = if (project.soloClipId == clip.id) null else project.soloClipId
         )

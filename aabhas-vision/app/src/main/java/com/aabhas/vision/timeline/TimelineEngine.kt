@@ -71,6 +71,19 @@ object TimelineEngine {
         )
     }
 
+    fun clipAtCursor(project: EditorProject): TimelineClip? {
+        val rowMatches = project.clips.filter { clip ->
+            clip.rowIndex == project.activeRow &&
+                project.cursorMs >= clip.offsetMs &&
+                project.cursorMs < clip.offsetMs + clip.durationMs
+        }
+        return rowMatches.minByOrNull { it.offsetMs }
+            ?: project.clips.filter { clip ->
+                project.cursorMs >= clip.offsetMs &&
+                    project.cursorMs < clip.offsetMs + clip.durationMs
+            }.minByOrNull { it.offsetMs }
+    }
+
     fun activeClip(project: EditorProject): TimelineClip? {
         project.activeClipId?.let { id ->
             project.clips.firstOrNull { it.id == id }?.let { return it }

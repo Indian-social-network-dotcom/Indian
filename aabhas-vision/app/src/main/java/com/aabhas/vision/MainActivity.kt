@@ -551,8 +551,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
         announcer.speak("Sadre Video Editor. Home screen. New Project. Saved Projects. Gesture List. Keyboard List. Use the app voice reader to hear editor options.")
     }
 

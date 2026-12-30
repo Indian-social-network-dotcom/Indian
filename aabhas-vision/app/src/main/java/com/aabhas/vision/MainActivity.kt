@@ -372,12 +372,19 @@ class MainActivity : ComponentActivity() {
                             announcer.speak(status)
                         }
                         SideAction.DELETE_CLIP -> {
-                            history.record(cur)
-                            val next = TimelineEngine.deleteActiveClip(cur)
-                            project = next
-                            storage.saveProject(next)
-                            status = "Selected clip deleted"
-                            announcer.speak(status)
+                            val clip = TimelineEngine.clipAtCursor(cur)
+                            if (clip == null) {
+                                status = "No clip at the timeline cursor. Move the cursor onto a clip first."
+                                announcer.speak(status)
+                            } else {
+                                history.record(cur)
+                                val next = TimelineEngine.deleteActiveClip(cur)
+                                project = next
+                                storage.saveProject(next)
+                                announcer.playTick()
+                                status = "Deleted " + clip.kind + " clip. Timeline cursor moved to the next available clip."
+                                announcer.speak(status)
+                            }
                         }
                         SideAction.UNDO -> {
                             val prev = history.undo(cur)

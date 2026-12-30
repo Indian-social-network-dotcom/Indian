@@ -341,30 +341,35 @@ class MainActivity : ComponentActivity() {
                                 status = "Playing complete edited timeline preview"
                                 announcer.speak(status)
                             } else {
-                                val output = File(cacheDir, "${cur.id}_final_preview.mp4")
+                                val hasVisual = cur.clips.any { it.kind == MediaKind.VIDEO || it.kind == MediaKind.CAMERA || it.kind == MediaKind.PHOTO }
+                                val output = File(cacheDir, "${cur.id}_final_preview.${if (hasVisual) "mp4" else "m4a"}")
                                 finalPreviewActive = false
                                 project = cur.copy(isPlayingFinal = false)
-                                TimelineExportManager.exportMp4(this@MainActivity, cur, storage, output,
-                                    object : TimelineExportManager.Callback {
-                                        override fun onStarted() {
-                                            status = "Preparing complete timeline preview. Editing remains unlocked."
-                                            announcer.speak(status)
-                                        }
-                                        override fun onCompleted(output: File) {
-                                            finalPreviewFile = output
-                                            finalPreviewKey = currentKey
-                                            finalPreviewActive = true
-                                            val latest = project ?: cur
-                                            project = latest.copy(cursorMs = 0L, isPlayingFinal = true)
-                                            status = "Final timeline preview ready. You can pause and edit again."
-                                            announcer.speak(status)
-                                        }
-                                        override fun onFailed(message: String) {
-                                            finalPreviewActive = false
-                                            status = "Final preview failed: $message"
-                                            announcer.speak(status)
-                                        }
-                                    })
+                                val callback = object : TimelineExportManager.Callback {
+                                    override fun onStarted() {
+                                        status = "Preparing complete timeline preview. Editing remains unlocked."
+                                        announcer.speak(status)
+                                    }
+                                    override fun onCompleted(output: File) {
+                                        finalPreviewFile = output
+                                        finalPreviewKey = currentKey
+                                        finalPreviewActive = true
+                                        val latest = project ?: cur
+                                        project = latest.copy(cursorMs = 0L, isPlayingFinal = true)
+                                        status = "Final timeline preview ready. You can pause and edit again."
+                                        announcer.speak(status)
+                                    }
+                                    override fun onFailed(message: String) {
+                                        finalPreviewActive = false
+                                        status = "Final preview failed: $message"
+                                        announcer.speak(status)
+                                    }
+                                }
+                                if (hasVisual) {
+                                    TimelineExportManager.exportMp4(this@MainActivity, cur, storage, output, callback)
+                                } else {
+                                    TimelineExportManager.exportM4a(this@MainActivity, cur, storage, output, callback)
+                                }
                             }
                         }
                         SideAction.EXPORT_MP4 -> {

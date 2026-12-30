@@ -259,7 +259,7 @@ fun EditorScreen(
                         OutlinedButton(
                             onClick = { onSelectClip(clip) },
                             modifier = Modifier.width(clipWidth).readerFocusable(
-                                "${if (selected) "Selected. " else ""}${clip.kind}, Track ${clip.rowIndex + 1}, starts at ${startSeconds} seconds, ends at ${endSeconds} seconds",
+                                "${if (selected) "Selected. " else ""}${clip.localFileName}, ${clip.kind}, Track ${clip.rowIndex + 1}, starts at ${startSeconds} seconds, duration ${clip.durationMs / 1000L} seconds, ends at ${endSeconds} seconds",
                                 announcer,
                                 { onSelectClip(clip) }
                             )

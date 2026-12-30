@@ -517,14 +517,27 @@ class MainActivity : ComponentActivity() {
                     }
                     when (cmd) {
                         EditorCommand.StepForward1sPause -> {
-                            val next = cur.copy(cursorMs = cur.cursorMs + 1000L, isPlayingFinal = false)
+                            val position = cur.cursorMs + 1000L
+                            val target = cur.clips.firstOrNull { position >= it.offsetMs && position < it.offsetMs + it.durationMs }
+                            val next = cur.copy(
+                                cursorMs = position,
+                                activeRow = target?.rowIndex ?: cur.activeRow,
+                                activeClipId = target?.id ?: cur.activeClipId,
+                                isPlayingFinal = false
+                            )
                             project = next
                             storage.saveProject(next)
                             status = "Cursor ${next.cursorMs} ms"
                             announcer.speak(status)
                         }
                         EditorCommand.StepBack1s -> {
-                            val next = cur.copy(cursorMs = (cur.cursorMs - 1000L).coerceAtLeast(0L))
+                            val position = (cur.cursorMs - 1000L).coerceAtLeast(0L)
+                            val target = cur.clips.firstOrNull { position >= it.offsetMs && position < it.offsetMs + it.durationMs }
+                            val next = cur.copy(
+                                cursorMs = position,
+                                activeRow = target?.rowIndex ?: cur.activeRow,
+                                activeClipId = target?.id ?: cur.activeClipId
+                            )
                             project = next
                             storage.saveProject(next)
                             status = "Cursor ${next.cursorMs} ms"
@@ -728,11 +741,21 @@ class MainActivity : ComponentActivity() {
                             },
                             onSetCursor = { positionMs ->
                                 finalPreviewActive = false
-                                val next = cur.copy(cursorMs = positionMs.coerceAtLeast(0L), isPlayingFinal = false)
+                                val position = positionMs.coerceAtLeast(0L)
+                                val target = cur.clips.firstOrNull {
+                                    position >= it.offsetMs && position < it.offsetMs + it.durationMs
+                                }
+                                val next = cur.copy(
+                                    cursorMs = position,
+                                    activeRow = target?.rowIndex ?: cur.activeRow,
+                                    activeClipId = target?.id ?: cur.activeClipId,
+                                    isPlayingFinal = false
+                                )
                                 project = next
                                 currentProjectState = next
                                 storage.saveProject(next)
-                                status = "Cursor moved to ${next.cursorMs} milliseconds"
+                                status = target?.let { "Cursor on ${it.kind} clip at ${next.cursorMs} milliseconds" }
+                                    ?: "Cursor moved to empty timeline at ${next.cursorMs} milliseconds"
                                 announcer.speak(status)
                             },
                             onPlaybackPositionChanged = { positionMs ->

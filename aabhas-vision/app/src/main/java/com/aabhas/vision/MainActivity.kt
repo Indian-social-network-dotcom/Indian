@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
                 var gesturesActive by remember { mutableStateOf(false) }
                 var sideIndex by remember { mutableStateOf(SideAction.entries.indexOf(SideAction.PICK_MEDIA).coerceAtLeast(0)) }
                 var status by remember { mutableStateOf("Ready") }
+                var infoReturnScreen by remember { mutableStateOf(Screen.HOME) }
 
                 fun exitApp() {
                     gesturesActive = false
@@ -150,7 +151,7 @@ class MainActivity : ComponentActivity() {
                             announcer.speak("Back to project options")
                         }
                         Screen.GESTURES, Screen.KEYBOARD -> {
-                            screen = if (project != null) Screen.START_GESTURE else Screen.HOME
+                            screen = infoReturnScreen
                         }
                     }
                 }
@@ -510,8 +511,8 @@ class MainActivity : ComponentActivity() {
                             project = it
                             screen = Screen.START_GESTURE
                         },
-                        onOpenGestures = { screen = Screen.GESTURES },
-                        onOpenKeyboard = { screen = Screen.KEYBOARD },
+                        onOpenGestures = { infoReturnScreen = Screen.HOME; screen = Screen.GESTURES },
+                        onOpenKeyboard = { infoReturnScreen = Screen.HOME; screen = Screen.KEYBOARD },
                         onExitApp = { exitApp() },
                         announcer = announcer
                     )
@@ -539,8 +540,8 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.EDITOR
                                 announcer.speak("Gesture editing started. Built in voice reader is ready. Selected option: Choose Video, Music, or Photo. Swipe left to right for next option, swipe right to left for previous option, double tap to activate.")
                             },
-                            onOpenGestures = { screen = Screen.GESTURES },
-                            onOpenKeyboard = { screen = Screen.KEYBOARD },
+                            onOpenGestures = { infoReturnScreen = Screen.START_GESTURE; screen = Screen.GESTURES },
+                            onOpenKeyboard = { infoReturnScreen = Screen.START_GESTURE; screen = Screen.KEYBOARD },
                             onExitApp = { exitApp() },
                             announcer = announcer
                         )
@@ -580,7 +581,7 @@ class MainActivity : ComponentActivity() {
                             "L-Shape: Trim Right | Down+Left: Trim Left | Right+Down: Split",
                             "Left+Up (L): +5s play | Right+Up (J): -5s play | Left+Down (K): Solo play"
                         ),
-                        onBack = { screen = if (project != null) Screen.START_GESTURE else Screen.HOME },
+                        onBack = { screen = infoReturnScreen },
                         announcer = announcer
                     )
                     Screen.KEYBOARD -> InfoListScreen(

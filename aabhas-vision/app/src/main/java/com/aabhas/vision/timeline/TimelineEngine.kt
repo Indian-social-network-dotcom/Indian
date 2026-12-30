@@ -85,12 +85,13 @@ object TimelineEngine {
     }
 
     fun activeClip(project: EditorProject): TimelineClip? {
+        // The playhead is the primary target. This keeps side-panel edits attached
+        // to whichever video, camera, music, or voice clip is under the cursor.
+        clipAtCursor(project)?.let { return it }
         project.activeClipId?.let { id ->
             project.clips.firstOrNull { it.id == id }?.let { return it }
         }
-        val rowClips = project.clips.filter { it.rowIndex == project.activeRow }
-        return rowClips.firstOrNull { project.cursorMs in it.offsetMs..(it.offsetMs + it.durationMs) }
-            ?: rowClips.firstOrNull()
+        return null
     }
 
     fun moveRowSync(project: EditorProject, deltaRow: Int): EditorProject {

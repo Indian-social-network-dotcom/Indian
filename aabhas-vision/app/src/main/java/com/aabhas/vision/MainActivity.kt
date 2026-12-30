@@ -472,10 +472,12 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenGestures = { screen = Screen.GESTURES },
                         onOpenKeyboard = { screen = Screen.KEYBOARD },
-                        onExitApp = { exitApp() }
+                        onExitApp = { exitApp() },
+                        announcer = announcer
                     )
                     Screen.SETUP -> FrameSetupScreen(
                         onBack = { screen = Screen.HOME },
+                        announcer = announcer,
                         onNext = { name, aspect ->
                             val newProj = EditorProject(
                                 id = UUID.randomUUID().toString(),
@@ -499,7 +501,8 @@ class MainActivity : ComponentActivity() {
                             },
                             onOpenGestures = { screen = Screen.GESTURES },
                             onOpenKeyboard = { screen = Screen.KEYBOARD },
-                            onExitApp = { exitApp() }
+                            onExitApp = { exitApp() },
+                            announcer = announcer
                         )
                     }
                     Screen.EDITOR -> project?.let { cur ->
@@ -520,7 +523,8 @@ class MainActivity : ComponentActivity() {
                             onCommand = { handleCommand(it) },
                             onDoubleTap = { handleSideAction(SideAction.entries[sideIndex], sideIndex) },
                             onSideAction = { action, idx -> handleSideAction(action, idx) },
-                            onPickMedia = { handleSideAction(SideAction.PICK_MEDIA, SideAction.entries.indexOf(SideAction.PICK_MEDIA)) }
+                            onPickMedia = { handleSideAction(SideAction.PICK_MEDIA, SideAction.entries.indexOf(SideAction.PICK_MEDIA)) },
+                            announcer = announcer
                         )
                     }
                     Screen.GESTURES -> InfoListScreen(
@@ -535,7 +539,8 @@ class MainActivity : ComponentActivity() {
                             "L-Shape: Trim Right | Down+Left: Trim Left | Right+Down: Split",
                             "Left+Up (L): +5s play | Right+Up (J): -5s play | Left+Down (K): Solo play"
                         ),
-                        onBack = { screen = if (project != null) Screen.START_GESTURE else Screen.HOME }
+                        onBack = { screen = if (project != null) Screen.START_GESTURE else Screen.HOME },
+                        announcer = announcer
                     )
                     Screen.KEYBOARD -> InfoListScreen(
                         title = "Keyboard List",

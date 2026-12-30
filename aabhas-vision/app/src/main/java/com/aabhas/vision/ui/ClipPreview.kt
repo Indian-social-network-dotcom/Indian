@@ -2,9 +2,13 @@ package com.aabhas.vision.ui
 
 import android.net.Uri
 import android.widget.ImageView
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -86,7 +90,21 @@ fun ClipPreview(
         file == null || clip == null -> Box(
             modifier = modifier.fillMaxWidth().height(190.dp),
             contentAlignment = Alignment.Center
-        ) { Text("No clip selected. Add a video, audio, or photo.") }
+        ) {
+            Text(
+                "No media selected. Choose a video, music file, or photo.",
+                modifier = Modifier.semantics {
+                    contentDescription = "No media selected. Choose a video, music file, or photo."
+                }
+            )
+        }
+
+        !file.exists() || file.length() == 0L -> Box(
+            modifier = modifier.fillMaxWidth().height(190.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("Selected media file is missing or empty.")
+        }
 
         clip.kind == MediaKind.PHOTO -> AndroidView(
             factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
@@ -95,17 +113,31 @@ fun ClipPreview(
                 .semantics { contentDescription = "Photo preview: ${file.name}" }
         )
 
+        clip.kind == MediaKind.AUDIO || clip.kind == MediaKind.VOICE -> Column(
+            modifier = modifier.fillMaxWidth().height(190.dp)
+                .padding(16.dp)
+                .semantics {
+                    contentDescription = "Music preview. File ${file.name}. Duration ${clip.durationMs / 1000} seconds. ${if (playing) "Playing" else "Paused"}."
+                },
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("Music / Audio Preview", style = MaterialTheme.typography.titleMedium)
+            Text(file.name, style = MaterialTheme.typography.bodyLarge)
+            Text("Duration: ${clip.durationMs / 1000} seconds")
+            Text(if (playing) "Playing audio" else "Audio ready. Use Play/Pause Selected Clip.")
+        }
+
         else -> AndroidView(
             factory = { viewContext ->
                 PlayerView(viewContext).apply {
                     this.player = player
                     useController = false
-                    contentDescription = "Media preview player for ${file.name}"
+                    contentDescription = "Video preview player for ${file.name}"
                 }
             },
             update = { it.player = player },
             modifier = modifier.fillMaxWidth().height(190.dp)
-                .semantics { contentDescription = "Media preview: ${file.name}" }
+                .semantics { contentDescription = "Video preview: ${file.name}" }
         )
     }
 }

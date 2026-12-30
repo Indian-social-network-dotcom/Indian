@@ -133,10 +133,10 @@ fun EditorScreen(
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
     val actions = SideAction.entries
-    Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) })) {
+    Column(Modifier.fillMaxSize()) {
         Button(
             onClick = onPickMedia,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).focusRequester(firstFocus).readerFocusable("Choose Video, Music, or Photo", announcer, onPickMedia)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).focusRequester(firstFocus).readerFocusable("Choose Video, Music, or Photo", announcer, onPickMedia)
         ) {
             Text("Choose Video, Music, or Photo")
         }
@@ -176,7 +176,7 @@ fun EditorScreen(
         }
         Text("Timeline clips. Select a clip to edit it.", Modifier.padding(start = 8.dp, top = 4.dp).readerFocusable("Timeline clips", announcer))
         LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             itemsIndexed(project.clips.sortedWith(compareBy<TimelineClip> { it.offsetMs }.thenBy { it.rowIndex })) { _, clip ->
@@ -187,7 +187,7 @@ fun EditorScreen(
             }
         }
         LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(8.dp).readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             itemsIndexed(actions) { index, action ->

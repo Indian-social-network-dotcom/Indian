@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
                 var projects by remember { mutableStateOf(storage.listProjects()) }
                 var project by remember { mutableStateOf<EditorProject?>(null) }
                 var gesturesActive by remember { mutableStateOf(false) }
-                var sideIndex by remember { mutableStateOf(0) }
+                var sideIndex by remember { mutableStateOf(SideAction.entries.indexOf(SideAction.PICK_MEDIA).coerceAtLeast(0)) }
                 var status by remember { mutableStateOf("Ready") }
 
                 fun exitApp() {
@@ -493,8 +493,9 @@ class MainActivity : ComponentActivity() {
                             project = cur,
                             onStartEditing = {
                                 gesturesActive = true
+                                sideIndex = SideAction.entries.indexOf(SideAction.PICK_MEDIA).coerceAtLeast(0)
                                 screen = Screen.EDITOR
-                                announcer.speak("Gesture editing started")
+                                announcer.speak("Gesture editing started. Built in voice reader is ready. Selected option: Choose Video, Music, or Photo. Swipe left to right for next option, swipe right to left for previous option, double tap to activate.")
                             },
                             onOpenGestures = { screen = Screen.GESTURES },
                             onOpenKeyboard = { screen = Screen.KEYBOARD },
@@ -518,7 +519,8 @@ class MainActivity : ComponentActivity() {
                             },
                             onCommand = { handleCommand(it) },
                             onDoubleTap = { handleSideAction(SideAction.entries[sideIndex], sideIndex) },
-                            onSideAction = { action, idx -> handleSideAction(action, idx) }
+                            onSideAction = { action, idx -> handleSideAction(action, idx) },
+                            onPickMedia = { handleSideAction(SideAction.PICK_MEDIA, SideAction.entries.indexOf(SideAction.PICK_MEDIA)) }
                         )
                     }
                     Screen.GESTURES -> InfoListScreen(

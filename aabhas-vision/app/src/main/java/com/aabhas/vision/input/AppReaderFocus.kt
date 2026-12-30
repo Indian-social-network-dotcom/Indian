@@ -1,6 +1,7 @@
 package com.aabhas.vision.input
 
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -19,9 +20,12 @@ fun Modifier.readerFocusable(
     announcer: VoiceAnnouncer,
     onActivate: (() -> Unit)? = null
 ): Modifier {
-    // Do not intercept touch events here: doing so prevents Compose Button,
-    // Card and picker controls from receiving their normal click events.
-    return this.onFocusChanged { state ->
+    // Interactive controls activate on a deliberate double tap. The no-op
+    // single-click handler keeps the inner Button from firing on the first tap.
+    val activationModifier = if (onActivate == null) this else {
+        this.combinedClickable(onClick = {}, onDoubleClick = onActivate)
+    }
+    return activationModifier.onFocusChanged { state ->
         if (state.isFocused) announcer.onFocus(label)
     }
 }

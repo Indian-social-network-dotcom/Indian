@@ -593,7 +593,7 @@ class MainActivity : ComponentActivity() {
                             "S: Split | A: Trim Left | F: Trim Right",
                             "U: Undo | R: Redo"
                         ),
-                        onBack = { screen = if (project != null) Screen.START_GESTURE else Screen.HOME },
+                        onBack = { screen = infoReturnScreen },
                         announcer = announcer
                     )
                 }

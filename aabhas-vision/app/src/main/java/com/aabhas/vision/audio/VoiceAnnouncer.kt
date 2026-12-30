@@ -5,7 +5,8 @@ import android.speech.tts.TextToSpeech
 import java.util.Locale
 
 class VoiceAnnouncer(context: Context) {
-    private var ready = false
+    @Volatile private var ready = false
+    @Volatile private var pendingText: String? = null
     private var tts: TextToSpeech? = null
 
     init {
@@ -13,6 +14,10 @@ class VoiceAnnouncer(context: Context) {
             ready = status == TextToSpeech.SUCCESS
             if (ready) {
                 tts?.language = Locale("hi", "IN")
+                pendingText?.let { message ->
+                    tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "sadre_tts")
+                    pendingText = null
+                }
             }
         }
     }
@@ -20,6 +25,8 @@ class VoiceAnnouncer(context: Context) {
     fun speak(text: String) {
         if (ready) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "sadre_tts")
+        } else {
+            pendingText = text
         }
     }
 

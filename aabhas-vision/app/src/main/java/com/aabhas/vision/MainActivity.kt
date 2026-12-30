@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private val history = UndoRedoManager(maxSteps = 30)
 
     private var currentProjectState: EditorProject? = null
+    private var externalProjectPending = false
     private var onExternalCommand: ((EditorCommand) -> Unit)? = null
     private var activeVoiceRecorder: MediaRecorder? = null
     private var activeVoiceFile: File? = null
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
             history.record(project)
             storage.saveProject(updated)
             currentProjectState = updated
+            externalProjectPending = true
             onExternalCommand?.invoke(EditorCommand.FocusTimeline)
         }
         val resultMessage = when {
@@ -116,6 +118,7 @@ class MainActivity : ComponentActivity() {
                 val updated = TimelineEngine.addClipAtCursor(base, MediaKind.CAMERA, file.name, probeDurationMs(file))
                 storage.saveProject(updated)
                 currentProjectState = updated
+                externalProjectPending = true
                 onExternalCommand?.invoke(EditorCommand.FocusTimeline)
                 announcer.speak("Camera video added to timeline")
             } else {
@@ -484,7 +487,11 @@ class MainActivity : ComponentActivity() {
                             announcer.speak(status)
                         }
                         EditorCommand.FocusTimeline -> {
-                            project = currentProjectState ?: cur
+                            val external = currentProjectState
+                            val next = if (externalProjectPending && external?.id == cur.id) external else cur
+                            project = next
+                            currentProjectState = next
+                            externalProjectPending = false
                             status = "Timeline updated"
                             announcer.speak(status)
                         }
@@ -512,6 +519,7 @@ class MainActivity : ComponentActivity() {
                         onNewProject = {
                             history.clear()
                             currentProjectState = null
+                            externalProjectPending = false
                             screen = Screen.SETUP
                         },
                         onOpenProject = {
@@ -519,6 +527,7 @@ class MainActivity : ComponentActivity() {
                             val loaded = storage.loadProject(it.id) ?: it
                             project = loaded
                             currentProjectState = loaded
+                            externalProjectPending = false
                             screen = Screen.START_GESTURE
                         },
                         onOpenGestures = { infoReturnScreen = Screen.HOME; screen = Screen.GESTURES },
@@ -539,6 +548,7 @@ class MainActivity : ComponentActivity() {
                             projects = storage.listProjects()
                             project = newProj
                             currentProjectState = newProj
+                            externalProjectPending = false
                             screen = Screen.START_GESTURE
                         }
                     )
@@ -672,6 +682,7 @@ class MainActivity : ComponentActivity() {
             val updated = TimelineEngine.addClipAtCursor(base, MediaKind.VOICE, output.name, probeDurationMs(output))
             storage.saveProject(updated)
             currentProjectState = updated
+            externalProjectPending = true
             onExternalCommand?.invoke(EditorCommand.FocusTimeline)
             announcer.speak("Voice recording saved to timeline")
         } else {

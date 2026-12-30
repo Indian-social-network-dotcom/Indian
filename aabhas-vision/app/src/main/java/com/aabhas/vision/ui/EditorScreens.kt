@@ -109,8 +109,9 @@ fun InfoListScreen(title: String, lines: List<String>, onBack: () -> Unit, annou
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.readerFocusable(title, announcer), style = MaterialTheme.typography.headlineSmall)
         LazyColumn(Modifier.weight(1f)) {
-            itemsIndexed(lines) { _, line ->
-                Text("• $line", Modifier.padding(vertical = 6.dp).focusRequester(firstFocus).readerFocusable(line, announcer))
+            itemsIndexed(lines) { index, line ->
+                val firstItemModifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier
+                Text("• $line", firstItemModifier.padding(vertical = 6.dp).readerFocusable(line, announcer))
             }
         }
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth().readerFocusable("Back", announcer, onBack)) { Text("Back") }

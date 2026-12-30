@@ -1,6 +1,8 @@
 package com.aabhas.vision.audio
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 
@@ -8,6 +10,9 @@ class VoiceAnnouncer(context: Context) {
     @Volatile private var ready = false
     @Volatile private var pendingText: String? = null
     private var tts: TextToSpeech? = null
+    private val tick = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 35)
+    @Volatile private var lastFocusAt = 0L
+    @Volatile private var lastFocusLabel = ""
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -30,10 +35,21 @@ class VoiceAnnouncer(context: Context) {
         }
     }
 
+    /** Called when the app's own navigation cursor enters a new control. */
+    fun onFocus(label: String) {
+        val now = System.currentTimeMillis()
+        if (label == lastFocusLabel && now - lastFocusAt < 180L) return
+        lastFocusLabel = label
+        lastFocusAt = now
+        tick.startTone(ToneGenerator.TONE_PROP_ACK, 45)
+        speak(label)
+    }
+
     fun shutdown() {
         tts?.stop()
         tts?.shutdown()
         tts = null
         ready = false
+        tick.release()
     }
 }

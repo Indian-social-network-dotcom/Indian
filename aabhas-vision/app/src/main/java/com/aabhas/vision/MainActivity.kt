@@ -52,29 +52,48 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
         val project = currentProjectState ?: return@registerForActivityResult
-        if (uris.isEmpty()) return@registerForActivityResult
-        history.record(project)
-        var updated = project
-        uris.forEach { uri ->
-            val mime = contentResolver.getType(uri).orEmpty()
-            val kind = when {
-                mime.startsWith("audio/") -> MediaKind.AUDIO
-                mime.startsWith("image/") -> MediaKind.PHOTO
-                else -> MediaKind.VIDEO
-            }
-            val ext = when (kind) {
-                MediaKind.AUDIO -> "m4a"
-                MediaKind.PHOTO -> "jpg"
-                else -> "mp4"
-            }
-            val copied = storage.copyMediaToProject(project.id, uri, ext)
-            val durationMs = if (kind == MediaKind.PHOTO) 5000L else probeDurationMs(copied)
-            updated = TimelineEngine.addClipAtCursor(updated, kind, copied.name, durationMs)
+        if (uris.isEmpty()) {
+            announcer.speak("Media selection cancelled")
+            return@registerForActivityResult
         }
-        storage.saveProject(updated)
-        currentProjectState = updated
-        onExternalCommand?.invoke(EditorCommand.FocusTimeline)
-        announcer.speak("${uris.size} media files added to timeline")
+        var updated = project
+        var added = 0
+        var failed = 0
+        uris.forEach { uri ->
+            runCatching {
+                val mime = contentResolver.getType(uri).orEmpty()
+                val kind = when {
+                    mime.startsWith("audio/") -> MediaKind.AUDIO
+                    mime.startsWith("image/") -> MediaKind.PHOTO
+                    else -> MediaKind.VIDEO
+                }
+                val ext = when (kind) {
+                    MediaKind.AUDIO -> "m4a"
+                    MediaKind.PHOTO -> "jpg"
+                    else -> "mp4"
+                }
+                val copied = storage.copyMediaToProject(project.id, uri, ext)
+                val durationMs = if (kind == MediaKind.PHOTO) 5000L else probeDurationMs(copied)
+                TimelineEngine.addClipAtCursor(updated, kind, copied.name, durationMs)
+            }.onSuccess { next ->
+                updated = next
+                added++
+            }.onFailure {
+                failed++
+            }
+        }
+        if (added > 0) {
+            history.record(project)
+            storage.saveProject(updated)
+            currentProjectState = updated
+            onExternalCommand?.invoke(EditorCommand.FocusTimeline)
+        }
+        val resultMessage = when {
+            added > 0 && failed > 0 -> "$added media files added. $failed could not be opened"
+            added > 0 -> "$added media files added to timeline"
+            else -> "No media could be added. Please choose accessible video, music, or photo files"
+        }
+        announcer.speak(resultMessage)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

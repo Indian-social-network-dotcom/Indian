@@ -48,9 +48,9 @@ fun Modifier.readerSwipeNavigation(
         var triggered = false
 
         while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Final)
+            val event = awaitPointerEvent(PointerEventPass.Initial)
             val change = event.changes.firstOrNull()
-            if (change != null && !change.isConsumed) {
+            if (change != null) {
                 val delta = change.position - last
                 total += delta
                 last = change.position

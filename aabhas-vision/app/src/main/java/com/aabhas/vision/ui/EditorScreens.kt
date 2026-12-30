@@ -133,6 +133,7 @@ fun EditorScreen(
     previewFile: File?,
     activeClip: TimelineClip?,
     onSelectClip: (TimelineClip) -> Unit,
+    onSetCursor: (Long) -> Unit,
     onCommand: (EditorCommand) -> Unit,
     onDoubleTap: () -> Unit,
     onTwoFingerTap: () -> Unit,
@@ -223,6 +224,31 @@ fun EditorScreen(
                 onClick = { onCommand(EditorCommand.StepForward1sPause) },
                 modifier = Modifier.weight(1f).readerFocusable("Move timeline cursor forward one second", announcer, { onCommand(EditorCommand.StepForward1sPause) })
             ) { Text("+1 sec") }
+        }
+        var jumpSeconds by remember(project.id) { mutableStateOf((project.cursorMs / 1000.0).toString()) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = jumpSeconds,
+                onValueChange = { jumpSeconds = it },
+                label = { Text("Go to time (seconds)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f).readerFocusable("Enter any timeline position in seconds, decimals allowed", announcer)
+            )
+            OutlinedButton(
+                onClick = {
+                    val seconds = jumpSeconds.trim().replace(',', '.').toDoubleOrNull()
+                    if (seconds != null && seconds >= 0.0 && seconds.isFinite()) {
+                        onSetCursor((seconds * 1000.0).toLong())
+                    } else {
+                        announcer.speak("Enter a valid time in seconds")
+                    }
+                },
+                modifier = Modifier.readerFocusable("Move cursor to entered time", announcer)
+            ) { Text("Go") }
         }
         val orderedClips = project.clips.sortedWith(compareBy<TimelineClip> { it.offsetMs }.thenBy { it.rowIndex })
         val timelineEndSeconds = (project.clips.maxOfOrNull { it.offsetMs + it.durationMs } ?: 0L)

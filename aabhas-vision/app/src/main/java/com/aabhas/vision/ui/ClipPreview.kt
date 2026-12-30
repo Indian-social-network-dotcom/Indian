@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +39,7 @@ fun ClipPreview(
     playing: Boolean,
     volume: Float,
     muted: Boolean,
+    onPlaybackPositionChanged: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -73,6 +75,25 @@ fun ClipPreview(
 
     LaunchedEffect(playing) {
         player.playWhenReady = playing
+    }
+
+    // Keep the editor playhead synchronized with the real ExoPlayer position.
+    // The callback is also sent once after pause so insertion uses the exact
+    // paused position rather than the last one-second keyboard step.
+    LaunchedEffect(playing, clip?.id, clip?.offsetMs, clip?.speed) {
+        if (playing && clip != null && clip.kind != MediaKind.PHOTO) {
+            while (true) {
+                val timelinePosition = clip.offsetMs +
+                    (player.currentPosition / clip.speed.coerceAtLeast(0.01f)).toLong()
+                onPlaybackPositionChanged(timelinePosition.coerceAtMost(clip.offsetMs + clip.durationMs))
+                delay(100L)
+                if (!player.isPlaying && !player.playWhenReady) break
+            }
+        } else if (!playing && clip != null && clip.kind != MediaKind.PHOTO && player.mediaItemCount > 0) {
+            val timelinePosition = clip.offsetMs +
+                (player.currentPosition / clip.speed.coerceAtLeast(0.01f)).toLong()
+            onPlaybackPositionChanged(timelinePosition.coerceAtMost(clip.offsetMs + clip.durationMs))
+        }
     }
 
     LaunchedEffect(volume, muted) {

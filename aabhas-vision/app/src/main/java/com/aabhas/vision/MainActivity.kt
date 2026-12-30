@@ -522,6 +522,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onCommand = { handleCommand(it) },
                             onDoubleTap = { handleSideAction(SideAction.entries[sideIndex], sideIndex) },
+                            onTwoFingerTap = { handleCommand(EditorCommand.StepBack1s) },
                             onSideAction = { action, idx -> handleSideAction(action, idx) },
                             onPickMedia = { handleSideAction(SideAction.PICK_MEDIA, SideAction.entries.indexOf(SideAction.PICK_MEDIA)) },
                             announcer = announcer

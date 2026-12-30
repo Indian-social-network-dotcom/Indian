@@ -133,6 +133,7 @@ fun EditorScreen(
     onTwoFingerTap: () -> Unit,
     onSideAction: (SideAction, Int) -> Unit,
     onPickMedia: () -> Unit,
+    onExitApp: () -> Unit,
     announcer: VoiceAnnouncer
 ) {
     val focusManager = LocalFocusManager.current
@@ -205,5 +206,10 @@ fun EditorScreen(
                 }
             }
         }
-    }
-}
+        Button(
+            onClick = onExitApp,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+                .readerFocusable("Back and Exit App. Stops gesture editing and closes Sadre Video Editor.", announcer, onExitApp)
+        ) {
+            Text("Back / Exit App")
+        }

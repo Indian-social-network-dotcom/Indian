@@ -26,14 +26,18 @@ class ProjectStorage(private val context: Context) {
         val safeExt = (sourceExt.takeIf { it.matches(Regex("[a-z0-9]{1,8}")) } ?: extension)
             .ifBlank { "bin" }
         val target = File(mediaDir, "clip_${System.nanoTime()}.$safeExt")
-        val inputStream = context.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("Unable to open selected media")
-        inputStream.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
-        if (!target.exists() || target.length() == 0L) {
+        try {
+            val inputStream = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Unable to open selected media")
+            inputStream.use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+            if (!target.exists() || target.length() == 0L) {
+                throw IllegalStateException("Selected media is empty")
+            }
+            return target
+        } catch (error: Exception) {
             target.delete()
-            throw IllegalStateException("Selected media is empty")
+            throw error
         }
-        return target
     }
 
     fun saveProject(project: EditorProject) {

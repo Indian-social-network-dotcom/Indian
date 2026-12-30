@@ -64,6 +64,7 @@ fun HomeScreen(
 @Composable
 fun FrameSetupScreen(onBack: () -> Unit, onNext: (String, FrameAspect) -> Unit, announcer: VoiceAnnouncer) {
     val focusManager = LocalFocusManager.current
+    val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
     var name by remember { mutableStateOf("My Edit") }
     var aspect by remember { mutableStateOf(FrameAspect.LANDSCAPE) }
@@ -89,7 +90,8 @@ fun StartGestureEditingScreen(
     announcer: VoiceAnnouncer
 ) {
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { firstFocus.requestFocus() }
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(project.name, Modifier.readerFocusable(project.name, announcer), style = MaterialTheme.typography.headlineSmall)
         Button(onClick = onStartEditing, modifier = Modifier.fillMaxWidth().focusRequester(firstFocus).readerFocusable("Start Gesture Editing", announcer, onStartEditing)) { Text("Start Gesture Editing") }
@@ -102,7 +104,8 @@ fun StartGestureEditingScreen(
 @Composable
 fun InfoListScreen(title: String, lines: List<String>, onBack: () -> Unit, announcer: VoiceAnnouncer) {
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { firstFocus.requestFocus() }
     Column(Modifier.fillMaxSize().readerSwipeNavigation({ focusManager.moveFocus(FocusDirection.Next) }, { focusManager.moveFocus(FocusDirection.Previous) }).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.readerFocusable(title, announcer), style = MaterialTheme.typography.headlineSmall)
         LazyColumn(Modifier.weight(1f)) {
@@ -131,7 +134,8 @@ fun EditorScreen(
     announcer: VoiceAnnouncer
 ) {
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { focusManager.moveFocus(FocusDirection.Next) }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { firstFocus.requestFocus() }
     val actions = SideAction.entries
     Column(Modifier.fillMaxSize()) {
         Button(

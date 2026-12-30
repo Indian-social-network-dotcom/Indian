@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
             pendingCameraFile = null
             pendingCameraProject = null
             if (saved && file != null && base != null && file.exists() && file.length() > 0L) {
+                history.record(base)
                 val updated = TimelineEngine.addClipAtCursor(base, MediaKind.CAMERA, file.name, probeDurationMs(file))
                 storage.saveProject(updated)
                 currentProjectState = updated
@@ -169,6 +170,7 @@ class MainActivity : ComponentActivity() {
                             unifiedPicker.launch(arrayOf("video/*", "audio/*", "image/*"))
                         }
                         SideAction.EXTRACT_AUDIO_TOGGLE -> {
+                            history.record(cur)
                             val next = cur.copy(extractAudioOnly = !cur.extractAudioOnly)
                             project = next
                             storage.saveProject(next)
@@ -654,6 +656,7 @@ class MainActivity : ComponentActivity() {
         runCatching { recorder.reset() }
         runCatching { recorder.release() }
         if (stopped && output != null && base != null && output.exists() && output.length() > 0L) {
+            history.record(base)
             val updated = TimelineEngine.addClipAtCursor(base, MediaKind.VOICE, output.name, probeDurationMs(output))
             storage.saveProject(updated)
             currentProjectState = updated

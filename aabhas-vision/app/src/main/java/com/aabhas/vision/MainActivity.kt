@@ -235,6 +235,7 @@ class MainActivity : ComponentActivity() {
                             pendingCameraProject = cur
                             val outputUri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", output)
                             cameraCaptureLauncher.launch(outputUri)
+                            announcer.playTick()
                             status = "Opening camera recorder"
                             announcer.speak(status)
                         }
@@ -250,6 +251,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(echoEnabled = !it.echoEnabled, echoLevel = if (!it.echoEnabled && it.echoLevel == 0) 10 else it.echoLevel)
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val changed = next.clips.firstOrNull { it.id == clip.id }
                             status = if (changed?.echoEnabled == true) "Echo on" else "Echo off"
@@ -267,6 +269,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(echoEnabled = true, echoLevel = (it.echoLevel + 2).coerceAtMost(100))
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val lvl = next.clips.firstOrNull { it.id == clip.id }?.echoLevel ?: 0
                             status = "Echo $lvl"
@@ -284,6 +287,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(echoLevel = (it.echoLevel - 2).coerceAtLeast(0))
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val lvl = next.clips.firstOrNull { it.id == clip.id }?.echoLevel ?: 0
                             status = "Echo $lvl"
@@ -301,6 +305,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(volume = (it.volume + 0.1f).coerceAtMost(2.0f))
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val level = next.clips.firstOrNull { it.id == clip.id }?.volume ?: 1f
                             status = "Volume ${(level * 100).toInt()} percent"
@@ -318,6 +323,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(volume = (it.volume - 0.1f).coerceAtLeast(0.0f))
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val level = next.clips.firstOrNull { it.id == clip.id }?.volume ?: 1f
                             status = "Volume ${(level * 100).toInt()} percent"
@@ -333,6 +339,7 @@ class MainActivity : ComponentActivity() {
                             history.record(cur)
                             val next = TimelineEngine.updateClip(cur, clip.id) { it.copy(muted = !it.muted) }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val muted = next.clips.firstOrNull { it.id == clip.id }?.muted == true
                             status = if (muted) "Clip muted" else "Clip unmuted"
@@ -345,6 +352,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(speed = (it.speed + 0.25f).coerceAtMost(3.0f))
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val speed = next.clips.firstOrNull { it.id == clip.id }?.speed ?: 1f
                             status = "Speed ${speed} times"
@@ -357,6 +365,7 @@ class MainActivity : ComponentActivity() {
                                 it.copy(speed = (it.speed - 0.25f).coerceAtLeast(0.25f))
                             }
                             project = next
+                            announcer.playTick()
                             storage.saveProject(next)
                             val speed = next.clips.firstOrNull { it.id == clip.id }?.speed ?: 1f
                             status = "Speed ${speed} times"
@@ -568,6 +577,7 @@ class MainActivity : ComponentActivity() {
                             history.record(cur)
                             val next = TimelineEngine.trimRight(cur)
                             project = next
+                            if (next != cur) announcer.playTick()
                             storage.saveProject(next)
                             status = "Trimmed right"
                             announcer.speak(status)
@@ -576,6 +586,7 @@ class MainActivity : ComponentActivity() {
                             history.record(cur)
                             val next = TimelineEngine.trimLeft(cur)
                             project = next
+                            if (next != cur) announcer.playTick()
                             storage.saveProject(next)
                             status = "Trimmed left"
                             announcer.speak(status)
@@ -584,6 +595,7 @@ class MainActivity : ComponentActivity() {
                             history.record(cur)
                             val next = TimelineEngine.splitAtCursor(cur)
                             project = next
+                            if (next != cur) announcer.playTick()
                             storage.saveProject(next)
                             status = "Split at ${cur.cursorMs} ms"
                             announcer.speak(status)
@@ -830,6 +842,7 @@ class MainActivity : ComponentActivity() {
             created.setOutputFile(output.absolutePath)
             created.prepare()
             created.start()
+            announcer.playTick()
             activeVoiceRecorder = created
             activeVoiceFile = output
             activeVoiceProject = project

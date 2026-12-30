@@ -553,6 +553,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+        announcer.speak("Sadre Video Editor. Home screen. New Project. Saved Projects. Gesture List. Keyboard List. Use the app voice reader to hear editor options.")
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val cmd = KeyboardMapper.fromKeyEvent(event)
         return if (cmd != null) {

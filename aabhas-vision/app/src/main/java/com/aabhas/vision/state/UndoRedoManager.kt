@@ -16,6 +16,11 @@ class UndoRedoManager(private val maxSteps: Int = 30) {
         redoStack.clear()
     }
 
+    fun clear() {
+        undoStack.clear()
+        redoStack.clear()
+    }
+
     fun canUndo(): Boolean = undoStack.isNotEmpty()
     fun canRedo(): Boolean = redoStack.isNotEmpty()
 

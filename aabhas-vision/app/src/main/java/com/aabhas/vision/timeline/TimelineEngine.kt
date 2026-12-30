@@ -18,28 +18,56 @@ object TimelineEngine {
         } else {
             kind
         }
-        // Keep one visual lane and one audio lane. Every newly added item
-        // starts after the latest item on the shared project timeline, so
-        // selecting another file never overwrites or overlaps earlier media.
-        val nextRow = when (effectiveKind) {
+        val targetRow = when (effectiveKind) {
             MediaKind.AUDIO, MediaKind.VOICE -> 1
             MediaKind.VIDEO, MediaKind.CAMERA, MediaKind.PHOTO -> 0
         }
-        val appendAtMs = project.clips.maxOfOrNull { it.offsetMs + it.durationMs } ?: 0L
+        val insertAtMs = project.cursorMs.coerceAtLeast(0L)
+        val insertedDuration = durationMs.coerceAtLeast(1000L)
+
+        // If the playhead is inside a clip on this lane, split it at the
+        // playhead. The right-hand portion is moved after the inserted media.
+        val splitTarget = project.clips.firstOrNull {
+            it.rowIndex == targetRow &&
+                insertAtMs > it.offsetMs &&
+                insertAtMs < it.offsetMs + it.durationMs
+        }
+        val baseClips = if (splitTarget == null) {
+            project.clips
+        } else {
+            val relativeMs = insertAtMs - splitTarget.offsetMs
+            val sourceSplitMs = (splitTarget.startMs + (relativeMs * splitTarget.speed).toLong())
+                .coerceIn(splitTarget.startMs + 1L, splitTarget.endMs - 1L)
+            val left = splitTarget.copy(endMs = sourceSplitMs)
+            val right = splitTarget.copy(
+                id = UUID.randomUUID().toString(),
+                offsetMs = insertAtMs,
+                startMs = sourceSplitMs
+            )
+            project.clips.flatMap { clip ->
+                if (clip.id == splitTarget.id) listOf(left, right) else listOf(clip)
+            }
+        }
+
+        val shifted = baseClips.map { clip ->
+            if (clip.rowIndex == targetRow && clip.offsetMs >= insertAtMs) {
+                clip.copy(offsetMs = clip.offsetMs + insertedDuration)
+            } else clip
+        }
         val clip = TimelineClip(
             id = UUID.randomUUID().toString(),
-            rowIndex = nextRow,
+            rowIndex = targetRow,
             kind = effectiveKind,
             localFileName = localFileName,
-            offsetMs = appendAtMs,
+            offsetMs = insertAtMs,
             startMs = 0L,
-            endMs = durationMs.coerceAtLeast(1000L)
+            endMs = insertedDuration
         )
         return project.copy(
-            activeRow = nextRow,
+            activeRow = targetRow,
             activeClipId = clip.id,
-            cursorMs = appendAtMs,
-            clips = project.clips + clip
+            cursorMs = insertAtMs + insertedDuration,
+            clips = shifted + clip
         )
     }
 

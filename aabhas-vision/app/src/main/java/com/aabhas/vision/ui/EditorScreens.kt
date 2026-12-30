@@ -172,7 +172,7 @@ fun EditorScreen(
             Text("Choose Media")
         }
         val finalDurationMs = project.clips.maxOfOrNull { it.offsetMs + it.durationMs } ?: 0L
-        val finalPreviewClip = remember(finalPreviewFile, finalDurationMs) {
+        val finalPreviewClip = remember(finalPreviewFile, finalDurationMs, project.clips.hashCode()) {
             finalPreviewFile?.let {
                 TimelineClip(
                     id = "final-preview",

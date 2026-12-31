@@ -2638,12 +2638,20 @@
             const fadeMult = getFadeMultiplier();
 
             const configureMediaElement = (rowType, player, srcKey) => {
-                const row = timelineRows.find(r => r.type === rowType);
-                const hit = row ? getActiveClipAtTime(row, vTime) : null;
+                const matchingRows = timelineRows.filter(r => r.type === rowType);
+                const rowHits = matchingRows.map(row => ({ row, hit: getActiveClipAtTime(row, vTime) }))
+                    .filter(item => item.hit);
+                // Prefer the active track when multiple tracks of the same media type exist.
+                const activeMatch = rowHits.find(item => item.row === timelineRows[activeRowIndex]);
+                const chosen = activeMatch || rowHits[0] || null;
+                const row = chosen ? chosen.row : null;
+                const hit = chosen ? chosen.hit : null;
                 const allowedBySolo = !soloRowType || soloRowType === rowType;
 
                 if (hit && allowedBySolo && hit.clip.srcUrl) {
                     if (!soloRowType) {
+                        const rowIndex = timelineRows.findIndex(r => r.id === row.id);
+                        if (rowIndex >= 0) activeRowIndex = rowIndex;
                         row.selectedClipIndex = hit.index;
                     }
                     player.muted = !!hit.clip.muted;

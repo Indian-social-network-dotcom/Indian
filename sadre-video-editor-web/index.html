@@ -2016,22 +2016,19 @@
             timelineWorkspace.focus();
         });
 
-        // Copy (Ctrl + C) and Paste at Cursor (Ctrl + V) for ANY clip
+        // Copy (Ctrl + C) and Paste at Cursor (Ctrl + V): paste creates a separate track below.
         function copySelectedClip() {
             const row = timelineRows[activeRowIndex];
             if (!row || !row.clips[row.selectedClipIndex]) {
-                speak("कॉपी करने के लिए पहले कोई क्लिप चुनें।");
+                speak("कॉपी करने के लिए पहले टाइमलाइन पर कोई क्लिप चुनें।");
                 return;
             }
             const clip = row.clips[row.selectedClipIndex];
             copiedClipData = {
                 rowType: row.type,
-                clip: {
-                    ...clip,
-                    img: clip.img || null
-                }
+                clip: { ...clip, img: clip.img || null }
             };
-            speak(`${clip.label} कॉपी हो गया है। कर्सर जहाँ रखना हो रखकर Ctrl + V दबाएं।`, true, 760);
+            speak(`${clip.label} कॉपी हो गया है। अब टाइमलाइन पर कर्सर रखें और Ctrl + V दबाएं।`, true, 760);
         }
 
         function pasteCopiedClipAtCursor() {
@@ -2045,24 +2042,25 @@
             stopAllMediaPlayers();
 
             saveSnapshot();
-            const targetRow = getOrCreateRow(copiedClipData.rowType);
             const srcClip = copiedClipData.clip;
             const pasteOffset = Number(virtualTime.toFixed(2));
-            const newClip = {
-                ...srcClip,
-                id: Date.now() + Math.random(),
-                offset: pasteOffset,
-                img: srcClip.img || null
+            const targetRow = {
+                id: 'row_' + copiedClipData.rowType + '_copy_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                type: copiedClipData.rowType,
+                clips: [{
+                    ...srcClip,
+                    id: Date.now() + Math.random(),
+                    offset: pasteOffset,
+                    img: srcClip.img || null
+                }],
+                selectedClipIndex: 0
             };
-
-            targetRow.clips.push(newClip);
-            targetRow.clips.sort((a, b) => (a.offset ?? 0) - (b.offset ?? 0));
-            targetRow.selectedClipIndex = targetRow.clips.findIndex(c => c.id === newClip.id);
-            activeRowIndex = timelineRows.findIndex(r => r.id === targetRow.id);
+            timelineRows.push(targetRow);
+            activeRowIndex = timelineRows.length - 1;
 
             syncPlayersToVirtualTime(virtualTime, false, targetRow.type);
             renderTimelineUI();
-            speak(`${newClip.label} ${pasteOffset.toFixed(1)} सेकंड पर पेस्ट हो गया है।`, true, 820);
+            speak(`${targetRow.clips[0].label} को ${pasteOffset.toFixed(1)} सेकंड पर नई टाइमलाइन में पेस्ट कर दिया गया है।`, true, 820);
         }
 
         copyClipBtn.addEventListener('click', copySelectedClip);
@@ -3330,21 +3328,21 @@
             }
 
             if (instructionsPageView.style.display === 'block') return;
-            if (isTypingInFormField(e.target)) return;
 
             const key = e.key.toLowerCase();
 
-            // Copy (Ctrl + C) and Paste at cursor (Ctrl + V)
-            if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'c') {
+            // Keep normal text-field copy/paste intact; handle shortcuts from the timeline/editor.
+            if (!isTypingInFormField(e.target) && e.ctrlKey && !e.shiftKey && !e.altKey && key === 'c') {
                 e.preventDefault();
                 copySelectedClip();
                 return;
             }
-            if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'v') {
+            if (!isTypingInFormField(e.target) && e.ctrlKey && !e.shiftKey && !e.altKey && key === 'v') {
                 e.preventDefault();
                 pasteCopiedClipAtCursor();
                 return;
             }
+            if (isTypingInFormField(e.target)) return;
 
             if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'home', 'end', 'pageup', 'pagedown'].includes(key)) {
                 e.preventDefault();

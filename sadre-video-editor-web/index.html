@@ -2700,7 +2700,9 @@
             const dt = ((now - lastFramePerfTime) / 1000) * currentSpeed;
             lastFramePerfTime = now;
 
-            if (isPlaying || soloPlaying) {
+            // Export owns its own clock so the preview loop cannot advance the
+            // timeline a second time or make still photos end too early.
+            if ((isPlaying || soloPlaying) && !isExporting) {
                 const activeRow = soloPlaying ? timelineRows[activeRowIndex] : null;
                 const boundDur = soloPlaying
                     ? (activeRow ? getClipVirtualEnd(activeRow, activeRow.selectedClipIndex) : 0)
@@ -3933,6 +3935,10 @@
 
             recorder.start();
             isPlaying = true;
+            virtualTime = 0;
+            lastFramePerfTime = performance.now();
+            syncPlayersToVirtualTime(0, true, null);
+            renderCanvasScene(performance.now());
 
             const exportStartTime = performance.now();
             function monitorExport() {
@@ -3940,8 +3946,20 @@
                     if (recorder.state === 'recording') recorder.stop();
                     return;
                 }
+
+                // Drive export from one monotonic clock and explicitly redraw
+                // every frame. This keeps photo clips visible for their full
+                // timeline duration, independent of preview-loop timing.
                 const elapsed = ((performance.now() - exportStartTime) / 1000) * currentSpeed;
+                virtualTime = Math.min(totalExportDur, elapsed);
+                syncPlayersToVirtualTime(virtualTime, true, null);
+                renderCanvasScene(performance.now());
+                updatePlayheadUIOnly();
+
                 if (elapsed >= totalExportDur + 0.15) {
+                    virtualTime = totalExportDur;
+                    syncPlayersToVirtualTime(virtualTime, false, null);
+                    renderCanvasScene(performance.now());
                     isPlaying = false;
                     stopAllMediaPlayers();
                     if (recorder.state === 'recording') recorder.stop();

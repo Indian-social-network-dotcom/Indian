@@ -2650,8 +2650,6 @@
 
                 if (hit && allowedBySolo && hit.clip.srcUrl) {
                     if (!soloRowType) {
-                        const rowIndex = timelineRows.findIndex(r => r.id === row.id);
-                        if (rowIndex >= 0) activeRowIndex = rowIndex;
                         row.selectedClipIndex = hit.index;
                     }
                     player.muted = !!hit.clip.muted;

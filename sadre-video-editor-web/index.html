@@ -1,0 +1,3956 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>सदरे - वीडियो एडिटर</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #101216;
+            color: #ffffff;
+            margin: 0;
+            padding: 12px;
+            line-height: 1.5;
+        }
+        .top-header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            background: #171b24;
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: 1px solid #2e374a;
+            margin-bottom: 12px;
+        }
+        .top-header-bar h1 {
+            margin: 0;
+            font-size: 21px;
+            color: #ffdd00;
+        }
+        .top-header-bar small {
+            color: #9ecbff;
+            font-size: 13px;
+        }
+
+        /* Launcher & Frame Selection Views */
+        .launcher-shell {
+            max-width: 960px;
+            margin: 0 auto;
+            background: #171a21;
+            border: 1px solid #2d3444;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        .launcher-top-hero {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            background: #11141a;
+            border: 1px solid #2e374a;
+            border-left: 5px solid #ffdd00;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 18px;
+        }
+        .new-project-hero-btn {
+            font-size: 17px !important;
+            padding: 12px 22px !important;
+            background: #1e7e34 !important;
+            border: 2px solid #4caf50 !important;
+            font-weight: bold;
+        }
+        .saved-projects-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .project-card {
+            background: #11141a;
+            border: 1px solid #2e374a;
+            border-radius: 8px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .project-card h3 {
+            margin: 0 0 4px 0;
+            font-size: 16px;
+            color: #ffdd00;
+        }
+        .project-meta {
+            font-size: 13px;
+            color: #b8c2d6;
+        }
+        .exported-tag {
+            display: inline-block;
+            background: #16382c;
+            border: 1px solid #2ecc71;
+            color: #80ffaa;
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-top: 4px;
+        }
+        .frame-options-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 14px;
+            margin: 18px 0;
+        }
+        .frame-choice-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 6px;
+            padding: 18px !important;
+            background: #11141a !important;
+            border: 2px solid #3f5278 !important;
+            border-radius: 8px !important;
+            text-align: left;
+            width: 100%;
+        }
+        .frame-choice-btn.selected-frame {
+            border-color: #ffdd00 !important;
+            background: #1c2536 !important;
+        }
+
+        .studio-workbench {
+            display: grid;
+            grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+            gap: 12px;
+            align-items: start;
+            margin-bottom: 12px;
+        }
+        @media (max-width: 960px) {
+            .studio-workbench {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .player-panel {
+            background: #171a21;
+            border: 1px solid #2d3444;
+            border-radius: 8px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .preview-container {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 2px solid #3c4559;
+            margin: 0 auto;
+        }
+        .preview-container.portrait-mode {
+            aspect-ratio: 9 / 16;
+            max-width: 340px;
+        }
+        #preview-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #video-player, #overlay-video-player, #live-camera-video {
+            display: none;
+        }
+        .player-controls-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-top: 10px;
+            width: 100%;
+        }
+
+        .side-options-panel {
+            background: #171a21;
+            border: 1px solid #2d3444;
+            border-radius: 8px;
+            padding: 12px;
+            max-height: 560px;
+            overflow-y: auto;
+        }
+        .side-group {
+            background: #11141a;
+            border: 1px solid #282f3d;
+            border-left: 4px solid #00aaff;
+            border-radius: 6px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+        }
+        .side-group:last-child {
+            margin-bottom: 0;
+        }
+        .side-group h3 {
+            margin: 0 0 8px 0;
+            font-size: 15px;
+            color: #80e5ff;
+        }
+        .field-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+        .field-row:last-child {
+            margin-bottom: 0;
+        }
+        label {
+            font-size: 13px;
+            color: #d8e0ef;
+        }
+
+        button, input[type="file"], input[type="text"], input[type="number"], select {
+            font-size: 13.5px;
+            padding: 7px 10px;
+            margin: 0;
+            background: #005fcc;
+            color: #ffffff;
+            border: 1px solid #3f5278;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        input[type="file"] {
+            max-width: 100%;
+            background: #12151c;
+            font-size: 12.5px;
+        }
+        input[type="text"], input[type="number"], select {
+            background: #0d1015;
+            color: #ffffff;
+            cursor: text;
+        }
+        select {
+            cursor: pointer;
+        }
+        button.danger-btn {
+            background: #b00020;
+            border-color: #e53935;
+        }
+        button.more-btn {
+            background: #1e7e34;
+            border-color: #43a047;
+            font-weight: bold;
+        }
+        button.rec-btn {
+            background: #c62828;
+            border-color: #ef5350;
+            font-weight: bold;
+        }
+        button.guide-btn {
+            background: #5e239d;
+            border-color: #b388ff;
+            font-weight: bold;
+        }
+        button:focus, input:focus, select:focus, [tabindex="0"]:focus {
+            outline: 3px solid #ffdd00;
+            outline-offset: 1px;
+        }
+
+        .timeline-section {
+            background: #171a21;
+            border: 1px solid #2d3444;
+            border-radius: 8px;
+            padding: 12px;
+        }
+        .timeline-top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .timeline-top-bar h2 {
+            margin: 0;
+            font-size: 17px;
+            color: #ffdd00;
+        }
+        #timeline-workspace {
+            background: #11141a;
+            padding: 12px;
+            border: 2px solid #3a4357;
+            border-radius: 8px;
+            position: relative;
+        }
+        .km-ruler-bar {
+            background: #0b0d12;
+            border: 1px solid #2e3546;
+            border-radius: 6px;
+            padding: 6px 10px;
+            margin: 6px 0 10px 0;
+        }
+        .km-ruler-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+            font-size: 13px;
+        }
+        .km-ruler-track {
+            position: relative;
+            height: 18px;
+            background: #1d222e;
+            border-radius: 4px;
+            overflow: visible;
+        }
+        .km-playhead-needle {
+            position: absolute;
+            top: -4px;
+            bottom: -4px;
+            width: 3px;
+            background: #ff2e4c;
+            box-shadow: 0 0 6px #ff2e4c;
+            left: 0%;
+            z-index: 5;
+        }
+        .km-playhead-head {
+            position: absolute;
+            top: -6px;
+            left: -5px;
+            width: 13px;
+            height: 10px;
+            background: #ff2e4c;
+            clip-path: polygon(0 0, 100% 0, 50% 100%);
+        }
+        .track-box {
+            padding: 8px 10px;
+            margin: 6px 0;
+            background: #151922;
+            border-left: 5px solid #4c566a;
+            border-radius: 5px;
+        }
+        .track-active {
+            border-left: 5px solid #00ff88;
+            background: #182620;
+        }
+        .km-track-rail {
+            position: relative;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 5px;
+            padding: 6px 8px;
+            background: #0c0e14;
+            border: 1px solid #252b38;
+            border-radius: 4px;
+            min-height: 38px;
+            align-items: center;
+        }
+        .clip-badge {
+            display: inline-block;
+            padding: 5px 9px;
+            background: #263248;
+            border: 1px solid #4c6696;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .clip-badge.music-block {
+            background: #16382c;
+            border-color: #2ecc71;
+        }
+        .clip-badge.layer-block {
+            background: #4a235a;
+            border-color: #bb8fce;
+        }
+        .clip-badge.photo-block {
+            background: #1f4e78;
+            border-color: #66b3ff;
+        }
+        .clip-badge.voice-block {
+            background: #5c1919;
+            border-color: #ff6b6b;
+        }
+        .clip-badge.overlay-block {
+            background: #593b12;
+            border-color: #ffaa00;
+        }
+        .clip-badge.muted-clip {
+            opacity: 0.5;
+            text-decoration: line-through;
+        }
+        .clip-badge.echo-clip {
+            box-shadow: 0 0 0 2px #00e5ff inset;
+        }
+        .clip-badge.power-clip {
+            box-shadow: 0 0 0 2px #ffdd00 inset;
+        }
+        .clip-badge.cutout-clip {
+            border-style: dashed;
+            border-color: #00ffaa;
+        }
+        .clip-selected {
+            background: #0077ff !important;
+            border-color: #ffdd00 !important;
+            font-weight: bold;
+        }
+        #sr-announcer {
+            position: absolute;
+            left: -9999px;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+        }
+
+        #instructions-page-view {
+            display: none;
+            background: #161920;
+            border: 2px solid #00aaff;
+            border-radius: 10px;
+            padding: 20px;
+            max-width: 980px;
+            margin: 0 auto;
+        }
+        .guide-banner {
+            background: #1f2636;
+            border-left: 6px solid #ffdd00;
+            padding: 14px 18px;
+            border-radius: 8px;
+            margin-bottom: 18px;
+        }
+        .guide-banner h1 {
+            margin: 0 0 4px 0;
+            color: #ffdd00;
+            font-size: 26px;
+        }
+        .guide-banner p {
+            margin: 0;
+            font-size: 16px;
+            color: #80e5ff;
+            font-weight: bold;
+        }
+        .shortcut-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0 22px 0;
+            background: #101318;
+        }
+        .shortcut-table th, .shortcut-table td {
+            border: 1px solid #353d4f;
+            padding: 9px 12px;
+            text-align: left;
+            font-size: 14px;
+        }
+        .shortcut-table th {
+            background: #232b3d;
+            color: #ffdd00;
+        }
+        .key-pill {
+            display: inline-block;
+            background: #2a344a;
+            border: 1px solid #6b82b8;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-weight: bold;
+            color: #ffffff;
+        }
+        .english-guide-divider {
+            margin-top: 30px;
+            padding-top: 22px;
+            border-top: 3px dashed #00aaff;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sr-announcer" aria-live="assertive" aria-atomic="true"></div>
+
+    <!-- 1. FRONT LAUNCHER SCREEN -->
+    <div id="front-launcher-view" class="launcher-shell" role="main" aria-label="सदरे - वीडियो एडिटर मुख्य स्क्रीन">
+        <div class="launcher-top-hero">
+            <div>
+                <h1 id="front-main-title" tabindex="-1" style="margin:0 0 4px 0; font-size:24px; color:#ffdd00;">सदरे - वीडियो एडिटर</h1>
+                <small style="color:#9ecbff;">डेवलपर: सदरे आलम</small>
+            </div>
+            <div class="field-row">
+                <button id="front-new-project-btn" class="new-project-hero-btn">न्यू प्रोजेक्ट</button>
+                <button id="front-shortcuts-btn" class="guide-btn">शॉर्टकट कीज़ और गाइड</button>
+            </div>
+        </div>
+
+        <div>
+            <h2 style="margin:0 0 6px 0; font-size:18px; color:#80e5ff;">सेव और एक्सपोर्ट किए गए प्रोजेक्ट्स (लोकल स्टोरेज)</h2>
+            <p style="margin:0 0 10px 0; font-size:13px; color:#b8c2d6;">यहाँ आपके बनाए, एक्सपोर्ट किए गए और ब्राउज़र बंद होने पर ऑटो-सेव हुए प्रोजेक्ट्स दिखेंगे।</p>
+            <div id="saved-projects-list" class="saved-projects-grid"></div>
+        </div>
+    </div>
+
+    <!-- 2. FRAME SELECTION SCREEN (LANDSCAPE / PORTRAIT ONLY) -->
+    <div id="frame-select-view" class="launcher-shell" style="display:none;" role="main" aria-hidden="true" aria-label="फ्रेम चुनें">
+        <div style="margin-bottom: 14px;">
+            <button id="frame-back-btn">वापस मुख्य स्क्रीन पर जाएं</button>
+        </div>
+
+        <h1 id="frame-select-title" tabindex="-1" style="margin:0 0 6px 0; font-size:22px; color:#ffdd00;">वीडियो फ्रेम चुनें</h1>
+        <p style="margin:0 0 12px 0; font-size:14px; color:#d8e0ef;">नए प्रोजेक्ट के लिए फ्रेम चुनें और नेक्स्ट दबाएं।</p>
+
+        <div class="field-row" style="margin-bottom: 12px;">
+            <label for="new-project-name-input"><strong>प्रोजेक्ट का नाम:</strong></label>
+            <input type="text" id="new-project-name-input" value="मेरा प्रोजेक्ट" style="min-width: 240px;">
+        </div>
+
+        <div class="frame-options-grid" role="radiogroup" aria-label="फ्रेम विकल्प">
+            <button type="button" id="choose-landscape-btn" class="frame-choice-btn selected-frame" role="radio" aria-checked="true">
+                <strong style="font-size:18px; color:#ffdd00;">लैंडस्केप फ्रेम</strong>
+                <span style="font-size:13.5px; color:#9ecbff;">चौड़ा फ्रेम (16:9 अनुपात)</span>
+            </button>
+
+            <button type="button" id="choose-portrait-btn" class="frame-choice-btn" role="radio" aria-checked="false">
+                <strong style="font-size:18px; color:#ffdd00;">पोर्ट्रेट फ्रेम</strong>
+                <span style="font-size:13.5px; color:#9ecbff;">लंबा फ्रेम (9:16 अनुपात)</span>
+            </button>
+        </div>
+
+        <div class="field-row">
+            <button id="frame-next-btn" class="more-btn" style="font-size:16px; padding:10px 24px;">नेक्स्ट</button>
+        </div>
+    </div>
+
+    <!-- 3. MAIN EDITOR VIEW -->
+    <div id="main-editor-view" style="display:none;" aria-hidden="true">
+        <div class="top-header-bar">
+            <div>
+                <h1 id="editor-project-heading">सदरे - वीडियो एडिटर</h1>
+                <small id="editor-frame-subtitle">डेवलपर: सदरे आलम • लैंडस्केप फ्रेम (16:9)</small>
+            </div>
+            <div class="field-row">
+                <button id="go-front-page-btn">फ्रंट पेज</button>
+                <button id="open-instructions-btn" class="guide-btn">शॉर्टकट कीज़ और गाइड</button>
+                <button id="reset-project-btn" class="danger-btn">नया प्रोजेक्ट (Shift + N)</button>
+            </div>
+        </div>
+
+        <div class="studio-workbench">
+            <div class="player-panel">
+                <div class="preview-container" id="preview-box">
+                    <canvas id="preview-canvas" width="1280" height="720"></canvas>
+                    <video id="video-player" playsinline preload="auto"></video>
+                    <video id="overlay-video-player" playsinline preload="auto"></video>
+                    <video id="live-camera-video" playsinline muted autoplay></video>
+                </div>
+                <audio id="music-player" preload="auto"></audio>
+                <audio id="voice-player" preload="auto"></audio>
+
+                <div class="player-controls-row">
+                    <button id="play-final-video-btn" class="more-btn">Play Final (Ctrl + K)</button>
+                    <button id="export-btn">Export Final Video</button>
+                    <button id="focus-timeline-btn" aria-label="Timeline पर जाएं (Ctrl + T)">Timeline पर जाएं (Ctrl + T)</button>
+                    <span id="export-status" style="font-size: 13px; color: #9ecbff;"></span>
+                </div>
+            </div>
+
+            <div class="side-options-panel" role="region" aria-label="साइड ऑप्शंस पैनल">
+                <!-- 1. Media, Overlay Video, Live Camera & Voice Recording -->
+                <div class="side-group">
+                    <h3>1. मीडिया, लाइव कैमरा और रिकॉर्डिंग</h3>
+                    <div class="field-row">
+                        <label for="video-input"><strong>वीडियो:</strong></label>
+                        <input type="file" id="video-input" accept="video/*">
+                    </div>
+                    <div class="field-row">
+                        <label for="append-video-input"><strong>और वीडियो:</strong></label>
+                        <input type="file" id="append-video-input" accept="video/*" multiple>
+                    </div>
+                    <div class="field-row">
+                        <button id="add-overlay-video-btn" class="more-btn">कर्सर पर ओवरले वीडियो जोड़ें (Shift + O)</button>
+                        <input type="file" id="overlay-video-input" accept="video/*" style="display:none;">
+                    </div>
+                    <div class="field-row">
+                        <label for="music-input"><strong>म्यूजिक:</strong></label>
+                        <input type="file" id="music-input" accept="audio/*">
+                    </div>
+                    <div class="field-row">
+                        <label for="append-music-input"><strong>और म्यूजिक:</strong></label>
+                        <input type="file" id="append-music-input" accept="audio/*" multiple>
+                    </div>
+                    <div class="field-row">
+                        <label for="layer-duration-input"><strong>समय (sec):</strong></label>
+                        <input type="number" id="layer-duration-input" value="5" min="1" max="120" style="width: 64px;">
+                        <button id="add-photo-btn" class="more-btn">फोटो जोड़ें (Shift + P)</button>
+                    </div>
+                    <div class="field-row">
+                        <button id="voice-rec-btn" class="rec-btn">वॉइस रिकॉर्ड (Shift + V)</button>
+                        <button id="camera-rec-btn" class="rec-btn">लाइव कैमरा रिकॉर्डिंग (Shift + C)</button>
+                    </div>
+                    <div class="field-row">
+                        <button id="copy-clip-btn">कॉपी क्लिप (Ctrl + C)</button>
+                        <button id="paste-clip-btn">कर्सर पर पेस्ट (Ctrl + V)</button>
+                    </div>
+                    <div class="field-row" style="display:none;">
+                        <input type="file" id="custom-layer-image-input" accept="image/*" multiple>
+                    </div>
+                </div>
+
+                <!-- 2. AI Subject Cutout & Filters -->
+                <div class="side-group">
+                    <h3>2. बिना ग्रीन स्क्रीन AI बैकग्राउंड रिमूवर और फ़िल्टर</h3>
+                    <div class="field-row">
+                        <button id="toggle-ai-cutout-btn" class="more-btn">AI कटआउट चालू/बंद (वीडियो/फोटो)</button>
+                        <span id="ai-cutout-status" style="font-size: 12.5px; color: #9ecbff;">तैयार</span>
+                    </div>
+                    <div class="field-row">
+                        <label for="filter-select"><strong>फ़िल्टर:</strong></label>
+                        <select id="filter-select">
+                            <option value="none">Normal</option>
+                            <option value="grayscale(100%)">Black & White</option>
+                            <option value="sepia(85%)">Vintage Sepia</option>
+                            <option value="brightness(130%)">Bright</option>
+                            <option value="contrast(140%) saturate(130%)">Vivid</option>
+                            <option value="hue-rotate(180deg)">Cool Blue</option>
+                        </select>
+                        <label for="tint-select"><strong>कलर टोन:</strong></label>
+                        <select id="tint-select">
+                            <option value="none">None</option>
+                            <option value="rgba(255, 165, 0, 0.20)">Warm Golden</option>
+                            <option value="rgba(0, 140, 255, 0.20)">Cool Sky Blue</option>
+                            <option value="rgba(255, 50, 120, 0.18)">Rose Floral</option>
+                            <option value="rgba(0, 210, 110, 0.18)">Lush Green</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 3. Punchline Power Sound, Music Effect Shortcut & WhatsApp Audio Export -->
+                <div class="side-group">
+                    <h3>3. म्यूज़िक/ऑडियो इफ़ेक्ट और इको</h3>
+                    <div class="field-row">
+                        <button id="quick-music-effect-btn" class="more-btn">म्यूज़िक/ऑडियो इफ़ेक्ट लगाएं/बदलें (Shift + E)</button>
+                        <button id="toggle-power-sound-btn">दमदार साउंड चालू/बंद</button>
+                    </div>
+                    <div class="field-row">
+                        <label for="sound-effect-select"><strong>इको स्टाइल:</strong></label>
+                        <select id="sound-effect-select">
+                            <option value="motivational">Insta / Motivational Echo</option>
+                            <option value="echo">Big Hall Echo</option>
+                            <option value="normal">Normal</option>
+                            <option value="bass">Extra Bass</option>
+                            <option value="treble">Clear Voice</option>
+                        </select>
+                        <button id="toggle-clip-echo-btn">इको ऑन/ऑफ (E)</button>
+                    </div>
+                    <div class="field-row">
+                        <button id="echo-increase-btn">इको +2% (])</button>
+                        <button id="echo-decrease-btn">इको -2% ([)</button>
+                        <button id="fade-in-btn">Fade In</button>
+                        <button id="fade-out-btn">Fade Out</button>
+                    </div>
+                    <div class="field-row">
+                        <button id="video-to-mp3-btn" class="more-btn">Export Audio (WhatsApp WAV)</button>
+                        <span id="mp3-status" style="font-size: 13px; color: #9ecbff;"></span>
+                    </div>
+                </div>
+
+                <!-- 100 Layers section removed from the web editor UI. -->
+                <div class="side-group" id="removed-100-layers" style="display:none" aria-hidden="true">
+                    <h3>4. 100 लेयर्स</h3>
+                    <div class="field-row">
+                        <label for="layer-category-select"><strong>कैटेगरी:</strong></label>
+                        <select id="layer-category-select">
+                            <option value="all">सभी 100 लेयर्स</option>
+                            <option value="nature">1-25: नेचर और फूल</option>
+                            <option value="pahadi">26-50: पहाड़ी और वादियां</option>
+                            <option value="trending">51-75: इंस्टा ट्रेंडिंग</option>
+                            <option value="mood">76-100: मूड और तारे</option>
+                        </select>
+                    </div>
+                    <div class="field-row">
+                        <label for="layer-100-select"><strong>लेयर:</strong></label>
+                        <select id="layer-100-select" style="flex: 1; min-width: 170px;"></select>
+                    </div>
+                    <div class="field-row">
+                        <button id="prev-layer-btn">पिछली</button>
+                        <button id="next-layer-btn">अगली</button>
+                        <button id="add-layer-at-cursor-btn" class="more-btn">कर्सर पर लेयर जोड़ें</button>
+                        <button id="apply-layer-clip-btn" style="display:none;">टाइमलाइन पर लेयर जोड़ें</button>
+                    </div>
+                </div>
+
+                <!-- 5. Cursor-Anchored Text Overlay with Duration Timer (Shift + T) -->
+                <div class="side-group">
+                    <h3>5. कर्सर पर टेक्स्ट और टाइमर (Shift + T)</h3>
+                    <div class="field-row">
+                        <input type="text" id="clip-text-input" placeholder="कर्सर से टेक्स्ट लिखें..." style="flex: 1; min-width: 150px;">
+                    </div>
+                    <div class="field-row">
+                        <label for="text-duration-input"><strong>दिखने का समय (sec):</strong></label>
+                        <input type="number" id="text-duration-input" value="5" min="0.5" max="120" step="0.5" style="width: 72px;">
+                        <button id="save-clip-text-btn" class="more-btn">कर्सर पर जोड़ें</button>
+                        <button id="clear-clip-text-btn" class="danger-btn">क्लिप हटाएं</button>
+                    </div>
+                    <div class="field-row">
+                        <label for="text-color-select"><strong>रंग:</strong></label>
+                        <select id="text-color-select">
+                            <option value="#ffffff">सफेद</option>
+                            <option value="#ffdd00">पीला</option>
+                            <option value="#00ff88">हरा</option>
+                            <option value="#00ccff">नीला</option>
+                            <option value="#ff66aa">गुलाबी</option>
+                            <option value="#ff5544">लाल</option>
+                        </select>
+                        <label for="text-pos-select"><strong>जगह:</strong></label>
+                        <select id="text-pos-select">
+                            <option value="center">बीच में</option>
+                            <option value="bottom">नीचे</option>
+                            <option value="top">ऊपर</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Timeline Section (Exact Original Structure) -->
+        <div class="timeline-section">
+            <div class="timeline-top-bar">
+                <h2>टाइमलाइन</h2>
+                <span id="status-display" style="font-size: 13px; color: #d8e0ef;">सक्रिय लाइन: कोई नहीं | समय: 0.0 सेकंड</span>
+            </div>
+
+            <div id="timeline-workspace" tabindex="0" role="region" aria-label="Unified Timeline. On timeline, K, J, L, and Left and Right arrows preview within the selected clip or split segment for cutting. Ctrl plus Left or Right moves between clips or split segments. T or I announces current segment and timestamp. Ctrl plus K plays or pauses the full final project. Ctrl plus T focuses the timeline. Shift plus T adds screen text at current cursor with duration timer. Ctrl plus C copies selected clip and Ctrl plus V pastes at cursor. Shift plus E applies or cycles audio and music effect. Shift plus C toggles live camera recording. Shift plus O adds an overlay video at cursor. Up and Down arrows move between rows. E toggles echo. Right bracket or Alt Up increases echo by 2 percent. Left bracket or Alt Down decreases echo by 2 percent. Shift plus L opens layer selector. Shift plus U opens music selector. Shift plus P adds a photo layer. Shift plus V toggles voice recording. S splits. A left trims. F right trims. D deletes. G merges. M mutes. PageUp and PageDown adjust volume by 2 percent. Plus and Minus change speed. Home and End jump to clip edges. R toggles music loop. Shift plus M merges tracks.">
+                <p id="extra-status" style="margin: 0 0 6px 0; font-size: 13px; color: #9ecbff;">स्पीड: 1.0x | सक्रिय स्तर: 100% | इको: बंद (75%) | दमदार साउंड: बंद | लूप: बंद</p>
+
+                <div class="km-ruler-bar" aria-hidden="true">
+                    <div class="km-ruler-top">
+                        <strong id="playhead-time-label">00:00.0</strong>
+                        <span id="rec-live-badge" style="color:#ff5252; font-weight:bold;"></span>
+                        <strong id="timeline-total-label">कुल: 00:00.0</strong>
+                    </div>
+                    <div class="km-ruler-track">
+                        <div id="km-playhead-needle" class="km-playhead-needle">
+                            <div class="km-playhead-head"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="timeline-rows-container">
+                    <p id="empty-timeline-msg" style="margin: 4px 0; font-size: 13.5px; color: #b8c2d6;">अभी टाइमलाइन खाली है। वीडियो, ओवरले वीडियो, म्यूजिक, लेयर, वॉइस या फोटो जोड़ें — जो पहले जुड़ेगा वह ऊपर रहेगा और बाकी उसके नीचे आते जाएंगे।</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. INSTRUCTIONS & SHORTCUTS NEW PAGE VIEW -->
+    <div id="instructions-page-view" role="main" aria-hidden="true" aria-label="सदरे - वीडियो एडिटर इंस्ट्रक्शन और शॉर्टकट गाइड">
+        <div style="margin-bottom: 14px;">
+            <button id="back-to-editor-btn" class="more-btn">वापस जाएं</button>
+        </div>
+
+        <div class="guide-banner">
+            <h1 id="guide-hi-title" tabindex="-1">सदरे - वीडियो एडिटर</h1>
+            <p>डेवलपर: सदरे आलम</p>
+        </div>
+
+        <h2>इस्तेमाल करने के निर्देश हिंदी में</h2>
+        <p>इस वीडियो एडिटर में आप वीडियो, लाइव कैमरा रिकॉर्डिंग, ओवरले वीडियो, म्यूजिक, फोटो, कर्सर पर टाइमिंग वाला टेक्स्ट और अपनी वॉइस रिकॉर्डिंग को जोड़कर आसानी से एडिट कर सकते हैं। K, J, L और Left/Right Arrow दबाने पर उसी चुनी हुई क्लिप/भाग के अंदर प्रीव्यू और साउंड चलता है ताकि कटिंग आसान रहे, Ctrl + Left/Right से अगली/पिछली क्लिप या कटे हुए भाग पर जा सकते हैं, Ctrl + C और Ctrl + V से किसी भी क्लिप को कॉपी करके कर्सर पर पेस्ट कर सकते हैं, T या I से मौजूदा क्लिप/भाग व समय सुन सकते हैं, और Ctrl + K या Play Final दबाने पर पूरा प्रोजेक्ट एक साथ चलता है।</p>
+
+        <h3>सभी शॉर्टकट कीज़ और उनके काम हिंदी में</h3>
+        <table class="shortcut-table">
+            <thead>
+                <tr>
+                    <th scope="col">शॉर्टकट की</th>
+                    <th scope="col">इससे क्या होता है</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td><span class="key-pill">Ctrl + K</span></td><td>पूरे प्रोजेक्ट का फाइनल प्ले या पॉज़ करता है।</td></tr>
+                <tr><td><span class="key-pill">Ctrl + T</span></td><td>सीधे टाइमलाइन पर फोकस ले जाता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + T</span></td><td>मौजूदा कर्सर की जगह (जैसे 10 सेकंड) से शुरू होने वाला टेक्स्ट टाइप करने और सेकंड टाइमर सेट करने का विकल्प खोलता है।</td></tr>
+                <tr><td><span class="key-pill">Ctrl + C</span></td><td>चुनी हुई किसी भी क्लिप (वीडियो, ओवरले, म्यूज़िक, फोटो, लेयर या वॉइस) को कॉपी करता है।</td></tr>
+                <tr><td><span class="key-pill">Ctrl + V</span></td><td>कॉपी की गई क्लिप को टाइमलाइन पर मौजूद कर्सर की जगह पेस्ट करता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + E</span></td><td>चुनी हुई वीडियो, म्यूज़िक या वॉइस क्लिप पर म्यूज़िक/ऑडियो इफ़ेक्ट (इको व दमदार साउंड) लगाता या बदलता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + C</span></td><td>लाइव कैमरा और माइक से वीडियो रिकॉर्डिंग शुरू या बंद करता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + O</span></td><td>कर्सर की जगह से एक नया ओवरले वीडियो जोड़ता है, जो नीचे वाले वीडियो के ऊपर दिखता है।</td></tr>
+                <tr><td><span class="key-pill">Ctrl + Left Arrow</span> या <span class="key-pill">Ctrl + Right Arrow</span></td><td>एक ही लाइन में पिछली या अगली क्लिप/कटे हुए भाग पर जाता है।</td></tr>
+                <tr><td><span class="key-pill">T</span> या <span class="key-pill">I</span></td><td>बताता है कि आप किस लाइन, किस क्लिप/भाग और कितने सेकंड पर हैं।</td></tr>
+                <tr><td><span class="key-pill">K</span></td><td>चुनी हुई क्लिप/भाग को मौजूद कर्सर की जगह से प्ले या पॉज़ करता है।</td></tr>
+                <tr><td><span class="key-pill">Left Arrow</span> या <span class="key-pill">Right Arrow</span></td><td>चुनी हुई क्लिप के अंदर 1 सेकंड पीछे या आगे जाता है और हल्का प्रीव्यू सुनाता है।</td></tr>
+                <tr><td><span class="key-pill">J</span> या <span class="key-pill">L</span></td><td>चुनी हुई क्लिप के अंदर 5 सेकंड पीछे या 5 सेकंड आगे जाता है।</td></tr>
+                <tr><td><span class="key-pill">Up Arrow</span> या <span class="key-pill">Down Arrow</span></td><td>टाइमलाइन पर ऊपर और नीचे की लाइनों के बीच जाता है।</td></tr>
+                <tr><td><span class="key-pill">S</span></td><td>कर्सर की जगह से चुनी हुई क्लिप को दो हिस्सों में काटता है।</td></tr>
+                <tr><td><span class="key-pill">A</span></td><td>कर्सर के बाईं ओर का हिस्सा काटता है।</td></tr>
+                <tr><td><span class="key-pill">F</span></td><td>कर्सर के दाईं ओर का हिस्सा काटता है।</td></tr>
+                <tr><td><span class="key-pill">D</span></td><td>चुनी हुई क्लिप को डिलीट करता है (बीच से डिलीट करने पर फाइनल प्ले में दोबारा नहीं बजेगा)।</td></tr>
+                <tr><td><span class="key-pill">E</span></td><td>चुनी हुई क्लिप पर इको चालू या बंद करता है।</td></tr>
+                <tr><td><span class="key-pill">]</span> या <span class="key-pill">Alt + Up Arrow</span></td><td>चुनी हुई क्लिप का इको 2% बढ़ाता है।</td></tr>
+                <tr><td><span class="key-pill">[</span> या <span class="key-pill">Alt + Down Arrow</span></td><td>चुनी हुई क्लिप का इको 2% घटाता है।</td></tr>
+                <tr><td><span class="key-pill">G</span></td><td>एक ही लाइन की दो क्लिप्स को आपस में जोड़ता है।</td></tr>
+                <tr><td><span class="key-pill">M</span></td><td>चुनी हुई क्लिप को म्यूट या अनम्यूट करता है।</td></tr>
+                <tr><td><span class="key-pill">PageUp</span> या <span class="key-pill">PageDown</span></td><td>चुनी हुई क्लिप की आवाज या लेयर की चमक 2% बढ़ाता या घटाता है।</td></tr>
+                <tr><td><span class="key-pill">Alt + Left Arrow</span> या <span class="key-pill">Alt + Right Arrow</span></td><td>चुनी हुई क्लिप की जगह आगे या पीछे बदलता है।</td></tr>
+                <tr><td><span class="key-pill">Home</span> या <span class="key-pill">End</span></td><td>क्लिप की शुरुआत या आखिर में जाता है।</td></tr>
+                <tr><td><span class="key-pill">+</span> या <span class="key-pill">-</span> या <span class="key-pill">0</span></td><td>प्लेबैक की स्पीड बढ़ाता, घटाता या सामान्य 1.0x करता है।</td></tr>
+                <tr><td><span class="key-pill">R</span></td><td>म्यूजिक लूप चालू या बंद करता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + L</span></td><td>(हटा दिया गया)</td></tr>
+                <tr><td><span class="key-pill">Shift + U</span></td><td>म्यूजिक जोड़ने के लिए फाइल चुनने का बॉक्स खोलता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + P</span></td><td>फोटो जोड़ने के लिए फाइल चुनने का बॉक्स खोलता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + V</span></td><td>माइक से लाइव वॉइस रिकॉर्डिंग शुरू या बंद करता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + M</span></td><td>सभी लाइनों को फाइनल मर्ज के लिए तैयार करता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + S, A, F, D, G</span></td><td>किया गया पिछला बदलाव वापस करता है।</td></tr>
+                <tr><td><span class="key-pill">Shift + N</span></td><td>पूरा प्रोजेक्ट रीसेट करके नया प्रोजेक्ट शुरू करता है।</td></tr>
+            </tbody>
+        </table>
+
+        <div class="english-guide-divider" lang="en">
+            <div class="guide-banner">
+                <h1>Sadre - Video Editor</h1>
+                <p>Developer: Sadre Alam</p>
+            </div>
+
+            <h2>Instructions and User Guide in English</h2>
+            <p>With Sadre - Video Editor, you can edit videos, live camera recordings, overlay videos, music, photos, cursor-anchored text overlays with duration timers, and live voice recordings. K, J, L, and Left/Right arrows preview within the selected clip/segment for accurate cutting, Ctrl + Left/Right moves between clips or split segments, Ctrl + C and Ctrl + V copy and paste any clip at the cursor, T or I announces the current clip/segment and timestamp, and Ctrl + K or Play Final plays the full project.</p>
+
+            <h3>Keyboard Shortcuts and Functions in English</h3>
+            <table class="shortcut-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Shortcut Key</th>
+                        <th scope="col">What It Does</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><span class="key-pill">Ctrl + K</span></td><td>Play or pause the full final project preview.</td></tr>
+                    <tr><td><span class="key-pill">Ctrl + T</span></td><td>Focus the timeline directly from anywhere.</td></tr>
+                    <tr><td><span class="key-pill">Shift + T</span></td><td>Open screen text input anchored at current cursor time with duration timer in seconds.</td></tr>
+                    <tr><td><span class="key-pill">Ctrl + C</span> / <span class="key-pill">Ctrl + V</span></td><td>Copy selected clip (video, overlay, music, photo, layer, or voice) and paste at cursor.</td></tr>
+                    <tr><td><span class="key-pill">Shift + E</span></td><td>Apply or cycle audio/music effect (Echo + Power Sound) on the selected video, music, or voice clip.</td></tr>
+                    <tr><td><span class="key-pill">Shift + C</span></td><td>Start or stop live camera video recording onto the timeline.</td></tr>
+                    <tr><td><span class="key-pill">Shift + O</span></td><td>Attach an overlay video starting at the current cursor position above lower video layers.</td></tr>
+                    <tr><td><span class="key-pill">Ctrl + Left/Right</span></td><td>Move to previous or next clip/split segment on the active row.</td></tr>
+                    <tr><td><span class="key-pill">T</span> or <span class="key-pill">I</span></td><td>Announce active row, clip/segment index, position inside clip, and total duration.</td></tr>
+                    <tr><td><span class="key-pill">K</span></td><td>Play or pause from the current cursor position within the selected clip/segment.</td></tr>
+                    <tr><td><span class="key-pill">J</span> or <span class="key-pill">L</span> / <span class="key-pill">Left</span> or <span class="key-pill">Right</span></td><td>Jump 5s or step 1s within the selected clip boundaries from current cursor.</td></tr>
+                    <tr><td><span class="key-pill">Shift + V</span></td><td>Start or stop voice recording without re-prompting mic permission once granted.</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div style="margin-top: 16px;">
+            <button id="back-to-editor-bottom-btn" class="more-btn">वापस जाएं</button>
+        </div>
+    </div>
+
+    <script>
+        const LAYERS_100 = [];
+        const natureNames = [
+            "गुलाबी फूलों की बारिश", "लाल गुलाब की पंखुड़ियां", "सूरजमुखी और सुनहरी धूप",
+            "हरी घास और सुबह की ओस", "चेरी ब्लॉसम फूल", "तितलियों का बगीचा",
+            "कमल के फूल और पानी", "बारिश की बूंदें और हरियाली", "वसंत ऋतु के फूल",
+            "सफेद चमेली की खुशबू", "जंगल की सुनहरी किरणें", "गिरती पतझड़ की पत्तियां",
+            "रंग-बिरंगे फूलों की बेल", "सुबह के बाग की रोशनी", "ओस से चमकती पत्तियां",
+            "लैवेंडर फूलों की वादियां", "गेंदे के फूलों का उत्सव", "झरने के पास हरियाली",
+            "फूलों की कोमल हवा", "नीले फूलों की रात", "बांस के पत्तों की छांव",
+            "खिलते फूलों का स्पंदन", "प्राकृतिक हरियाली लहर", "फूलों की सुनहरी वर्षा",
+            "शांत प्रकृति का संगम"
+        ];
+        const pahadiNames = [
+            "बर्फ़ से ढके हिमालय शिखर", "पहाड़ों पर कोहरे की चादर", "पहाड़ी झरना और चट्टानें",
+            "उगता सूरज पहाड़ों के पीछे", "डूबता सूरज पहाड़ी घाटी", "तारों भरी पहाड़ी रात",
+            "हरी पहाड़ियों की सीढ़ियां", "बादलों से घिरी चोटी", "पहाड़ी नदी की कलकल",
+            "देवदार के जंगल और पहाड़", "घाटी में बहती ठंडी हवा", "सुनहरी पहाड़ी शाम",
+            "बर्फ़ीली हवा और कण", "पहाड़ी रास्ता और धुंध", "नीले आसमान में पहाड़",
+            "चांदनी रात में पहाड़", "कोहरे वाली पहाड़ी सड़क", "पहाड़ों की गहरी घाटी",
+            "ऊंचे पहाड़ और बादल", "हिमालय की सुनहरी सुबह", "पहाड़ी झील का प्रतिबिंब",
+            "पत्थरों से गिरता पानी", "पहाड़ी चोटी पर हवा के झोंके", "सर्द पहाड़ों की शांति",
+            "पहाड़ी वादियों का सफर"
+        ];
+        const trendingNames = [
+            "इंस्टा रील नियॉन पल्स", "मोटिवेशनल डार्क गोल्डन", "सिनेमैटिक लाइट बीम",
+            "ट्रेंडिंग ग्लोइंग पार्टिकल्स", "शायरी मूड वॉयलेट ग्लो", "रील बीट वेव्स",
+            "सॉफ्ट बोकेह लाइट्स", "ट्रेंडिंग सनसेट ग्रेडिएंट", "फोकस स्पॉटलाइट रील",
+            "इंस्टा वायरल साइबर वेव", "रॉयल गोल्डन रिंग्स", "मूड स्टोरी एम्बर ग्लो",
+            "ट्रेंडिंग लेज़र रेज़", "सुकून भरी रील लहर", "हाई एनर्जी स्पार्क्स",
+            "इंस्टा एस्थेटिक पेस्टल", "डायनामिक ग्रेडिएंट फ्लो", "शाइनिंग स्टार ट्रेल",
+            "ट्रेंडिंग निऑन ग्रिड", "मोटिवेशनल सनराइज रेज़", "रील ट्रांज़िशन ग्लो",
+            "प्रीमियम सिल्वर मिस्ट", "ट्रेंडिंग फायरफ्लाई डांस", "मूड वाइब्स कॉस्मिक",
+            "इंस्टा ट्रेंडिंग फाइनल ग्लो"
+        ];
+        const moodNames = [
+            "रात का आकाश और चमकते तारे", "धीमी बारिश की बूंदें", "तैरते जुगनू और रोशनी",
+            "समुद्र की नीली लहरें", "तैरते बादलों की धारा", "सुनहरी धूल के कण",
+            "चांद की ठंडी रोशनी", "सतरंगी मूड लाइट्स", "शांत शाम का आसमान",
+            "तैरते बुलबुले और रोशनी", "गहरी रात का सन्नाटा", "सूरज की किरणों का जाल",
+            "कोमल हवा के कण", "सपनों की दुनिया का रंग", "तैरती रोशनी की लहर",
+            "बरसात की शाम का रंग", "तारों की बारिश", "शांत झील की लहरें",
+            "सुनहरी रोशनी का कोहरा", "नीली गहराई का मूड", "चमकते कणों का नृत्य",
+            "सुकून भरा कोना", "रात के तारे और हवा", "प्राकृतिक रोशनी का स्पर्श",
+            "संपूर्ण 100वीं मूड लेयर"
+        ];
+
+        for (let i = 0; i < 100; i++) {
+            const num = i + 1;
+            let category = 'nature';
+            let title = '';
+            if (num <= 25) { category = 'nature'; title = natureNames[i]; }
+            else if (num <= 50) { category = 'pahadi'; title = pahadiNames[i - 25]; }
+            else if (num <= 75) { category = 'trending'; title = trendingNames[i - 50]; }
+            else { category = 'mood'; title = moodNames[i - 75]; }
+            LAYERS_100.push({ id: num, category, name: `लेयर ${num}: ${title}`, seed: num * 37 });
+        }
+
+        // Views & Navigation Elements
+        const frontLauncherView = document.getElementById('front-launcher-view');
+        const frontMainTitle = document.getElementById('front-main-title');
+        const frontNewProjectBtn = document.getElementById('front-new-project-btn');
+        const frontShortcutsBtn = document.getElementById('front-shortcuts-btn');
+        const savedProjectsList = document.getElementById('saved-projects-list');
+
+        const frameSelectView = document.getElementById('frame-select-view');
+        const frameSelectTitle = document.getElementById('frame-select-title');
+        const frameBackBtn = document.getElementById('frame-back-btn');
+        const newProjectNameInput = document.getElementById('new-project-name-input');
+        const chooseLandscapeBtn = document.getElementById('choose-landscape-btn');
+        const choosePortraitBtn = document.getElementById('choose-portrait-btn');
+        const frameNextBtn = document.getElementById('frame-next-btn');
+
+        const mainEditorView = document.getElementById('main-editor-view');
+        const editorProjectHeading = document.getElementById('editor-project-heading');
+        const editorFrameSubtitle = document.getElementById('editor-frame-subtitle');
+        const goFrontPageBtn = document.getElementById('go-front-page-btn');
+        const instructionsPageView = document.getElementById('instructions-page-view');
+        const guideHiTitle = document.getElementById('guide-hi-title');
+        const openInstructionsBtn = document.getElementById('open-instructions-btn');
+        const backToEditorBtn = document.getElementById('back-to-editor-btn');
+        const backToEditorBottomBtn = document.getElementById('back-to-editor-bottom-btn');
+
+        const videoInput = document.getElementById('video-input');
+        const appendVideoInput = document.getElementById('append-video-input');
+        const addOverlayVideoBtn = document.getElementById('add-overlay-video-btn');
+        const overlayVideoInput = document.getElementById('overlay-video-input');
+        const musicInput = document.getElementById('music-input');
+        const appendMusicInput = document.getElementById('append-music-input');
+        const layerDurationInput = document.getElementById('layer-duration-input');
+        const addLayerAtCursorBtn = document.getElementById('add-layer-at-cursor-btn');
+        const addPhotoBtn = document.getElementById('add-photo-btn');
+        const voiceRecBtn = document.getElementById('voice-rec-btn');
+        const cameraRecBtn = document.getElementById('camera-rec-btn');
+        const copyClipBtn = document.getElementById('copy-clip-btn');
+        const pasteClipBtn = document.getElementById('paste-clip-btn');
+        const resetProjectBtn = document.getElementById('reset-project-btn');
+        const focusTimelineBtn = document.getElementById('focus-timeline-btn');
+        const timelineWorkspace = document.getElementById('timeline-workspace');
+        const timelineRowsContainer = document.getElementById('timeline-rows-container');
+
+        const toggleAiCutoutBtn = document.getElementById('toggle-ai-cutout-btn');
+        const aiCutoutStatus = document.getElementById('ai-cutout-status');
+        const quickMusicEffectBtn = document.getElementById('quick-music-effect-btn');
+        const togglePowerSoundBtn = document.getElementById('toggle-power-sound-btn');
+
+        const layerCategorySelect = document.getElementById('layer-category-select');
+        const layer100Select = document.getElementById('layer-100-select');
+        const prevLayerBtn = document.getElementById('prev-layer-btn');
+        const nextLayerBtn = document.getElementById('next-layer-btn');
+        const applyLayerClipBtn = document.getElementById('apply-layer-clip-btn');
+        const customLayerImageInput = document.getElementById('custom-layer-image-input');
+
+        const clipTextInput = document.getElementById('clip-text-input');
+        const textDurationInput = document.getElementById('text-duration-input');
+        const textColorSelect = document.getElementById('text-color-select');
+        const textPosSelect = document.getElementById('text-pos-select');
+        const saveClipTextBtn = document.getElementById('save-clip-text-btn');
+        const clearClipTextBtn = document.getElementById('clear-clip-text-btn');
+
+        const filterSelect = document.getElementById('filter-select');
+        const tintSelect = document.getElementById('tint-select');
+        const soundEffectSelect = document.getElementById('sound-effect-select');
+        const toggleClipEchoBtn = document.getElementById('toggle-clip-echo-btn');
+        const echoIncreaseBtn = document.getElementById('echo-increase-btn');
+        const echoDecreaseBtn = document.getElementById('echo-decrease-btn');
+        const fadeInBtn = document.getElementById('fade-in-btn');
+        const fadeOutBtn = document.getElementById('fade-out-btn');
+        const videoToMp3Btn = document.getElementById('video-to-mp3-btn');
+        const mp3Status = document.getElementById('mp3-status');
+
+        const previewBox = document.getElementById('preview-box');
+        const previewCanvas = document.getElementById('preview-canvas');
+        const previewCtx = previewCanvas.getContext('2d');
+        const videoPlayer = document.getElementById('video-player');
+        const overlayVideoPlayer = document.getElementById('overlay-video-player');
+        const liveCameraVideo = document.getElementById('live-camera-video');
+        const musicPlayer = document.getElementById('music-player');
+        const voicePlayer = document.getElementById('voice-player');
+        const announcer = document.getElementById('sr-announcer');
+        const statusDisplay = document.getElementById('status-display');
+        const extraStatus = document.getElementById('extra-status');
+        const playheadTimeLabel = document.getElementById('playhead-time-label');
+        const recLiveBadge = document.getElementById('rec-live-badge');
+        const kmPlayheadNeedle = document.getElementById('km-playhead-needle');
+        const timelineTotalLabel = document.getElementById('timeline-total-label');
+        const playFinalVideoBtn = document.getElementById('play-final-video-btn');
+        const exportBtn = document.getElementById('export-btn');
+        const exportStatus = document.getElementById('export-status');
+
+        // =====================================================================
+        // LOCAL STORAGE & AUTO-SAVE (SILENT BACKGROUND, NO NVDA SPEECH)
+        // =====================================================================
+        const PROJECTS_STORAGE_KEY = 'sadre_video_editor_projects_store_v1';
+        const MEDIA_DB_NAME = 'sadre_video_editor_media_v1';
+        const MEDIA_STORE_NAME = 'media';
+        function openMediaDatabase() {
+            return new Promise((resolve, reject) => {
+                if (!('indexedDB' in window)) { reject(new Error('IndexedDB unavailable')); return; }
+                const request = indexedDB.open(MEDIA_DB_NAME, 1);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains(MEDIA_STORE_NAME)) db.createObjectStore(MEDIA_STORE_NAME);
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error || new Error('IndexedDB open failed'));
+            });
+        }
+        async function persistProjectMedia(blob, key) {
+            if (!blob || !key) return;
+            const db = await openMediaDatabase();
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(MEDIA_STORE_NAME, 'readwrite');
+                tx.objectStore(MEDIA_STORE_NAME).put(blob, key);
+                tx.oncomplete = resolve;
+                tx.onerror = () => reject(tx.error || new Error('Media save failed'));
+                tx.onabort = () => reject(tx.error || new Error('Media save aborted'));
+            });
+            db.close();
+        }
+        async function restoreProjectMedia(key) {
+            if (!key) return null;
+            const db = await openMediaDatabase();
+            const blob = await new Promise((resolve, reject) => {
+                const tx = db.transaction(MEDIA_STORE_NAME, 'readonly');
+                const req = tx.objectStore(MEDIA_STORE_NAME).get(key);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => reject(req.error || new Error('Media read failed'));
+            });
+            db.close();
+            return blob;
+        }
+        let currentProjectId = null;
+        let currentProjectName = 'मेरा प्रोजेक्ट';
+        let currentFrameOrientation = 'landscape'; // 'landscape' | 'portrait'
+        let currentProjectExported = false;
+        let previousViewBeforeGuide = 'front';
+        let copiedClipData = null;
+
+        function readStoredProjects() {
+            try {
+                const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function writeStoredProjects(list) {
+            try {
+                localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(list));
+            } catch (e) {}
+        }
+
+        function serializeProjectSilently(markExported = false) {
+            if (!currentProjectId) return;
+            if (markExported) currentProjectExported = true;
+
+            const serializedRows = timelineRows.map(r => ({
+                id: r.id,
+                type: r.type,
+                selectedClipIndex: r.selectedClipIndex,
+                clips: r.clips.map(c => ({
+                    id: c.id,
+                    mediaKey: c.mediaKey || null,
+                    type: c.type,
+                    kind: c.kind || null,
+                    layerId: c.layerId || null,
+                    label: c.label,
+                    clipText: c.clipText || '',
+                    textColor: c.textColor || '#ffffff',
+                    textPos: c.textPos || 'center',
+                    offset: typeof c.offset === 'number' ? c.offset : 0,
+                    start: c.start,
+                    end: c.end,
+                    muted: !!c.muted,
+                    volume: typeof c.volume === 'number' ? c.volume : 1.0,
+                    echo: !!c.echo,
+                    echoLevel: typeof c.echoLevel === 'number' ? c.echoLevel : 0.75,
+                    powerSound: !!c.powerSound,
+                    aiCutout: !!c.aiCutout
+                }))
+            }));
+
+            const record = {
+                id: currentProjectId,
+                name: currentProjectName || 'मेरा प्रोजेक्ट',
+                frame: currentFrameOrientation,
+                exported: currentProjectExported,
+                virtualTime: Number(virtualTime.toFixed(2)),
+                currentSpeed,
+                musicLoop,
+                activeFilter,
+                activeTint,
+                soundEffectMode,
+                rows: serializedRows,
+                updatedAt: new Date().toISOString()
+            };
+
+            const list = readStoredProjects();
+            const existingIdx = list.findIndex(item => item.id === currentProjectId);
+            if (existingIdx >= 0) {
+                list[existingIdx] = record;
+            } else {
+                list.unshift(record);
+            }
+            writeStoredProjects(list);
+        }
+
+        function deleteStoredProject(projectId) {
+            const list = readStoredProjects().filter(item => item.id !== projectId);
+            writeStoredProjects(list);
+            if (currentProjectId === projectId) {
+                currentProjectId = null;
+            }
+            renderSavedProjectsList();
+            speak("प्रोजेक्ट लोकल स्टोरेज से डिलीट कर दिया गया है।");
+        }
+
+        function applyFrameDimensions(frameType) {
+            currentFrameOrientation = frameType === 'portrait' ? 'portrait' : 'landscape';
+            if (currentFrameOrientation === 'portrait') {
+                previewBox.classList.add('portrait-mode');
+                previewCanvas.width = 720;
+                previewCanvas.height = 1280;
+                editorFrameSubtitle.textContent = 'डेवलपर: सदरे आलम • पोर्ट्रेट फ्रेम (9:16)';
+            } else {
+                previewBox.classList.remove('portrait-mode');
+                previewCanvas.width = 1280;
+                previewCanvas.height = 720;
+                editorFrameSubtitle.textContent = 'डेवलपर: सदरे आलम • लैंडस्केप फ्रेम (16:9)';
+            }
+        }
+
+        function renderSavedProjectsList() {
+            const list = readStoredProjects();
+            if (list.length === 0) {
+                savedProjectsList.innerHTML = '<p style="font-size:14px; color:#b8c2d6; margin:4px 0;">अभी कोई सेव या एक्सपोर्ट किया गया प्रोजेक्ट नहीं है। ऊपर "न्यू प्रोजेक्ट" दबाएं।</p>';
+                return;
+            }
+
+            savedProjectsList.innerHTML = '';
+            list.forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'project-card';
+
+                const frameLabel = item.frame === 'portrait' ? 'पोर्ट्रेट फ्रेम (9:16)' : 'लैंडस्केप फ्रेम (16:9)';
+                const timeStr = item.updatedAt ? new Date(item.updatedAt).toLocaleString('hi-IN') : '';
+                const exportedHtml = item.exported ? '<span class="exported-tag">एक्सपोर्ट हो चुका है</span>' : '';
+
+                const infoDiv = document.createElement('div');
+                infoDiv.innerHTML = `
+                    <h3>${item.name || 'मेरा प्रोजेक्ट'}</h3>
+                    <div class="project-meta">${frameLabel} • समय: ${Number(item.virtualTime || 0).toFixed(1)}s</div>
+                    <div class="project-meta">${timeStr}</div>
+                    ${exportedHtml}
+                `;
+
+                const btnRow = document.createElement('div');
+                btnRow.className = 'field-row';
+
+                const openBtn = document.createElement('button');
+                openBtn.className = 'more-btn';
+                openBtn.textContent = 'खोलें';
+                openBtn.setAttribute('aria-label', `${item.name} प्रोजेक्ट खोलें`);
+                openBtn.addEventListener('click', () => loadProjectIntoEditor(item));
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'danger-btn';
+                delBtn.textContent = 'लोकल स्टोरेज से डिलीट करें';
+                delBtn.setAttribute('aria-label', `${item.name} लोकल स्टोरेज से डिलीट करें`);
+                delBtn.addEventListener('click', () => deleteStoredProject(item.id));
+
+                btnRow.appendChild(openBtn);
+                btnRow.appendChild(delBtn);
+                card.appendChild(infoDiv);
+                card.appendChild(btnRow);
+                savedProjectsList.appendChild(card);
+            });
+        }
+
+        function showScreenView(viewName) {
+            frontLauncherView.style.display = viewName === 'front' ? 'block' : 'none';
+            frontLauncherView.setAttribute('aria-hidden', viewName === 'front' ? 'false' : 'true');
+
+            frameSelectView.style.display = viewName === 'frame' ? 'block' : 'none';
+            frameSelectView.setAttribute('aria-hidden', viewName === 'frame' ? 'false' : 'true');
+
+            mainEditorView.style.display = viewName === 'editor' ? 'block' : 'none';
+            mainEditorView.setAttribute('aria-hidden', viewName === 'editor' ? 'false' : 'true');
+
+            instructionsPageView.style.display = viewName === 'guide' ? 'block' : 'none';
+            instructionsPageView.setAttribute('aria-hidden', viewName === 'guide' ? 'false' : 'true');
+        }
+
+        async function loadProjectIntoEditor(record) {
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            currentProjectId = record.id;
+            currentProjectName = record.name || 'मेरा प्रोजेक्ट';
+            currentProjectExported = !!record.exported;
+            applyFrameDimensions(record.frame || 'landscape');
+
+            editorProjectHeading.textContent = `${currentProjectName} — सदरे - वीडियो एडिटर`;
+            virtualTime = Number(record.virtualTime) || 0;
+            currentSpeed = Number(record.currentSpeed) || 1.0;
+            musicLoop = !!record.musicLoop;
+            activeFilter = record.activeFilter || 'none';
+            activeTint = record.activeTint || 'none';
+            soundEffectMode = record.soundEffectMode || 'motivational';
+
+            timelineRows = Array.isArray(record.rows) ? record.rows.map(r => ({
+                id: r.id,
+                type: r.type,
+                selectedClipIndex: r.selectedClipIndex || 0,
+                clips: Array.isArray(r.clips) ? r.clips.map(c => ({ ...c })) : []
+            })) : [];
+            // Restore the original media bytes; blob URLs from an earlier browser session are invalid.
+            try {
+                for (const row of timelineRows) {
+                    for (const clip of row.clips) {
+                        if (clip.mediaKey) {
+                            const blob = await restoreProjectMedia(clip.mediaKey);
+                            if (blob) {
+                                clip.srcUrl = URL.createObjectURL(blob);
+                                if (clip.type === 'photo') {
+                                    const img = new Image();
+                                    img.src = clip.srcUrl;
+                                    await new Promise(resolve => { img.onload = resolve; img.onerror = resolve; });
+                                    clip.img = img;
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                speak('कुछ मीडिया फाइलें वापस नहीं मिल सकीं।');
+            }
+            activeRowIndex = 0;
+            rowHistory = [];
+
+            showScreenView('editor');
+            renderTimelineUI();
+            timelineWorkspace.focus();
+            speak(`${currentProjectName} खुल गया है।`);
+        }
+
+        // Front Screen & Frame Screen Navigation
+        frontNewProjectBtn.addEventListener('click', () => {
+            newProjectNameInput.value = `प्रोजेक्ट ${readStoredProjects().length + 1}`;
+            selectFrameOption('landscape', false);
+            showScreenView('frame');
+            frameSelectTitle.focus();
+            speak("वीडियो फ्रेम चुनें: लैंडस्केप फ्रेम या पोर्ट्रेट फ्रेम।");
+        });
+
+        function selectFrameOption(type, announceChoice = true) {
+            currentFrameOrientation = type === 'portrait' ? 'portrait' : 'landscape';
+            const isLand = currentFrameOrientation === 'landscape';
+            chooseLandscapeBtn.classList.toggle('selected-frame', isLand);
+            chooseLandscapeBtn.setAttribute('aria-checked', String(isLand));
+            choosePortraitBtn.classList.toggle('selected-frame', !isLand);
+            choosePortraitBtn.setAttribute('aria-checked', String(!isLand));
+            if (announceChoice) {
+                speak(isLand ? "लैंडस्केप फ्रेम चुना गया।" : "पोर्ट्रेट फ्रेम चुना गया।");
+            }
+        }
+
+        chooseLandscapeBtn.addEventListener('click', () => selectFrameOption('landscape', true));
+        choosePortraitBtn.addEventListener('click', () => selectFrameOption('portrait', true));
+
+        frameBackBtn.addEventListener('click', () => {
+            renderSavedProjectsList();
+            showScreenView('front');
+            frontMainTitle.focus();
+        });
+
+        frameNextBtn.addEventListener('click', () => {
+            currentProjectId = 'proj_' + Date.now();
+            currentProjectName = (newProjectNameInput.value || 'मेरा प्रोजेक्ट').trim() || 'मेरा प्रोजेक्ट';
+            currentProjectExported = false;
+            resetProjectStateForNewStart();
+            applyFrameDimensions(currentFrameOrientation);
+            editorProjectHeading.textContent = `${currentProjectName} — सदरे - वीडियो एडिटर`;
+            serializeProjectSilently(false);
+            showScreenView('editor');
+            timelineWorkspace.focus();
+            speak(`${currentProjectName} तैयार है।`);
+        });
+
+        goFrontPageBtn.addEventListener('click', () => {
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+            if (isLiveCameraRecording) stopLiveCameraRecording();
+            serializeProjectSilently(false);
+            renderSavedProjectsList();
+            showScreenView('front');
+            frontMainTitle.focus();
+            speak("फ्रंट पेज पर आ गए हैं।");
+        });
+
+        // Auto-save silently on browser close / Alt + F4 / page hide
+        window.addEventListener('beforeunload', () => {
+            serializeProjectSilently(false);
+        });
+        window.addEventListener('pagehide', () => {
+            serializeProjectSilently(false);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.altKey && e.key === 'F4') {
+                serializeProjectSilently(false);
+            }
+        });
+
+        // Without-green-screen AI Subject & Motion Cutout Engine
+        const cutoutWorkCanvas = document.createElement('canvas');
+        cutoutWorkCanvas.width = 480;
+        cutoutWorkCanvas.height = 270;
+        const cutoutWorkCtx = cutoutWorkCanvas.getContext('2d', { willReadFrequently: true });
+
+        const cutoutMaskCanvas = document.createElement('canvas');
+        cutoutMaskCanvas.width = 480;
+        cutoutMaskCanvas.height = 270;
+        const cutoutMaskCtx = cutoutMaskCanvas.getContext('2d');
+
+        let prevMotionLuma = null;
+        let aiSegmenterInstance = null;
+        let aiSegmenterLoading = false;
+        let aiSegmenterReady = false;
+        let latestSegmentationMask = null;
+        let lastSegmentSendMs = 0;
+
+        async function initBrowserAiSegmenter() {
+            if (aiSegmenterReady) return;
+            if (aiSegmenterLoading) return;
+            aiSegmenterLoading = true;
+            aiCutoutStatus.textContent = 'AI मॉडल लोड हो रहा है...';
+            try {
+                const SegClass = window.SelfieSegmentation || (window.selfieSegmentation && window.selfieSegmentation.SelfieSegmentation);
+                if (typeof SegClass === 'function') {
+                    const seg = new SegClass({
+                        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+                    });
+                    seg.setOptions({ modelSelection: 1 });
+                    seg.onResults((results) => {
+                        if (results && results.segmentationMask) {
+                            latestSegmentationMask = results.segmentationMask;
+                        }
+                    });
+                    aiSegmenterInstance = seg;
+                    aiSegmenterReady = true;
+                    aiCutoutStatus.textContent = 'AI सब्जेक्ट + मूवमेंट कटआउट सक्रिय';
+                    aiSegmenterLoading = false;
+                    return;
+                }
+            } catch (e) {}
+            aiSegmenterLoading = false;
+            aiSegmenterReady = true;
+            aiCutoutStatus.textContent = 'स्मार्ट मूवमेंट सब्जेक्ट कटआउट सक्रिय';
+        }
+
+        function updateAiMaskForSource(sourceEl, nowMs) {
+            if (!sourceEl) return;
+            if (aiSegmenterInstance && nowMs - lastSegmentSendMs > 75) {
+                lastSegmentSendMs = nowMs;
+                try {
+                    aiSegmenterInstance.send({ image: sourceEl }).catch(() => {});
+                } catch (e) {}
+            }
+        }
+
+        function getSourceDimensions(sourceEl) {
+            if (sourceEl.tagName === 'VIDEO') {
+                return { w: sourceEl.videoWidth || 640, h: sourceEl.videoHeight || 360 };
+            }
+            return { w: sourceEl.naturalWidth || sourceEl.width || 640, h: sourceEl.naturalHeight || sourceEl.height || 360 };
+        }
+
+        function drawSubjectCutoutOnCanvas(targetCtx, w, h, sourceEl) {
+            const cw = cutoutWorkCanvas.width;
+            const ch = cutoutWorkCanvas.height;
+            const dims = getSourceDimensions(sourceEl);
+            const aspect = dims.w / Math.max(1, dims.h);
+            let drawW = cw;
+            let drawH = ch;
+            let drawX = 0;
+            let drawY = 0;
+            if (aspect > cw / ch) {
+                drawH = Math.round(cw / aspect);
+                drawY = Math.round((ch - drawH) / 2);
+            } else {
+                drawW = Math.round(ch * aspect);
+                drawX = Math.round((cw - drawW) / 2);
+            }
+
+            cutoutWorkCtx.clearRect(0, 0, cw, ch);
+            cutoutWorkCtx.drawImage(sourceEl, drawX, drawY, drawW, drawH);
+
+            if (latestSegmentationMask) {
+                cutoutMaskCtx.clearRect(0, 0, cw, ch);
+                cutoutMaskCtx.save();
+                cutoutMaskCtx.filter = 'blur(4px)';
+                cutoutMaskCtx.drawImage(latestSegmentationMask, 0, 0, cw, ch);
+                cutoutMaskCtx.globalCompositeOperation = 'source-in';
+                cutoutMaskCtx.drawImage(cutoutWorkCanvas, 0, 0, cw, ch);
+                cutoutMaskCtx.restore();
+                targetCtx.drawImage(cutoutMaskCanvas, 0, 0, w, h);
+                return;
+            }
+
+            const frame = cutoutWorkCtx.getImageData(0, 0, cw, ch);
+            const data = frame.data;
+            const pixelCount = cw * ch;
+
+            if (!prevMotionLuma || prevMotionLuma.length !== pixelCount) {
+                prevMotionLuma = new Float32Array(pixelCount);
+                for (let i = 0, p = 0; i < pixelCount; i++, p += 4) {
+                    prevMotionLuma[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+                }
+            }
+
+            let bgR = 0, bgG = 0, bgB = 0, borderSamples = 0;
+            for (let x = 0; x < cw; x += 6) {
+                const tIdx = x * 4;
+                const bIdx = ((ch - 1) * cw + x) * 4;
+                bgR += data[tIdx] + data[bIdx];
+                bgG += data[tIdx + 1] + data[bIdx + 1];
+                bgB += data[tIdx + 2] + data[bIdx + 2];
+                borderSamples += 2;
+            }
+            for (let y = 0; y < ch; y += 6) {
+                const lIdx = (y * cw) * 4;
+                const rIdx = (y * cw + (cw - 1)) * 4;
+                bgR += data[lIdx] + data[rIdx];
+                bgG += data[lIdx + 1] + data[rIdx + 1];
+                bgB += data[lIdx + 2] + data[rIdx + 2];
+                borderSamples += 2;
+            }
+            bgR /= Math.max(1, borderSamples);
+            bgG /= Math.max(1, borderSamples);
+            bgB /= Math.max(1, borderSamples);
+
+            for (let y = 0; y < ch; y++) {
+                for (let x = 0; x < cw; x++) {
+                    const pIdx = y * cw + x;
+                    const idx = pIdx * 4;
+                    const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+                    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const motionDiff = Math.abs(luma - prevMotionLuma[pIdx]);
+                    prevMotionLuma[pIdx] = prevMotionLuma[pIdx] * 0.65 + luma * 0.35;
+
+                    const colorDist = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+                    const nx = (x - cw * 0.5) / (cw * 0.36);
+                    const ny = (y - ch * 0.52) / (ch * 0.46);
+                    const subjectZone = Math.max(0, 1 - (nx * nx + ny * ny));
+
+                    const isPureGreen = (g > 110 && g > r * 1.22 && g > b * 1.22);
+                    if (isPureGreen) {
+                        data[idx + 3] = 0;
+                        continue;
+                    }
+
+                    const score = motionDiff * 4.8 + colorDist * 1.35 + subjectZone * 155;
+                    if (score > 78) {
+                        const alpha = Math.min(255, Math.max(0, Math.round((score - 65) * 2.1)));
+                        data[idx + 3] = alpha;
+                    } else {
+                        data[idx + 3] = 0;
+                    }
+                }
+            }
+
+            cutoutWorkCtx.putImageData(frame, 0, 0);
+            cutoutMaskCtx.clearRect(0, 0, cw, ch);
+            cutoutMaskCtx.save();
+            cutoutMaskCtx.filter = 'blur(1.5px)';
+            cutoutMaskCtx.drawImage(cutoutWorkCanvas, 0, 0);
+            cutoutMaskCtx.restore();
+            targetCtx.drawImage(cutoutMaskCanvas, 0, 0, w, h);
+        }
+
+        function openInstructionsPage() {
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            if (mainEditorView.style.display === 'block') {
+                previousViewBeforeGuide = 'editor';
+            } else {
+                previousViewBeforeGuide = 'front';
+            }
+
+            showScreenView('guide');
+            window.scrollTo(0, 0);
+
+            guideHiTitle.focus();
+            speak("सदरे - वीडियो एडिटर शॉर्टकट कीज़ और गाइड पेज खुला है। डेवलपर सदरे आलम।");
+        }
+
+        function closeInstructionsPage() {
+            if (previousViewBeforeGuide === 'editor') {
+                showScreenView('editor');
+                window.scrollTo(0, 0);
+                timelineWorkspace.focus();
+                speak("वापस वीडियो एडिटर पर आ गए हैं।");
+            } else {
+                renderSavedProjectsList();
+                showScreenView('front');
+                window.scrollTo(0, 0);
+                frontMainTitle.focus();
+                speak("वापस मुख्य स्क्रीन पर आ गए हैं।");
+            }
+        }
+
+        frontShortcutsBtn.addEventListener('click', openInstructionsPage);
+        openInstructionsBtn.addEventListener('click', openInstructionsPage);
+        backToEditorBtn.addEventListener('click', closeInstructionsPage);
+        backToEditorBottomBtn.addEventListener('click', closeInstructionsPage);
+
+        let timelineRows = [];
+        let activeRowIndex = 0;
+        let rowHistory = [];
+
+        let isPlaying = false;
+        let soloPlaying = false;
+        let isExporting = false;
+        let isConvertingMp3 = false;
+        let scrubTimeout = null;
+        let virtualTime = 0;
+        let currentSpeed = 1.0;
+        let musicLoop = false;
+
+        let selectedLayerId = 1;
+        let activeFilter = 'none';
+        let activeTint = 'none';
+        let soundEffectMode = 'motivational';
+        let audioFadeIn = false;
+        let audioFadeOut = false;
+
+        let currentVideoSrc = null;
+        let currentOverlayVideoSrc = null;
+        let currentMusicSrc = null;
+        let currentVoiceSrc = null;
+
+        videoPlayer.volume = 1.0;
+        overlayVideoPlayer.volume = 1.0;
+        musicPlayer.volume = 1.0;
+        voicePlayer.volume = 1.0;
+
+        let isVoiceRecording = false;
+        let voiceMediaRecorder = null;
+        let persistentMicStream = null;
+        let voiceRecChunks = [];
+        let voiceRecStartPerf = 0;
+
+        // Live Camera Recording state
+        let isLiveCameraRecording = false;
+        let cameraMediaRecorder = null;
+        let liveCameraStream = null;
+        let cameraRecChunks = [];
+        let cameraRecStartPerf = 0;
+
+        let audioCtx = null;
+        let dest = null;
+        let speakerGainNode = null;
+        let recordGainNode = null;
+        let eqFilterNode = null;
+        let powerBoostGainNode = null;
+        let powerHighShelfNode = null;
+        let powerCompressorNode = null;
+        let hallDelay1Node = null;
+        let hallDelay2Node = null;
+        let hallFeedback1Node = null;
+        let hallFeedback2Node = null;
+        let hallConvolverNode = null;
+        let hallEchoWetGainNode = null;
+
+        let videoSourceNode = null;
+        let overlayVideoSourceNode = null;
+        let musicSourceNode = null;
+        let voiceSourceNode = null;
+
+        let videoDryGain = null;
+        let videoEchoSend = null;
+        let overlayDryGain = null;
+        let overlayEchoSend = null;
+        let musicDryGain = null;
+        let musicEchoSend = null;
+        let voiceDryGain = null;
+        let voiceEchoSend = null;
+
+        function stopAllMediaPlayers() {
+            videoPlayer.pause();
+            overlayVideoPlayer.pause();
+            musicPlayer.pause();
+            voicePlayer.pause();
+        }
+
+        function releasePersistentMicStream() {
+            if (persistentMicStream) {
+                persistentMicStream.getTracks().forEach(t => t.stop());
+                persistentMicStream = null;
+            }
+        }
+
+        async function getAuthorizedMicStream() {
+            if (persistentMicStream && persistentMicStream.active) {
+                const hasLiveTrack = persistentMicStream.getAudioTracks().some(t => t.readyState === 'live');
+                if (hasLiveTrack) return persistentMicStream;
+                releasePersistentMicStream();
+            }
+
+            // Capture the microphone naturally; disable processing that can make speech muffled.
+            persistentMicStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false,
+                    channelCount: 1
+                }
+            });
+
+            const micTrack = persistentMicStream.getAudioTracks()[0];
+            if (micTrack && micTrack.applyConstraints) {
+                try {
+                    await micTrack.applyConstraints({
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false,
+                        channelCount: 1
+                    });
+                } catch (_) {
+                    // Some browsers do not support changing these constraints after capture.
+                }
+            }
+            return persistentMicStream;
+        }
+
+        function createBigHallImpulse(ctx, seconds = 2.6, decay = 3.1) {
+            const rate = ctx.sampleRate;
+            const length = Math.max(1, Math.floor(rate * seconds));
+            const impulse = ctx.createBuffer(2, length, rate);
+            for (let ch = 0; ch < 2; ch++) {
+                const data = impulse.getChannelData(ch);
+                for (let i = 0; i < length; i++) {
+                    const n = i / length;
+                    const env = Math.pow(1 - n, decay);
+                    const earlyTap = (i % Math.floor(rate * 0.11) === 0) ? 0.65 : 0.25;
+                    data[i] = ((Math.random() * 2 - 1) * earlyTap + (Math.random() * 2 - 1) * 0.45) * env;
+                }
+            }
+            return impulse;
+        }
+
+        function playToneBeep(freq = 780, durationMs = 120) {
+            return new Promise((resolve) => {
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0.16, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + durationMs / 1000);
+                    setTimeout(() => { ctx.close().catch(() => {}); resolve(); }, durationMs + 15);
+                } catch (e) {
+                    resolve();
+                }
+            });
+        }
+
+        function speak(text, withBeep = false, beepFreq = 660) {
+            if (withBeep) playToneBeep(beepFreq, 70);
+            announcer.textContent = '';
+            setTimeout(() => { announcer.textContent = text; }, 30);
+        }
+
+        function formatClock(sec) {
+            sec = Math.max(0, sec);
+            const m = Math.floor(sec / 60);
+            const s = (sec % 60).toFixed(1).padStart(4, '0');
+            return `${String(m).padStart(2, '0')}:${s}`;
+        }
+
+        function formatTimeHindi(sec) {
+            sec = Math.max(0, sec);
+            const m = Math.floor(sec / 60);
+            const s = (sec % 60).toFixed(1);
+            return `${m} मिनट ${s} सेकंड`;
+        }
+
+        function getRowTotalDuration(row) {
+            if (!row || !row.clips || row.clips.length === 0) return 0;
+            let cursor = 0;
+            let maxEnd = 0;
+            row.clips.forEach(c => {
+                const len = Math.max(0, c.end - c.start);
+                const startOnTimeline = typeof c.offset === 'number' ? c.offset : cursor;
+                const endOnTimeline = startOnTimeline + len;
+                if (endOnTimeline > maxEnd) maxEnd = endOnTimeline;
+                cursor = Math.max(cursor, endOnTimeline);
+            });
+            return maxEnd;
+        }
+
+        function getProjectMaxDuration() {
+            if (timelineRows.length === 0) return 0;
+            return timelineRows.reduce((maxD, r) => Math.max(maxD, getRowTotalDuration(r)), 0);
+        }
+
+        function getClipVirtualStart(row, clipIndex) {
+            if (!row || !row.clips[clipIndex]) return 0;
+            const c = row.clips[clipIndex];
+            if (typeof c.offset === 'number') return c.offset;
+            let offset = 0;
+            for (let i = 0; i < clipIndex; i++) {
+                offset += Math.max(0, row.clips[i].end - row.clips[i].start);
+            }
+            return offset;
+        }
+
+        function getClipVirtualEnd(row, clipIndex) {
+            if (!row || !row.clips[clipIndex]) return 0;
+            const c = row.clips[clipIndex];
+            return getClipVirtualStart(row, clipIndex) + Math.max(0, c.end - c.start);
+        }
+
+        function getActiveClipAtTime(row, vTime) {
+            if (!row || !row.clips || row.clips.length === 0) return null;
+            const total = getRowTotalDuration(row);
+            let t = vTime;
+            if (row.type === 'music' && musicLoop && total > 0) {
+                t = vTime % total;
+            }
+            let sequentialCursor = 0;
+            for (let i = 0; i < row.clips.length; i++) {
+                const c = row.clips[i];
+                const len = Math.max(0, c.end - c.start);
+                const clipStart = typeof c.offset === 'number' ? c.offset : sequentialCursor;
+                const clipEnd = clipStart + len;
+                if (t >= clipStart && t < clipEnd - 0.005) {
+                    const clampedLocal = Math.max(0, Math.min(len, t - clipStart));
+                    return {
+                        index: i,
+                        clip: c,
+                        localOffset: clampedLocal,
+                        mediaTime: c.start + clampedLocal
+                    };
+                }
+                sequentialCursor = clipEnd;
+            }
+            return null;
+        }
+
+        function clampTimeToSelectedClip(row, timeCandidate) {
+            if (!row || !row.clips || row.clips.length === 0) return 0;
+            const idx = Math.max(0, Math.min(row.selectedClipIndex, row.clips.length - 1));
+            row.selectedClipIndex = idx;
+            const cStart = getClipVirtualStart(row, idx);
+            const cEnd = getClipVirtualEnd(row, idx);
+            return Math.max(cStart, Math.min(cEnd, timeCandidate));
+        }
+
+        function loadMediaMetadata(file, isVideo) {
+            return new Promise((resolve) => {
+                const url = URL.createObjectURL(file);
+                const tempMedia = document.createElement(isVideo ? 'video' : 'audio');
+                tempMedia.preload = 'metadata';
+                tempMedia.src = url;
+                tempMedia.onloadedmetadata = () => {
+                    const mediaKey = 'media_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+                    persistProjectMedia(file, mediaKey).catch(() => speak('मीडिया की स्थायी सेविंग नहीं हो सकी।'));
+                    resolve({
+                        url,
+                        mediaKey,
+                        name: file.name,
+                        duration: Number.isFinite(tempMedia.duration) && tempMedia.duration > 0 ? tempMedia.duration : 5
+                    });
+                };
+            });
+        }
+
+        async function handleAddMediaFiles(fileList, mediaType, replaceExisting, attachAtCursor = false) {
+            if (!fileList || fileList.length === 0) return;
+            const isVideo = mediaType === 'video' || mediaType === 'overlay';
+
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            saveSnapshot();
+
+            let row = timelineRows.find(r => r.type === mediaType);
+            if (!row) {
+                timelineRows.push({
+                    id: 'row_' + mediaType + '_' + Date.now(),
+                    type: mediaType,
+                    clips: [],
+                    selectedClipIndex: 0
+                });
+                row = timelineRows[timelineRows.length - 1];
+            } else if (replaceExisting) {
+                row.clips = [];
+                row.selectedClipIndex = 0;
+            }
+
+            const attachedStartOffset = attachAtCursor ? virtualTime : getRowTotalDuration(row);
+            let cursorOffset = attachedStartOffset;
+            const startIdx = row.clips.length;
+
+            for (const file of Array.from(fileList)) {
+                const meta = await loadMediaMetadata(file, isVideo);
+                row.clips.push({
+                    id: Date.now() + Math.random(),
+                    type: mediaType,
+                    srcUrl: meta.url,
+                    mediaKey: meta.mediaKey,
+                    label: meta.name,
+                    offset: cursorOffset,
+                    start: 0,
+                    end: meta.duration,
+                    muted: false,
+                    volume: 1.0,
+                    echo: false,
+                    echoLevel: 0.75,
+                    powerSound: false,
+                    aiCutout: false
+                });
+                cursorOffset += meta.duration;
+            }
+
+            row.selectedClipIndex = startIdx;
+            activeRowIndex = timelineRows.findIndex(r => r.id === row.id);
+            if (attachAtCursor) {
+                virtualTime = attachedStartOffset;
+            } else if (replaceExisting && mediaType === 'video' && timelineRows[0]?.type === 'video') {
+                virtualTime = 0;
+            }
+
+            syncPlayersToVirtualTime(virtualTime, false, null);
+            renderTimelineUI();
+
+            if (mediaType === 'overlay') {
+                speak(`ओवरले वीडियो ${attachedStartOffset.toFixed(1)} सेकंड से जुड़ गया है, कर्सर वहीं सेट है और यह नीचे वाले वीडियो के ऊपर दिखेगा।`, true, 820);
+            } else {
+                const totalDur = getRowTotalDuration(row);
+                speak(mediaType === 'video'
+                    ? `वीडियो जुड़ गया, कुल लंबाई ${formatTimeHindi(totalDur)}`
+                    : `म्यूजिक जुड़ गया, कुल लंबाई ${formatTimeHindi(totalDur)}`, true, 780);
+            }
+        }
+
+        videoInput.addEventListener('change', (e) => handleAddMediaFiles(e.target.files, 'video', true, false));
+        appendVideoInput.addEventListener('change', (e) => handleAddMediaFiles(e.target.files, 'video', false, false));
+
+        addOverlayVideoBtn.addEventListener('click', () => overlayVideoInput.click());
+        overlayVideoInput.addEventListener('change', async (e) => {
+            await handleAddMediaFiles(e.target.files, 'overlay', false, true);
+            overlayVideoInput.value = '';
+            timelineWorkspace.focus();
+        });
+
+        musicInput.addEventListener('change', (e) => handleAddMediaFiles(e.target.files, 'music', true, false));
+        appendMusicInput.addEventListener('change', (e) => handleAddMediaFiles(e.target.files, 'music', false, false));
+
+        // Cursor-anchored Text & Layer Clip (starts exactly at virtualTime and shows for set duration seconds)
+        function addLayerClip(customText = null, customDurationSec = null, anchorAtCursor = false) {
+            const dur = customDurationSec !== null
+                ? Math.max(0.5, Math.min(120, Number(customDurationSec) || 5))
+                : Math.max(1, Math.min(120, Number(layerDurationInput.value) || 5));
+            saveSnapshot();
+            const row = getOrCreateRow('layer');
+            const layerObj = LAYERS_100.find(l => l.id === selectedLayerId) || LAYERS_100[0];
+            const startOffset = anchorAtCursor ? Number(virtualTime.toFixed(2)) : getRowTotalDuration(row);
+
+            const newClip = {
+                id: Date.now() + Math.random(),
+                type: 'layer',
+                kind: customText !== null ? 'text' : 'effect',
+                layerId: customText !== null ? null : layerObj.id,
+                label: customText !== null ? `टेक्स्ट: ${customText}` : layerObj.name,
+                clipText: customText !== null ? customText : clipTextInput.value.trim(),
+                textColor: textColorSelect.value,
+                textPos: textPosSelect.value,
+                offset: startOffset,
+                start: 0,
+                end: dur,
+                muted: false,
+                volume: 1.0,
+                echo: false,
+                echoLevel: 0.75,
+                powerSound: false,
+                aiCutout: false
+            };
+
+            row.clips.push(newClip);
+            row.selectedClipIndex = row.clips.length - 1;
+            activeRowIndex = timelineRows.findIndex(r => r.id === row.id);
+            renderTimelineUI();
+
+            if (customText !== null) {
+                speak(`टेक्स्ट "${customText}" ${startOffset.toFixed(1)} सेकंड से जुड़ गया है और ${dur} सेकंड तक स्क्रीन पर दिखेगा।`, true, 800);
+            } else {
+                speak(`${newClip.label} जुड़ गया है, समय ${dur} सेकंड।`, true, 780);
+            }
+        }
+
+        addLayerAtCursorBtn.addEventListener('click', () => addLayerClip(null, null, true));
+        applyLayerClipBtn.addEventListener('click', () => addLayerClip(null, null, false));
+
+        saveClipTextBtn.addEventListener('click', () => {
+            const txt = clipTextInput.value.trim();
+            if (!txt) {
+                speak("पहले टेक्स्ट लिखें।");
+                clipTextInput.focus();
+                return;
+            }
+            const timerSec = Math.max(0.5, Math.min(120, Number(textDurationInput.value) || 5));
+            addLayerClip(txt, timerSec, true);
+            clipTextInput.value = '';
+            timelineWorkspace.focus();
+        });
+
+        clipTextInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                saveClipTextBtn.click();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                timelineWorkspace.focus();
+            }
+        });
+
+        textDurationInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                saveClipTextBtn.click();
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                timelineWorkspace.focus();
+            }
+        });
+
+        function handlePhotoFiles(fileList) {
+            if (!fileList || fileList.length === 0) return;
+            const dur = Math.max(1, Math.min(120, Number(layerDurationInput.value) || 5));
+            saveSnapshot();
+            const row = getOrCreateRow('photo');
+            const startIdx = row.clips.length;
+            let cursorOffset = getRowTotalDuration(row);
+
+            let loadedCount = 0;
+            const files = Array.from(fileList);
+            files.forEach((file, i) => {
+                const url = URL.createObjectURL(file);
+                const mediaKey = 'media_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+                persistProjectMedia(file, mediaKey).catch(() => speak('फोटो की स्थायी सेविंग नहीं हो सकी।'));
+                const img = new Image();
+                const clipOffset = cursorOffset;
+                cursorOffset += dur;
+                img.onload = () => {
+                    row.clips.push({
+                        id: Date.now() + Math.random() + i,
+                        type: 'photo',
+                        srcUrl: url,
+                        mediaKey,
+                        img,
+                        label: file.name || `फोटो ${startIdx + i + 1}`,
+                        clipText: clipTextInput.value.trim(),
+                        textColor: textColorSelect.value,
+                        textPos: textPosSelect.value,
+                        offset: clipOffset,
+                        start: 0,
+                        end: dur,
+                        muted: false,
+                        volume: 1.0,
+                        echo: false,
+                        echoLevel: 0.75,
+                        powerSound: false,
+                        aiCutout: false
+                    });
+                    loadedCount++;
+                    if (loadedCount === files.length) {
+                        row.selectedClipIndex = startIdx;
+                        activeRowIndex = timelineRows.findIndex(r => r.id === row.id);
+                        renderTimelineUI();
+                        speak(`${files.length} फोटो जुड़ गई है।`, true, 780);
+                    }
+                };
+                img.src = url;
+            });
+        }
+
+        addPhotoBtn.addEventListener('click', () => customLayerImageInput.click());
+        customLayerImageInput.addEventListener('change', (e) => {
+            handlePhotoFiles(e.target.files);
+            customLayerImageInput.value = '';
+            timelineWorkspace.focus();
+        });
+
+        // Copy (Ctrl + C) and Paste at Cursor (Ctrl + V) for ANY clip
+        function copySelectedClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) {
+                speak("कॉपी करने के लिए पहले कोई क्लिप चुनें।");
+                return;
+            }
+            const clip = row.clips[row.selectedClipIndex];
+            copiedClipData = {
+                rowType: row.type,
+                clip: {
+                    ...clip,
+                    img: clip.img || null
+                }
+            };
+            speak(`${clip.label} कॉपी हो गया है। कर्सर जहाँ रखना हो रखकर Ctrl + V दबाएं।`, true, 760);
+        }
+
+        function pasteCopiedClipAtCursor() {
+            if (!copiedClipData || !copiedClipData.clip) {
+                speak("पहले Ctrl + C से कोई क्लिप कॉपी करें।");
+                return;
+            }
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            saveSnapshot();
+            const targetRow = getOrCreateRow(copiedClipData.rowType);
+            const srcClip = copiedClipData.clip;
+            const pasteOffset = Number(virtualTime.toFixed(2));
+            const newClip = {
+                ...srcClip,
+                id: Date.now() + Math.random(),
+                offset: pasteOffset,
+                img: srcClip.img || null
+            };
+
+            targetRow.clips.push(newClip);
+            targetRow.clips.sort((a, b) => (a.offset ?? 0) - (b.offset ?? 0));
+            targetRow.selectedClipIndex = targetRow.clips.findIndex(c => c.id === newClip.id);
+            activeRowIndex = timelineRows.findIndex(r => r.id === targetRow.id);
+
+            syncPlayersToVirtualTime(virtualTime, false, targetRow.type);
+            renderTimelineUI();
+            speak(`${newClip.label} ${pasteOffset.toFixed(1)} सेकंड पर पेस्ट हो गया है।`, true, 820);
+        }
+
+        copyClipBtn.addEventListener('click', copySelectedClip);
+        pasteClipBtn.addEventListener('click', pasteCopiedClipAtCursor);
+
+        // Quick Audio / Music Effect Shortcut (Shift + E)
+        function applyQuickMusicOrAudioEffect() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) {
+                speak("पहले कोई वीडियो, म्यूज़िक या वॉइस क्लिप चुनें।");
+                return;
+            }
+            const clip = row.clips[row.selectedClipIndex];
+            if (!['video', 'overlay', 'music', 'voice'].includes(row.type)) {
+                speak("ऑडियो इफ़ेक्ट वीडियो, म्यूज़िक या वॉइस क्लिप पर लगता है।");
+                return;
+            }
+            saveSnapshot();
+            if (!clip.echo && !clip.powerSound) {
+                clip.echo = true;
+                clip.echoLevel = 0.75;
+                clip.powerSound = true;
+            } else if (clip.echo && clip.powerSound) {
+                clip.powerSound = false;
+                clip.echo = true;
+                clip.echoLevel = 0.85;
+            } else {
+                clip.echo = false;
+                clip.powerSound = false;
+            }
+
+            ensureAudioGraph();
+            updateAudioNodesForCurrentState();
+            renderTimelineUI();
+
+            if (clip.echo && clip.powerSound) {
+                speak(`${clip.label} पर म्यूज़िक इफ़ेक्ट (इको और दमदार साउंड) चालू हो गया है।`, true, 840);
+            } else if (clip.echo) {
+                speak(`${clip.label} पर हल्का इको इफ़ेक्ट चालू है।`, true, 780);
+            } else {
+                speak(`${clip.label} से इफ़ेक्ट हटा दिया गया है।`, true, 520);
+            }
+        }
+
+        quickMusicEffectBtn.addEventListener('click', applyQuickMusicOrAudioEffect);
+
+        // Live Camera + Mic Recording (Shift + C)
+        function stopLiveCameraRecording() {
+            isLiveCameraRecording = false;
+            if (cameraMediaRecorder && cameraMediaRecorder.state !== 'inactive') {
+                cameraMediaRecorder.stop();
+            }
+            if (liveCameraStream) {
+                liveCameraStream.getTracks().forEach(t => t.stop());
+                liveCameraStream = null;
+            }
+            liveCameraVideo.srcObject = null;
+            cameraRecBtn.textContent = 'लाइव कैमरा रिकॉर्डिंग (Shift + C)';
+        }
+
+        async function toggleLiveCameraRecording() {
+            if (!isLiveCameraRecording) {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    speak("इस ब्राउज़र में लाइव कैमरा रिकॉर्डिंग उपलब्ध नहीं है।");
+                    return;
+                }
+                try {
+                    clearTimeout(scrubTimeout);
+                    isPlaying = false;
+                    soloPlaying = false;
+                    stopAllMediaPlayers();
+
+                    liveCameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    liveCameraVideo.srcObject = liveCameraStream;
+                    await liveCameraVideo.play().catch(() => {});
+
+                    cameraRecChunks = [];
+                    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+                        ? 'video/webm;codecs=vp9,opus'
+                        : (MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '');
+                    cameraMediaRecorder = mimeType
+                        ? new MediaRecorder(liveCameraStream, { mimeType })
+                        : new MediaRecorder(liveCameraStream);
+
+                    cameraMediaRecorder.ondataavailable = (e) => {
+                        if (e.data && e.data.size > 0) cameraRecChunks.push(e.data);
+                    };
+
+                    cameraMediaRecorder.onstop = () => {
+                        const recordedDur = Math.max(0.8, Number(((performance.now() - cameraRecStartPerf) / 1000).toFixed(1)));
+                        const blob = new Blob(cameraRecChunks, { type: mimeType || 'video/webm' });
+                        const url = URL.createObjectURL(blob);
+                        const mediaKey = 'media_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+                        persistProjectMedia(blob, mediaKey).catch(() => speak('कैमरा रिकॉर्डिंग स्थायी रूप से सेव नहीं हो सकी।'));
+
+                        saveSnapshot();
+                        const row = getOrCreateRow('video');
+                        const newOffset = getRowTotalDuration(row);
+                        const newClipIdx = row.clips.length;
+                        row.clips.push({
+                            id: Date.now() + Math.random(),
+                            type: 'video',
+                            srcUrl: url,
+                            mediaKey,
+                            label: `कैमरा रिकॉर्डिंग ${newClipIdx + 1}`,
+                            offset: newOffset,
+                            start: 0,
+                            end: recordedDur,
+                            muted: false,
+                            volume: 1.0,
+                            echo: false,
+                            echoLevel: 0.75,
+                            powerSound: false,
+                            aiCutout: false
+                        });
+                        row.selectedClipIndex = newClipIdx;
+                        activeRowIndex = timelineRows.findIndex(r => r.id === row.id);
+                        virtualTime = newOffset;
+                        recLiveBadge.textContent = '';
+
+                        syncPlayersToVirtualTime(virtualTime, false, row.type);
+                        renderTimelineUI();
+                        speak(`लाइव कैमरा वीडियो ${newClipIdx + 1} टाइमलाइन पर जुड़ गया है, लंबाई ${recordedDur} सेकंड।`);
+                    };
+
+                    await playToneBeep(880, 140);
+                    cameraRecStartPerf = performance.now();
+                    cameraMediaRecorder.start();
+                    isLiveCameraRecording = true;
+                    recLiveBadge.textContent = '● कैमरा रिकॉर्डिंग चालू...';
+                    cameraRecBtn.textContent = '■ कैमरा रिकॉर्डिंग रोकें (Shift + C)';
+                    speak("लाइव कैमरा रिकॉर्डिंग शुरू हो गई है।");
+                } catch (err) {
+                    speak("कैमरा या माइक की अनुमति नहीं मिली।");
+                }
+            } else {
+                stopLiveCameraRecording();
+                await playToneBeep(520, 160);
+            }
+        }
+
+        cameraRecBtn.addEventListener('click', toggleLiveCameraRecording);
+
+        async function toggleVoiceRecording() {
+            if (!isVoiceRecording) {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    speak("इस ब्राउज़र में माइक रिकॉर्डिंग उपलब्ध नहीं है।");
+                    return;
+                }
+                try {
+                    clearTimeout(scrubTimeout);
+                    // Keep video/music playback running; capture only the microphone with
+                    // browser echo/noise/automatic-gain processing disabled for a natural voice.
+                    const stream = await getAuthorizedMicStream();
+                    voiceRecChunks = [];
+
+                    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+                        ? 'audio/webm;codecs=opus'
+                        : (MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '');
+                    voiceMediaRecorder = mimeType
+                        ? new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 192000 })
+                        : new MediaRecorder(stream, { audioBitsPerSecond: 192000 });
+
+                    voiceMediaRecorder.ondataavailable = (e) => {
+                        if (e.data && e.data.size > 0) voiceRecChunks.push(e.data);
+                    };
+
+                    voiceMediaRecorder.onstop = () => {
+                        const recordedDur = Math.max(0.5, Number(((performance.now() - voiceRecStartPerf) / 1000).toFixed(1)));
+                        const blob = new Blob(voiceRecChunks, { type: mimeType || 'audio/webm' });
+                        const url = URL.createObjectURL(blob);
+                        const mediaKey = 'media_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+                        persistProjectMedia(blob, mediaKey).catch(() => speak('वॉइस रिकॉर्डिंग स्थायी रूप से सेव नहीं हो सकी।'));
+
+                        saveSnapshot();
+                        const row = getOrCreateRow('voice');
+                        const newOffset = getRowTotalDuration(row);
+                        const newClipIdx = row.clips.length;
+                        const newClipObj = {
+                            id: Date.now() + Math.random(),
+                            type: 'voice',
+                            srcUrl: url,
+                            mediaKey,
+                            label: `वॉइस ${newClipIdx + 1}`,
+                            offset: newOffset,
+                            start: 0,
+                            end: recordedDur,
+                            muted: false,
+                            volume: 1.0,
+                            echo: false,
+                            echoLevel: 0.75,
+                            powerSound: false,
+                            aiCutout: false
+                        };
+                        row.clips.push(newClipObj);
+                        row.selectedClipIndex = newClipIdx;
+                        activeRowIndex = timelineRows.findIndex(r => r.id === row.id);
+                        virtualTime = newOffset;
+                        recLiveBadge.textContent = '';
+
+                        currentVoiceSrc = '';
+                        syncPlayersToVirtualTime(virtualTime, false, row.type);
+
+                        renderTimelineUI();
+                        speak(`वॉइस ${newClipIdx + 1} जुड़ गई है, लंबाई ${recordedDur} सेकंड, कर्सर ${newOffset.toFixed(1)} सेकंड पर है। K दबाकर इसे सुनें।`);
+                    };
+
+                    await playToneBeep(880, 140);
+                    voiceRecStartPerf = performance.now();
+                    voiceMediaRecorder.start();
+                    isVoiceRecording = true;
+                    recLiveBadge.textContent = '● रिकॉर्डिंग चालू...';
+                    renderTimelineUI();
+                } catch (err) {
+                    speak("माइक की अनुमति नहीं मिली।");
+                }
+            } else {
+                isVoiceRecording = false;
+                if (voiceMediaRecorder && voiceMediaRecorder.state !== 'inactive') {
+                    voiceMediaRecorder.stop();
+                }
+                await playToneBeep(520, 160);
+            }
+        }
+
+        voiceRecBtn.addEventListener('click', toggleVoiceRecording);
+
+        toggleAiCutoutBtn.addEventListener('click', async () => {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) {
+                speak("पहले कोई वीडियो या फोटो क्लिप चुनें।");
+                return;
+            }
+            const clip = row.clips[row.selectedClipIndex];
+            if (!['video', 'overlay', 'photo'].includes(row.type)) {
+                speak("AI सब्जेक्ट कटआउट वीडियो या फोटो क्लिप पर काम करता है।");
+                return;
+            }
+            saveSnapshot();
+            clip.aiCutout = !clip.aiCutout;
+            if (clip.aiCutout) {
+                await initBrowserAiSegmenter();
+                if (row.type === 'photo' && clip.img && aiSegmenterInstance) {
+                    try { await aiSegmenterInstance.send({ image: clip.img }); } catch (e) {}
+                }
+            }
+            renderTimelineUI();
+            speak(clip.aiCutout
+                ? `${clip.label} पर बिना ग्रीन स्क्रीन AI सब्जेक्ट कटआउट चालू हो गया है।`
+                : `${clip.label} से AI सब्जेक्ट कटआउट बंद हो गया है।`, true, clip.aiCutout ? 840 : 520);
+        });
+
+        togglePowerSoundBtn.addEventListener('click', () => {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) {
+                speak("पहले कोई क्लिप चुनें।");
+                return;
+            }
+            const clip = row.clips[row.selectedClipIndex];
+            if (!['video', 'overlay', 'music', 'voice'].includes(row.type)) {
+                speak("दमदार साउंड वीडियो, ओवरले, म्यूजिक या वॉइस क्लिप पर लगता है।");
+                return;
+            }
+            saveSnapshot();
+            clip.powerSound = !clip.powerSound;
+            ensureAudioGraph();
+            updateAudioNodesForCurrentState();
+            renderTimelineUI();
+            speak(clip.powerSound
+                ? `${clip.label} की पूरी क्लिप पर दमदार साउंड चालू हो गया है, बिना डबल इको के।`
+                : `${clip.label} से दमदार साउंड बंद हो गया है।`, true, clip.powerSound ? 820 : 520);
+        });
+
+        function populateLayerDropdown(categoryFilter = 'all') {
+            layer100Select.innerHTML = '';
+            const list = categoryFilter === 'all'
+                ? LAYERS_100
+                : LAYERS_100.filter(l => l.category === categoryFilter);
+            list.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id;
+                opt.textContent = item.name;
+                layer100Select.appendChild(opt);
+            });
+            if (list.length > 0) {
+                selectedLayerId = Number(list[0].id);
+                layer100Select.value = selectedLayerId;
+            }
+        }
+        populateLayerDropdown('all');
+
+        layerCategorySelect.addEventListener('change', () => {
+            populateLayerDropdown(layerCategorySelect.value);
+            speak(`कैटेगरी: ${layerCategorySelect.options[layerCategorySelect.selectedIndex].text}`, true, 680);
+        });
+
+        layer100Select.addEventListener('change', () => {
+            selectedLayerId = Number(layer100Select.value);
+            const layerObj = LAYERS_100.find(l => l.id === selectedLayerId);
+            if (layerObj) speak(`${layerObj.name}`, true, 700);
+        });
+
+        function stepLayerSelection(delta) {
+            if (layer100Select.options.length === 0) return;
+            let newIdx = layer100Select.selectedIndex + delta;
+            if (newIdx < 0) newIdx = layer100Select.options.length - 1;
+            if (newIdx >= layer100Select.options.length) newIdx = 0;
+            layer100Select.selectedIndex = newIdx;
+            selectedLayerId = Number(layer100Select.value);
+            const layerObj = LAYERS_100.find(l => l.id === selectedLayerId);
+            if (layerObj) speak(`${layerObj.name}`, true, 710);
+        }
+
+        prevLayerBtn.addEventListener('click', () => stepLayerSelection(-1));
+        nextLayerBtn.addEventListener('click', () => stepLayerSelection(1));
+
+        filterSelect.addEventListener('change', () => {
+            activeFilter = filterSelect.value;
+            serializeProjectSilently(false);
+            speak(`फिल्टर: ${filterSelect.options[filterSelect.selectedIndex].text}`, true, 700);
+        });
+
+        tintSelect.addEventListener('change', () => {
+            activeTint = tintSelect.value;
+            serializeProjectSilently(false);
+            speak(`कलर टोन: ${tintSelect.options[tintSelect.selectedIndex].text}`, true, 700);
+        });
+
+        soundEffectSelect.addEventListener('change', () => {
+            soundEffectMode = soundEffectSelect.value;
+            ensureAudioGraph();
+            applyAudioEffectsGraph();
+            serializeProjectSilently(false);
+            speak(`इको स्टाइल: ${soundEffectSelect.options[soundEffectSelect.selectedIndex].text}`, true, 720);
+        });
+
+        fadeInBtn.addEventListener('click', () => {
+            audioFadeIn = !audioFadeIn;
+            speak(audioFadeIn ? "Fade In चालू" : "Fade In बंद", true, 640);
+        });
+
+        fadeOutBtn.addEventListener('click', () => {
+            audioFadeOut = !audioFadeOut;
+            speak(audioFadeOut ? "Fade Out चालू" : "Fade Out बंद", true, 640);
+        });
+
+        function toggleEchoOnSelectedClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) {
+                speak("पहले कोई क्लिप चुनें।");
+                return;
+            }
+            const clip = row.clips[row.selectedClipIndex];
+            if (!['video', 'overlay', 'music', 'voice'].includes(row.type)) {
+                speak("इको वीडियो, ओवरले, म्यूजिक या वॉइस क्लिप पर लगता है।");
+                return;
+            }
+            saveSnapshot();
+            if (typeof clip.echoLevel !== 'number') clip.echoLevel = 0.75;
+            clip.echo = !clip.echo;
+            ensureAudioGraph();
+            updateAudioNodesForCurrentState();
+            renderTimelineUI();
+            const pct = Math.round(clip.echoLevel * 100);
+            speak(clip.echo ? `${clip.label} पर इको चालू हो गया है, स्तर ${pct} प्रतिशत।` : `${clip.label} से इको बंद हो गया है।`, true, clip.echo ? 840 : 520);
+        }
+
+        // Echo adjusts by 2% (0.02) per press
+        function adjustEchoLevel(delta) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) {
+                speak("पहले कोई क्लिप चुनें।");
+                return;
+            }
+            const clip = row.clips[row.selectedClipIndex];
+            if (!['video', 'overlay', 'music', 'voice'].includes(row.type)) {
+                speak("इको स्तर वीडियो, ओवरले, म्यूजिक या वॉइस क्लिप पर बदलता है।");
+                return;
+            }
+            saveSnapshot();
+            const current = typeof clip.echoLevel === 'number' ? clip.echoLevel : 0.75;
+            const nextLevel = Math.max(0.0, Math.min(1.5, Number((current + delta).toFixed(2))));
+            clip.echoLevel = nextLevel;
+            clip.echo = nextLevel > 0;
+
+            ensureAudioGraph();
+            updateAudioNodesForCurrentState();
+            renderTimelineUI();
+            const pct = Math.round(nextLevel * 100);
+            speak(nextLevel > 0 ? `इको स्तर ${pct} प्रतिशत` : "इको 0 प्रतिशत यानी बंद", true, nextLevel > 0 ? 780 : 480);
+        }
+
+        toggleClipEchoBtn.addEventListener('click', toggleEchoOnSelectedClip);
+        echoIncreaseBtn.addEventListener('click', () => adjustEchoLevel(0.02));
+        echoDecreaseBtn.addEventListener('click', () => adjustEchoLevel(-0.02));
+
+        function updateAudioNodesForCurrentState() {
+            if (!audioCtx || !hallDelay1Node || !hallDelay2Node) return;
+            const videoRow = timelineRows.find(r => r.type === 'video');
+            const overlayRow = timelineRows.find(r => r.type === 'overlay');
+            const musicRow = timelineRows.find(r => r.type === 'music');
+            const voiceRow = timelineRows.find(r => r.type === 'voice');
+
+            const vHit = videoRow ? getActiveClipAtTime(videoRow, virtualTime) : null;
+            const ovHit = overlayRow ? getActiveClipAtTime(overlayRow, virtualTime) : null;
+            const mHit = musicRow ? getActiveClipAtTime(musicRow, virtualTime) : null;
+            const voHit = voiceRow ? getActiveClipAtTime(voiceRow, virtualTime) : null;
+
+            const vStrength = (vHit && vHit.clip.echo && !vHit.clip.muted) ? (vHit.clip.echoLevel ?? 0.75) : 0;
+            const ovStrength = (ovHit && ovHit.clip.echo && !ovHit.clip.muted) ? (ovHit.clip.echoLevel ?? 0.75) : 0;
+            const mStrength = (mHit && mHit.clip.echo && !mHit.clip.muted) ? (mHit.clip.echoLevel ?? 0.75) : 0;
+            const voStrength = (voHit && voHit.clip.echo && !voHit.clip.muted) ? (voHit.clip.echoLevel ?? 0.75) : 0;
+
+            const activePowerSound = !!(
+                (vHit && vHit.clip.powerSound && !vHit.clip.muted) ||
+                (ovHit && ovHit.clip.powerSound && !ovHit.clip.muted) ||
+                (mHit && mHit.clip.powerSound && !mHit.clip.muted) ||
+                (voHit && voHit.clip.powerSound && !voHit.clip.muted)
+            );
+
+            if (powerBoostGainNode && powerHighShelfNode && powerCompressorNode) {
+                powerBoostGainNode.gain.setTargetAtTime(activePowerSound ? 1.55 : 1.0, audioCtx.currentTime, 0.02);
+                powerHighShelfNode.gain.setTargetAtTime(activePowerSound ? 8.5 : 0.0, audioCtx.currentTime, 0.02);
+                powerCompressorNode.threshold.setTargetAtTime(activePowerSound ? -16 : 0, audioCtx.currentTime, 0.02);
+                powerCompressorNode.ratio.setTargetAtTime(activePowerSound ? 4.5 : 1, audioCtx.currentTime, 0.02);
+            }
+
+            if (videoEchoSend) videoEchoSend.gain.setTargetAtTime(vStrength * 1.15, audioCtx.currentTime, 0.02);
+            if (overlayEchoSend) overlayEchoSend.gain.setTargetAtTime(ovStrength * 1.15, audioCtx.currentTime, 0.02);
+            if (musicEchoSend) musicEchoSend.gain.setTargetAtTime(mStrength * 1.05, audioCtx.currentTime, 0.02);
+            if (voiceEchoSend) voiceEchoSend.gain.setTargetAtTime(voStrength * 1.25, audioCtx.currentTime, 0.02);
+
+            const activeStrength = Math.max(vStrength, ovStrength, mStrength, voStrength);
+
+            if (soundEffectMode === 'motivational') {
+                hallDelay1Node.delayTime.setTargetAtTime(0.28, audioCtx.currentTime, 0.02);
+                hallDelay2Node.delayTime.setTargetAtTime(0.46, audioCtx.currentTime, 0.02);
+            } else {
+                hallDelay1Node.delayTime.setTargetAtTime(0.36, audioCtx.currentTime, 0.02);
+                hallDelay2Node.delayTime.setTargetAtTime(0.58, audioCtx.currentTime, 0.02);
+            }
+
+            if (hallFeedback1Node && hallFeedback2Node && hallEchoWetGainNode) {
+                const scaledFeedback1 = Math.min(0.76, activeStrength * 0.62);
+                const scaledFeedback2 = Math.min(0.68, activeStrength * 0.50);
+                const scaledWet = Math.min(1.25, activeStrength * 0.95);
+                hallFeedback1Node.gain.setTargetAtTime(scaledFeedback1, audioCtx.currentTime, 0.02);
+                hallFeedback2Node.gain.setTargetAtTime(scaledFeedback2, audioCtx.currentTime, 0.02);
+                hallEchoWetGainNode.gain.setTargetAtTime(scaledWet, audioCtx.currentTime, 0.02);
+            }
+        }
+
+        function resetProjectStateForNewStart() {
+            isPlaying = false;
+            soloPlaying = false;
+            isExporting = false;
+            isConvertingMp3 = false;
+            isVoiceRecording = false;
+            if (isLiveCameraRecording) stopLiveCameraRecording();
+            releasePersistentMicStream();
+            setSpeakerMonitorEnabled(true);
+            clearTimeout(scrubTimeout);
+            stopAllMediaPlayers();
+
+            videoPlayer.removeAttribute('src');
+            overlayVideoPlayer.removeAttribute('src');
+            musicPlayer.removeAttribute('src');
+            voicePlayer.removeAttribute('src');
+
+            currentVideoSrc = null;
+            currentOverlayVideoSrc = null;
+            currentMusicSrc = null;
+            currentVoiceSrc = null;
+            latestSegmentationMask = null;
+            prevMotionLuma = null;
+
+            timelineRows = [];
+            rowHistory = [];
+            activeRowIndex = 0;
+
+            videoInput.value = '';
+            appendVideoInput.value = '';
+            overlayVideoInput.value = '';
+            musicInput.value = '';
+            appendMusicInput.value = '';
+            clipTextInput.value = '';
+            customLayerImageInput.value = '';
+            activeFilter = 'none';
+            activeTint = 'none';
+            soundEffectMode = 'motivational';
+            audioFadeIn = false;
+            audioFadeOut = false;
+            virtualTime = 0;
+            currentSpeed = 1.0;
+            musicLoop = false;
+            exportStatus.textContent = '';
+            mp3Status.textContent = '';
+            aiCutoutStatus.textContent = 'तैयार';
+            recLiveBadge.textContent = '';
+            updateAudioNodesForCurrentState();
+            renderTimelineUI();
+        }
+
+        function resetEntireProject() {
+            resetProjectStateForNewStart();
+            serializeProjectSilently(false);
+            speak("नया प्रोजेक्ट तैयार है।", true, 440);
+        }
+
+        resetProjectBtn.addEventListener('click', resetEntireProject);
+
+        function focusTimelineDirect() {
+            timelineWorkspace.focus();
+            speak(`टाइमलाइन पर कर्सर ${virtualTime.toFixed(1)} सेकंड पर है।`, true, 740);
+        }
+
+        focusTimelineBtn.addEventListener('click', focusTimelineDirect);
+
+        function getFadeMultiplier() {
+            const totalDur = getProjectMaxDuration();
+            let mult = 1.0;
+            if (audioFadeIn && virtualTime < 3.0) {
+                mult = Math.min(mult, Math.max(0.05, virtualTime / 3.0));
+            }
+            if (audioFadeOut && totalDur > 3.0 && virtualTime > totalDur - 3.0) {
+                mult = Math.min(mult, Math.max(0.05, (totalDur - virtualTime) / 3.0));
+            }
+            return mult;
+        }
+
+        function setPlayerSourceIfNeeded(player, trackKey, srcUrl, targetMediaTime, shouldPlay) {
+            if (!srcUrl) return;
+            const prev = trackKey === 'video' ? currentVideoSrc
+                : (trackKey === 'overlay' ? currentOverlayVideoSrc
+                : (trackKey === 'music' ? currentMusicSrc : currentVoiceSrc));
+
+            if (prev !== srcUrl) {
+                player.src = srcUrl;
+                if (trackKey === 'video') currentVideoSrc = srcUrl;
+                else if (trackKey === 'overlay') currentOverlayVideoSrc = srcUrl;
+                else if (trackKey === 'music') currentMusicSrc = srcUrl;
+                else currentVoiceSrc = srcUrl;
+
+                const onReadySeek = () => {
+                    try {
+                        player.currentTime = Math.max(0, targetMediaTime);
+                    } catch (e) {}
+                    if (shouldPlay && !player.muted) {
+                        const p = player.play();
+                        if (p && typeof p.catch === 'function') p.catch(() => {});
+                    }
+                    player.removeEventListener('loadedmetadata', onReadySeek);
+                };
+                player.addEventListener('loadedmetadata', onReadySeek);
+                return;
+            }
+
+            try {
+                if (Math.abs(player.currentTime - targetMediaTime) > 0.14) {
+                    player.currentTime = Math.max(0, targetMediaTime);
+                }
+            } catch (e) {}
+
+            if (shouldPlay && !player.muted) {
+                if (player.paused) {
+                    const p = player.play();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                }
+            } else if (!shouldPlay) {
+                player.pause();
+            }
+        }
+
+        function syncPlayersToVirtualTime(vTime, shouldPlay, soloRowType = null) {
+            const fadeMult = getFadeMultiplier();
+
+            const configureMediaElement = (rowType, player, srcKey) => {
+                const row = timelineRows.find(r => r.type === rowType);
+                const hit = row ? getActiveClipAtTime(row, vTime) : null;
+                const allowedBySolo = !soloRowType || soloRowType === rowType;
+
+                if (hit && allowedBySolo && hit.clip.srcUrl) {
+                    if (!soloRowType) {
+                        row.selectedClipIndex = hit.index;
+                    }
+                    player.muted = !!hit.clip.muted;
+                    player.volume = Math.max(0, Math.min(1, (hit.clip.volume ?? 1) * fadeMult));
+                    player.playbackRate = currentSpeed;
+                    setPlayerSourceIfNeeded(player, srcKey, hit.clip.srcUrl, hit.mediaTime, shouldPlay && !hit.clip.muted);
+                } else {
+                    player.pause();
+                }
+            };
+
+            configureMediaElement('video', videoPlayer, 'video');
+            configureMediaElement('overlay', overlayVideoPlayer, 'overlay');
+            configureMediaElement('music', musicPlayer, 'music');
+            configureMediaElement('voice', voicePlayer, 'voice');
+
+            timelineRows.forEach(r => {
+                if (r.type === 'layer' || r.type === 'photo') {
+                    const hit = getActiveClipAtTime(r, vTime);
+                    if (hit && !soloRowType) r.selectedClipIndex = hit.index;
+                }
+            });
+
+            updateAudioNodesForCurrentState();
+        }
+
+        function updatePlayheadUIOnly() {
+            const maxDur = getProjectMaxDuration();
+            playheadTimeLabel.textContent = formatClock(virtualTime);
+            timelineTotalLabel.textContent = `कुल: ${formatClock(maxDur)}`;
+            const pct = maxDur > 0 ? Math.min(100, Math.max(0, (virtualTime / maxDur) * 100)) : 0;
+            kmPlayheadNeedle.style.left = `${pct.toFixed(2)}%`;
+
+            const activeRow = timelineRows[activeRowIndex];
+            const rowName = activeRow ? getRowTitleHindi(activeRow.type) : 'कोई नहीं';
+            statusDisplay.textContent = `सक्रिय लाइन: ${rowName} | समय: ${virtualTime.toFixed(1)} सेकंड`;
+
+            const activeClip = activeRow && activeRow.clips[activeRow.selectedClipIndex];
+            const volPct = activeClip ? Math.round((activeClip.volume ?? 1) * 100) : 100;
+            const echoPct = activeClip ? Math.round((activeClip.echoLevel ?? 0.75) * 100) : 75;
+            const echoText = activeClip && activeClip.echo ? `चालू (${echoPct}%)` : `बंद (${echoPct}%)`;
+            const powerText = activeClip && activeClip.powerSound ? 'चालू' : 'बंद';
+            extraStatus.textContent = `स्पीड: ${currentSpeed}x | सक्रिय स्तर: ${volPct}% | इको: ${echoText} | दमदार साउंड: ${powerText} | लूप: ${musicLoop ? 'चालू' : 'बंद'}`;
+        }
+
+        let lastFramePerfTime = performance.now();
+        function advanceVirtualClock(now) {
+            const dt = ((now - lastFramePerfTime) / 1000) * currentSpeed;
+            lastFramePerfTime = now;
+
+            if (isPlaying || soloPlaying) {
+                const activeRow = soloPlaying ? timelineRows[activeRowIndex] : null;
+                const boundDur = soloPlaying
+                    ? (activeRow ? getClipVirtualEnd(activeRow, activeRow.selectedClipIndex) : 0)
+                    : getProjectMaxDuration();
+
+                if (virtualTime < boundDur) {
+                    virtualTime = Math.min(boundDur, virtualTime + dt);
+                    syncPlayersToVirtualTime(virtualTime, true, soloPlaying && activeRow ? activeRow.type : null);
+                    updatePlayheadUIOnly();
+                } else {
+                    isPlaying = false;
+                    soloPlaying = false;
+                    stopAllMediaPlayers();
+                    virtualTime = boundDur;
+                    updateAudioNodesForCurrentState();
+                    renderTimelineUI();
+                    if (!isExporting && !isConvertingMp3) speak("समाप्त हुआ।");
+                }
+            }
+
+            renderCanvasScene(now);
+            requestAnimationFrame(advanceVirtualClock);
+        }
+        requestAnimationFrame(advanceVirtualClock);
+
+        function drawLayerArt(ctx, w, h, layerObj, timeSec) {
+            const id = layerObj.id;
+            const seed = layerObj.seed;
+            const t = timeSec;
+
+            const grad = ctx.createLinearGradient(0, 0, w, h);
+            if (layerObj.category === 'nature') {
+                grad.addColorStop(0, '#133824');
+                grad.addColorStop(0.5, '#265c3a');
+                grad.addColorStop(1, '#3d2538');
+            } else if (layerObj.category === 'pahadi') {
+                grad.addColorStop(0, '#162844');
+                grad.addColorStop(0.55, '#355c7d');
+                grad.addColorStop(1, '#dceefb');
+            } else if (layerObj.category === 'trending') {
+                grad.addColorStop(0, '#1a0b2e');
+                grad.addColorStop(0.5, '#431259');
+                grad.addColorStop(1, '#12263a');
+            } else {
+                grad.addColorStop(0, '#0b1026');
+                grad.addColorStop(0.55, '#1e2749');
+                grad.addColorStop(1, '#2d1e3e');
+            }
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+
+            if (layerObj.category === 'pahadi' || id % 4 === 0) {
+                ctx.fillStyle = 'rgba(18, 28, 45, 0.72)';
+                ctx.beginPath();
+                ctx.moveTo(0, h);
+                ctx.lineTo(0, h * 0.62);
+                ctx.lineTo(w * 0.22, h * 0.36);
+                ctx.lineTo(w * 0.45, h * 0.64);
+                ctx.lineTo(w * 0.72, h * 0.30);
+                ctx.lineTo(w, h * 0.60);
+                ctx.lineTo(w, h);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            const count = 24 + (id % 18);
+            for (let k = 0; k < count; k++) {
+                const px = ((k * 97 + seed * 13 + t * (25 + (id % 35))) % (w + 80)) - 40;
+                const py = ((k * 61 + seed * 19 + t * (30 + (k % 25))) % (h + 80)) - 40;
+                const radius = 5 + ((k + id) % 12);
+
+                if (layerObj.category === 'nature') {
+                    ctx.fillStyle = (k % 2 === 0) ? 'rgba(255, 130, 175, 0.78)' : 'rgba(255, 220, 110, 0.75)';
+                    ctx.beginPath();
+                    ctx.ellipse(px, py, radius * 1.3, radius * 0.75, t + k, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (layerObj.category === 'trending') {
+                    ctx.strokeStyle = 'rgba(0, 235, 255, 0.6)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(px, py, radius + Math.sin(t * 2 + k) * 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else {
+                    ctx.fillStyle = 'rgba(255, 250, 210, 0.78)';
+                    ctx.beginPath();
+                    ctx.arc(px, py, radius * 0.5, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        function drawClipText(ctx, w, h, clip, opacity) {
+            if (!clip.clipText) return;
+            ctx.save();
+            ctx.globalAlpha = opacity;
+            const fontSize = Math.round(h * 0.065);
+            ctx.font = `bold ${fontSize}px Arial, sans-serif`;
+            ctx.fillStyle = clip.textColor || '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,0.92)';
+            ctx.shadowBlur = 8;
+            let yPos = h / 2;
+            if (clip.textPos === 'top') yPos = h * 0.16;
+            else if (clip.textPos === 'bottom') yPos = h * 0.84;
+            ctx.fillText(clip.clipText, w / 2, yPos);
+            ctx.restore();
+        }
+
+        function renderCanvasScene(nowMs) {
+            const w = previewCanvas.width;
+            const h = previewCanvas.height;
+            previewCtx.clearRect(0, 0, w, h);
+
+            if (isLiveCameraRecording && liveCameraVideo.readyState >= 2) {
+                previewCtx.drawImage(liveCameraVideo, 0, 0, w, h);
+                return;
+            }
+
+            previewCtx.save();
+            previewCtx.filter = activeFilter;
+            previewCtx.fillStyle = '#090b10';
+            previewCtx.fillRect(0, 0, w, h);
+
+            const hasBaseVideo = timelineRows.some(r => r.type === 'video');
+            const soloRow = soloPlaying ? timelineRows[activeRowIndex] : null;
+
+            timelineRows.forEach(row => {
+                if (soloPlaying && soloRow && row.id !== soloRow.id) return;
+                const hit = getActiveClipAtTime(row, virtualTime);
+                if (!hit || hit.clip.muted) return;
+                const clip = hit.clip;
+                const vol = clip.volume ?? 1.0;
+
+                if (row.type === 'video' && videoPlayer.readyState >= 2) {
+                    previewCtx.save();
+                    previewCtx.globalAlpha = vol;
+                    if (clip.aiCutout) {
+                        updateAiMaskForSource(videoPlayer, nowMs);
+                        drawSubjectCutoutOnCanvas(previewCtx, w, h, videoPlayer);
+                    } else {
+                        previewCtx.drawImage(videoPlayer, 0, 0, w, h);
+                    }
+                    previewCtx.restore();
+                } else if (row.type === 'overlay' && overlayVideoPlayer.readyState >= 2) {
+                    previewCtx.save();
+                    previewCtx.globalAlpha = vol;
+                    if (clip.aiCutout) {
+                        updateAiMaskForSource(overlayVideoPlayer, nowMs);
+                        drawSubjectCutoutOnCanvas(previewCtx, w, h, overlayVideoPlayer);
+                    } else {
+                        previewCtx.drawImage(overlayVideoPlayer, 0, 0, w, h);
+                    }
+                    previewCtx.restore();
+                } else if (row.type === 'photo' && clip.img) {
+                    previewCtx.save();
+                    previewCtx.globalAlpha = (hasBaseVideo ? 0.88 : 1.0) * vol;
+                    if (clip.aiCutout) {
+                        updateAiMaskForSource(clip.img, nowMs);
+                        drawSubjectCutoutOnCanvas(previewCtx, w, h, clip.img);
+                    } else {
+                        previewCtx.drawImage(clip.img, 0, 0, w, h);
+                    }
+                    previewCtx.restore();
+                    drawClipText(previewCtx, w, h, clip, vol);
+                } else if (row.type === 'layer') {
+                    if (clip.kind === 'effect' && clip.layerId) {
+                        const layerObj = LAYERS_100.find(l => l.id === clip.layerId);
+                        if (layerObj) {
+                            previewCtx.save();
+                            previewCtx.globalAlpha = (hasBaseVideo ? 0.48 : 0.95) * vol;
+                            drawLayerArt(previewCtx, w, h, layerObj, nowMs / 1000);
+                            previewCtx.restore();
+                        }
+                    }
+                    drawClipText(previewCtx, w, h, clip, vol);
+                }
+            });
+
+            previewCtx.restore();
+
+            if (activeTint !== 'none') {
+                previewCtx.fillStyle = activeTint;
+                previewCtx.fillRect(0, 0, w, h);
+            }
+        }
+
+        // K: Play/pause selected clip/segment from current virtualTime within selected clip boundaries
+        function toggleSoloClipPlayPause() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips || row.clips.length === 0) {
+                speak("पहले इस लाइन में कोई क्लिप जोड़ें।");
+                return;
+            }
+            clearTimeout(scrubTimeout);
+            const idx = Math.max(0, Math.min(row.selectedClipIndex, row.clips.length - 1));
+            row.selectedClipIndex = idx;
+
+            if (soloPlaying) {
+                soloPlaying = false;
+                stopAllMediaPlayers();
+                const cStart = getClipVirtualStart(row, idx);
+                const posInClip = Math.max(0, virtualTime - cStart);
+                renderTimelineUI();
+                speak(`${getRowTitleHindi(row.type)} भाग ${idx + 1} पॉज़, ${posInClip.toFixed(1)} सेकंड पर`);
+            } else {
+                isPlaying = false;
+                const cStart = getClipVirtualStart(row, idx);
+                const cEnd = getClipVirtualEnd(row, idx);
+                if (virtualTime < cStart - 0.02 || virtualTime >= cEnd - 0.05) {
+                    virtualTime = cStart;
+                }
+                ensureAudioGraph();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                soloPlaying = true;
+                syncPlayersToVirtualTime(virtualTime, true, row.type);
+                renderTimelineUI();
+                const posInClip = Math.max(0, virtualTime - cStart);
+                speak(`भाग ${idx + 1}, ${posInClip.toFixed(1)} सेकंड से प्ले`);
+            }
+        }
+
+        // Ctrl + K: Full project final play / pause toggle
+        async function toggleFullFinalPlayPause() {
+            const maxDur = getProjectMaxDuration();
+            if (maxDur <= 0) {
+                exportStatus.textContent = "";
+                speak("पहले टाइमलाइन में कुछ जोड़ें।");
+                return;
+            }
+            clearTimeout(scrubTimeout);
+            soloPlaying = false;
+
+            if (isPlaying) {
+                isPlaying = false;
+                stopAllMediaPlayers();
+                exportStatus.textContent = "पॉज़";
+                speak(`फाइनल प्ले पॉज़, समय ${virtualTime.toFixed(1)} सेकंड`, true, 540);
+            } else {
+                isExporting = false;
+                isConvertingMp3 = false;
+                ensureAudioGraph();
+                if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+                setSpeakerMonitorEnabled(true);
+                if (virtualTime >= maxDur - 0.1) virtualTime = 0;
+                isPlaying = true;
+                syncPlayersToVirtualTime(virtualTime, true, null);
+                renderTimelineUI();
+                exportStatus.textContent = "फाइनल प्ले चल रहा है...";
+                speak("पूरा फाइनल प्ले शुरू हो गया है।", true, 780);
+            }
+        }
+
+        // Left / Right Arrow: 1s step strictly inside selected clip boundaries from current cursor
+        function stepOneSecondAndPreviewPauseSolo(deltaSeconds) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips || row.clips.length === 0) return;
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            const cStart = getClipVirtualStart(row, row.selectedClipIndex);
+            const cEnd = getClipVirtualEnd(row, row.selectedClipIndex);
+            virtualTime = clampTimeToSelectedClip(row, virtualTime + deltaSeconds);
+            const posInClip = Math.max(0, virtualTime - cStart);
+            const clipLen = Math.max(0, cEnd - cStart);
+
+            syncPlayersToVirtualTime(virtualTime, true, row.type);
+            renderTimelineUI();
+            speak(`भाग ${row.selectedClipIndex + 1}, ${posInClip.toFixed(1)} सेकंड में से ${clipLen.toFixed(1)} सेकंड`);
+
+            scrubTimeout = setTimeout(() => {
+                soloPlaying = false;
+                stopAllMediaPlayers();
+                renderTimelineUI();
+            }, 900);
+        }
+
+        // J / L: 5s jump strictly inside selected clip boundaries from current cursor
+        function jumpFiveSecondsSolo(deltaSeconds) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips || row.clips.length === 0) return;
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+
+            const cStart = getClipVirtualStart(row, row.selectedClipIndex);
+            const cEnd = getClipVirtualEnd(row, row.selectedClipIndex);
+            virtualTime = clampTimeToSelectedClip(row, virtualTime + deltaSeconds);
+            const posInClip = Math.max(0, virtualTime - cStart);
+            const clipLen = Math.max(0, cEnd - cStart);
+
+            soloPlaying = true;
+            syncPlayersToVirtualTime(virtualTime, true, row.type);
+            renderTimelineUI();
+            speak(`भाग ${row.selectedClipIndex + 1}, ${posInClip.toFixed(1)} सेकंड में से ${clipLen.toFixed(1)} सेकंड`);
+        }
+
+        // Ctrl + Left / Right: Jump between clips / split segments on active row
+        function selectAdjacentClipOnRow(delta) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || row.clips.length === 0) return;
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            const nextIdx = row.selectedClipIndex + delta;
+            if (nextIdx < 0) {
+                speak("यह पहला भाग है, इसके पीछे कोई क्लिप नहीं है।", true, 480);
+                return;
+            }
+            if (nextIdx >= row.clips.length) {
+                speak("यह आखिरी भाग है, इसके आगे कोई क्लिप नहीं है।", true, 480);
+                return;
+            }
+
+            row.selectedClipIndex = nextIdx;
+            virtualTime = getClipVirtualStart(row, nextIdx);
+            const clip = row.clips[nextIdx];
+            const clipLen = Math.max(0, clip.end - clip.start);
+
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            speak(`${clip.label}, भाग ${nextIdx + 1} में से ${row.clips.length}, लंबाई ${clipLen.toFixed(1)} सेकंड, शुरू ${virtualTime.toFixed(1)} सेकंड पर।`, true, 720);
+        }
+
+        function stepActiveRow(delta) {
+            if (timelineRows.length === 0) {
+                speak("टाइमलाइन अभी खाली है।");
+                return;
+            }
+            soloPlaying = false;
+            isPlaying = false;
+            stopAllMediaPlayers();
+
+            activeRowIndex = Math.max(0, Math.min(timelineRows.length - 1, activeRowIndex + delta));
+            const row = timelineRows[activeRowIndex];
+            const hit = getActiveClipAtTime(row, virtualTime);
+            if (hit) {
+                row.selectedClipIndex = hit.index;
+            } else if (row.clips.length > 0) {
+                virtualTime = getClipVirtualStart(row, row.selectedClipIndex);
+            }
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            const clip = row.clips[row.selectedClipIndex];
+            const cLabel = clip ? clip.label : '';
+            speak(`${getRowTitleHindi(row.type)}, भाग ${row.selectedClipIndex + 1} में से ${row.clips.length}, समय ${virtualTime.toFixed(1)} सेकंड, ${cLabel}`, true, 680);
+        }
+
+        function changeSpeed(delta) {
+            currentSpeed = Math.max(0.25, Math.min(3.0, Number((currentSpeed + delta).toFixed(2))));
+            videoPlayer.playbackRate = currentSpeed;
+            overlayVideoPlayer.playbackRate = currentSpeed;
+            musicPlayer.playbackRate = currentSpeed;
+            voicePlayer.playbackRate = currentSpeed;
+            renderTimelineUI();
+            speak(`स्पीड ${currentSpeed} गुना`);
+        }
+
+        function resetSpeed() {
+            currentSpeed = 1.0;
+            videoPlayer.playbackRate = 1.0;
+            overlayVideoPlayer.playbackRate = 1.0;
+            musicPlayer.playbackRate = 1.0;
+            voicePlayer.playbackRate = 1.0;
+            renderTimelineUI();
+            speak("स्पीड 1.0 गुना");
+        }
+
+        // Volume adjusts by 2% (0.02) per press
+        function adjustActiveClipVolume(delta) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            const clip = row.clips[row.selectedClipIndex];
+            clip.volume = Math.max(0, Math.min(1.0, Number(((clip.volume ?? 1.0) + delta).toFixed(2))));
+            clip.muted = clip.volume === 0;
+            syncPlayersToVirtualTime(virtualTime, isPlaying || soloPlaying, soloPlaying ? row.type : null);
+            renderTimelineUI();
+            speak(`स्तर ${Math.round(clip.volume * 100)} प्रतिशत`, true, 600);
+        }
+
+        function toggleMuteActiveClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            const clip = row.clips[row.selectedClipIndex];
+            clip.muted = !clip.muted;
+            syncPlayersToVirtualTime(virtualTime, isPlaying || soloPlaying, soloPlaying ? row.type : null);
+            renderTimelineUI();
+            speak(clip.muted ? "म्यूट" : "चालू", true, 500);
+        }
+
+        function toggleMusicLoop() {
+            musicLoop = !musicLoop;
+            renderTimelineUI();
+            speak(musicLoop ? "म्यूजिक लूप चालू" : "म्यूजिक लूप बंद", true, 620);
+        }
+
+        // T or I: Announce active row, segment/clip index, position inside clip, and total duration
+        function announceFullInfo() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || row.clips.length === 0) {
+                speak(`टाइमलाइन खाली है, कुल समय ${virtualTime.toFixed(1)} सेकंड।`);
+                return;
+            }
+            const idx = Math.max(0, Math.min(row.selectedClipIndex, row.clips.length - 1));
+            const clip = row.clips[idx];
+            const cStart = getClipVirtualStart(row, idx);
+            const cEnd = getClipVirtualEnd(row, idx);
+            const clipLen = Math.max(0, cEnd - cStart);
+            const posInClip = Math.max(0, Math.min(clipLen, virtualTime - cStart));
+            const totalDur = getRowTotalDuration(row);
+            const echoPct = Math.round((clip.echoLevel ?? 0.75) * 100);
+            const echoStatus = clip.echo ? `इको चालू ${echoPct} प्रतिशत` : `इको बंद ${echoPct} प्रतिशत`;
+            const powerStatus = clip.powerSound ? 'दमदार साउंड चालू' : 'दमदार साउंड बंद';
+            speak(`${getRowTitleHindi(row.type)}, ${clip.label}, भाग ${idx + 1} में से ${row.clips.length}, इस भाग में ${posInClip.toFixed(1)} सेकंड में से ${clipLen.toFixed(1)} सेकंड पर, लाइन लंबाई ${totalDur.toFixed(1)} सेकंड, ${echoStatus}, ${powerStatus}`);
+        }
+
+        function jumpToClipBoundary(toEnd) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            const idx = row.selectedClipIndex;
+            const startV = getClipVirtualStart(row, idx);
+            const endV = getClipVirtualEnd(row, idx);
+            virtualTime = toEnd ? Math.max(startV, endV - 0.1) : startV;
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            speak(toEnd ? `भाग ${idx + 1} के आखिर में` : `भाग ${idx + 1} की शुरुआत में`);
+        }
+
+        function reorderSelectedClip(direction) {
+            const row = timelineRows[activeRowIndex];
+            if (!row || row.clips.length < 2) return;
+            const idx = row.selectedClipIndex;
+            const targetIdx = idx + direction;
+            if (targetIdx < 0 || targetIdx >= row.clips.length) return;
+            saveSnapshot();
+            const temp = row.clips[idx];
+            row.clips[idx] = row.clips[targetIdx];
+            row.clips[targetIdx] = temp;
+
+            let runningOffset = typeof row.clips[0].offset === 'number' ? row.clips[0].offset : 0;
+            row.clips.forEach((c) => {
+                c.offset = runningOffset;
+                runningOffset += Math.max(0, c.end - c.start);
+            });
+
+            row.selectedClipIndex = targetIdx;
+            virtualTime = getClipVirtualStart(row, targetIdx);
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            speak(`भाग ${targetIdx + 1} पर आ गया`, true, 700);
+        }
+
+        function mergeClipsOnActiveRow() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || row.clips.length < 2) return;
+            const idx = row.selectedClipIndex;
+            const mergeIdx = idx < row.clips.length - 1 ? idx : idx - 1;
+            const first = row.clips[mergeIdx];
+            const second = row.clips[mergeIdx + 1];
+            const mergedOffset = getClipVirtualStart(row, mergeIdx);
+
+            saveSnapshot();
+            if (first.srcUrl && second.srcUrl && first.srcUrl === second.srcUrl) {
+                row.clips.splice(mergeIdx, 2, {
+                    ...first,
+                    id: Date.now(),
+                    offset: mergedOffset,
+                    start: Math.min(first.start, second.start),
+                    end: Math.max(first.end, second.end)
+                });
+            } else {
+                const combinedDur = Math.max(0, first.end - first.start) + Math.max(0, second.end - second.start);
+                row.clips.splice(mergeIdx, 2, {
+                    ...first,
+                    id: Date.now(),
+                    label: `${first.label} + ${second.label}`,
+                    offset: mergedOffset,
+                    start: 0,
+                    end: combinedDur
+                });
+            }
+            row.selectedClipIndex = mergeIdx;
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            speak("मर्ज हो गया", true, 740);
+        }
+
+        function mergeAllTracksReady() {
+            const videoRow = timelineRows.find(r => r.type === 'video');
+            const musicRow = timelineRows.find(r => r.type === 'music');
+            if (videoRow && musicRow && getRowTotalDuration(musicRow) < getRowTotalDuration(videoRow) && !musicLoop) {
+                musicLoop = true;
+            }
+            timelineRows.forEach(r => r.clips.forEach(c => { c.muted = false; }));
+            renderTimelineUI();
+            speak("सभी लाइन्स मर्ज के लिए तैयार हैं।", true, 800);
+        }
+
+        function splitActiveClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            const idx = row.selectedClipIndex;
+            const clip = row.clips[idx];
+            const clipVStart = getClipVirtualStart(row, idx);
+            const offsetInClip = virtualTime - clipVStart;
+            const len = Math.max(0, clip.end - clip.start);
+
+            if (offsetInClip <= 0.15 || offsetInClip >= len - 0.15) {
+                speak("क्लिप या भाग के अंदर कर्सर रखें।");
+                return;
+            }
+            saveSnapshot();
+            const splitPoint = clip.start + offsetInClip;
+            const firstHalf = { ...clip, id: Date.now(), offset: clipVStart, end: splitPoint };
+            const secondHalf = { ...clip, id: Date.now() + 1, offset: clipVStart + offsetInClip, start: splitPoint };
+            row.clips.splice(idx, 1, firstHalf, secondHalf);
+            row.selectedClipIndex = idx + 1;
+            virtualTime = getClipVirtualStart(row, idx + 1);
+            renderTimelineUI();
+            speak(`स्प्लिट हो गया, अब भाग ${idx + 2} में से ${row.clips.length} पर हैं।`, true, 720);
+        }
+
+        function leftTrimActiveClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            const idx = row.selectedClipIndex;
+            const clip = row.clips[idx];
+            const clipVStart = getClipVirtualStart(row, idx);
+            const offsetInClip = virtualTime - clipVStart;
+            const len = Math.max(0, clip.end - clip.start);
+
+            if (offsetInClip <= 0.1 || offsetInClip >= len - 0.1) return;
+            saveSnapshot();
+            clip.start += offsetInClip;
+            virtualTime = clipVStart;
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            speak("लेफ्ट ट्रिम हो गया", true, 640);
+        }
+
+        function rightTrimActiveClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            const idx = row.selectedClipIndex;
+            const clip = row.clips[idx];
+            const clipVStart = getClipVirtualStart(row, idx);
+            const offsetInClip = virtualTime - clipVStart;
+            const len = Math.max(0, clip.end - clip.start);
+
+            if (offsetInClip <= 0.1 || offsetInClip >= len - 0.1) return;
+            saveSnapshot();
+            clip.end = clip.start + offsetInClip;
+            syncPlayersToVirtualTime(virtualTime, false, row.type);
+            renderTimelineUI();
+            speak("राइट ट्रिम हो गया", true, 640);
+        }
+
+        // Delete selected clip/segment cleanly and compact following segments on that row so final play never replays deleted parts
+        function deleteActiveClip() {
+            const row = timelineRows[activeRowIndex];
+            if (!row || !row.clips[row.selectedClipIndex]) return;
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            stopAllMediaPlayers();
+
+            saveSnapshot();
+            const delIdx = row.selectedClipIndex;
+            const deletedClip = row.clips[delIdx];
+            const deletedStart = getClipVirtualStart(row, delIdx);
+            const deletedDur = Math.max(0, deletedClip.end - deletedClip.start);
+
+            row.clips.splice(delIdx, 1);
+
+            // Shift subsequent clips on this row left by deletedDur so no dead gap or stale offset remains
+            for (let i = delIdx; i < row.clips.length; i++) {
+                const c = row.clips[i];
+                if (typeof c.offset === 'number') {
+                    c.offset = Math.max(0, Number((c.offset - deletedDur).toFixed(3)));
+                }
+            }
+
+            if (row.selectedClipIndex >= row.clips.length) {
+                row.selectedClipIndex = Math.max(0, row.clips.length - 1);
+            }
+            cleanupEmptyRows();
+
+            const nextRow = timelineRows[activeRowIndex];
+            if (nextRow && nextRow.clips[nextRow.selectedClipIndex]) {
+                virtualTime = getClipVirtualStart(nextRow, nextRow.selectedClipIndex);
+            } else {
+                virtualTime = Math.max(0, deletedStart);
+            }
+
+            currentVideoSrc = '';
+            currentOverlayVideoSrc = '';
+            currentMusicSrc = '';
+            currentVoiceSrc = '';
+
+            syncPlayersToVirtualTime(virtualTime, false, nextRow?.type || null);
+            renderTimelineUI();
+            speak("डिलीट हो गया", true, 420);
+        }
+
+        function isTypingInFormField(target) {
+            if (!target) return false;
+            const tag = target.tagName ? target.tagName.toLowerCase() : '';
+            return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable;
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (mainEditorView.style.display !== 'block') return;
+
+            if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                toggleFullFinalPlayPause();
+                return;
+            }
+            if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 't') {
+                e.preventDefault();
+                focusTimelineDirect();
+                return;
+            }
+
+            if (instructionsPageView.style.display === 'block') return;
+            if (isTypingInFormField(e.target)) return;
+
+            const key = e.key.toLowerCase();
+
+            // Copy (Ctrl + C) and Paste at cursor (Ctrl + V)
+            if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'c') {
+                e.preventDefault();
+                copySelectedClip();
+                return;
+            }
+            if (e.ctrlKey && !e.shiftKey && !e.altKey && key === 'v') {
+                e.preventDefault();
+                pasteCopiedClipAtCursor();
+                return;
+            }
+
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'home', 'end', 'pageup', 'pagedown'].includes(key)) {
+                e.preventDefault();
+            }
+
+            if (key === 'pageup') { adjustActiveClipVolume(0.02); return; }
+            if (key === 'pagedown') { adjustActiveClipVolume(-0.02); return; }
+
+            if (e.key === ']' || (e.altKey && key === 'arrowup')) {
+                e.preventDefault();
+                adjustEchoLevel(0.02);
+                return;
+            }
+            if (e.key === '[' || (e.altKey && key === 'arrowdown')) {
+                e.preventDefault();
+                adjustEchoLevel(-0.02);
+                return;
+            }
+
+            if (key === 'arrowup') { stepActiveRow(-1); return; }
+            if (key === 'arrowdown') { stepActiveRow(1); return; }
+
+            if (e.altKey && (key === 'arrowright' || key === 'arrowleft')) {
+                reorderSelectedClip(key === 'arrowright' ? 1 : -1);
+                return;
+            }
+            if (e.ctrlKey && !e.shiftKey && (key === 'arrowright' || key === 'arrowleft')) {
+                selectAdjacentClipOnRow(key === 'arrowright' ? 1 : -1);
+                return;
+            }
+
+            if (e.shiftKey) {
+                // Shift + T: Anchor text overlay directly at current virtualTime cursor position
+                if (key === 't') {
+                    e.preventDefault();
+                    isPlaying = false;
+                    soloPlaying = false;
+                    stopAllMediaPlayers();
+                    clipTextInput.focus();
+                    speak(`कर्सर ${virtualTime.toFixed(1)} सेकंड पर है। यहाँ से दिखने वाला टेक्स्ट टाइप करें और सेकंड का समय सेट करें।`, true, 800);
+                    return;
+                }
+                // Shift + E: Quick Music/Audio Effect toggle
+                if (key === 'e') {
+                    e.preventDefault();
+                    applyQuickMusicOrAudioEffect();
+                    return;
+                }
+                // Shift + C: Toggle Live Camera Recording
+                if (key === 'c') {
+                    e.preventDefault();
+                    toggleLiveCameraRecording();
+                    return;
+                }
+                if (key === 'o') {
+                    e.preventDefault();
+                    overlayVideoInput.click();
+                    return;
+                }
+                if (key === 'l') {
+                    e.preventDefault();
+                    layer100Select.focus();
+                    speak("लेयर चुनने का विकल्प खुला है।", true, 760);
+                    return;
+                }
+                if (key === 'u') {
+                    e.preventDefault();
+                    const hasMusic = timelineRows.some(r => r.type === 'music');
+                    if (hasMusic) appendMusicInput.click();
+                    else musicInput.click();
+                    return;
+                }
+                if (key === 'p') {
+                    e.preventDefault();
+                    customLayerImageInput.click();
+                    return;
+                }
+                if (key === 'v') { e.preventDefault(); toggleVoiceRecording(); return; }
+                if (key === 'a' || key === 'f' || key === 's' || key === 'd' || key === 'g') {
+                    undoLastChange();
+                    return;
+                }
+                if (key === 'm') { mergeAllTracksReady(); return; }
+                if (key === 'n') { resetEntireProject(); return; }
+            }
+
+            if (e.key === '+' || e.key === '=') { changeSpeed(0.25); return; }
+            if (e.key === '-' || e.key === '_') { changeSpeed(-0.25); return; }
+            if (e.key === '0') { resetSpeed(); return; }
+
+            switch (key) {
+                case 'k': toggleSoloClipPlayPause(); break;
+                case 'j': jumpFiveSecondsSolo(-5); break;
+                case 'l': jumpFiveSecondsSolo(5); break;
+                case 'arrowleft': stepOneSecondAndPreviewPauseSolo(-1); break;
+                case 'arrowright': stepOneSecondAndPreviewPauseSolo(1); break;
+                case 'e': toggleEchoOnSelectedClip(); break;
+                case 's': splitActiveClip(); break;
+                case 'a': leftTrimActiveClip(); break;
+                case 'f': rightTrimActiveClip(); break;
+                case 'd': deleteActiveClip(); break;
+                case 'g': mergeClipsOnActiveRow(); break;
+                case 'm': toggleMuteActiveClip(); break;
+                case 'i': case 't': announceFullInfo(); break;
+                case 'r': toggleMusicLoop(); break;
+                case 'home': jumpToClipBoundary(false); break;
+                case 'end': jumpToClipBoundary(true); break;
+            }
+        });
+
+        clearClipTextBtn.addEventListener('click', () => deleteActiveClip());
+
+        function getRowTitleHindi(type) {
+            const map = {
+                video: 'वीडियो लाइन',
+                overlay: 'ओवरले वीडियो लाइन',
+                music: 'म्यूजिक लाइन',
+                layer: 'लेयर लाइन',
+                photo: 'फोटो लाइन',
+                voice: 'वॉइस रिकॉर्डिंग लाइन'
+            };
+            return map[type] || type;
+        }
+
+        function saveSnapshot() {
+            const mediaRefs = new Map();
+            timelineRows.forEach(r => {
+                r.clips.forEach(c => {
+                    mediaRefs.set(c.id, { img: c.img || null, srcUrl: c.srcUrl || null });
+                });
+            });
+
+            rowHistory.push(JSON.parse(JSON.stringify(timelineRows.map(r => ({
+                id: r.id,
+                type: r.type,
+                selectedClipIndex: r.selectedClipIndex,
+                clips: r.clips.map(c => ({ ...c, img: undefined }))
+            })))));
+
+            const snap = rowHistory[rowHistory.length - 1];
+            snap.forEach((sr, ri) => {
+                const origRow = timelineRows[ri];
+                sr.clips.forEach((sc, ci) => {
+                    const directRef = mediaRefs.get(sc.id);
+                    const fallbackClip = origRow && origRow.clips[ci];
+                    if (directRef) {
+                        sc.img = directRef.img;
+                        sc.srcUrl = directRef.srcUrl || sc.srcUrl;
+                    } else if (fallbackClip) {
+                        sc.img = fallbackClip.img || null;
+                        sc.srcUrl = fallbackClip.srcUrl || sc.srcUrl;
+                    }
+                });
+            });
+        }
+
+        function undoLastChange() {
+            if (rowHistory.length === 0) {
+                speak("कोई पुराना बदलाव नहीं है।");
+                return;
+            }
+            timelineRows = rowHistory.pop().filter(r => r.clips && r.clips.length > 0);
+            activeRowIndex = Math.max(0, Math.min(activeRowIndex, timelineRows.length - 1));
+            syncPlayersToVirtualTime(virtualTime, false, null);
+            renderTimelineUI();
+            speak("पिछला बदलाव वापस हो गया है।", true, 520);
+        }
+
+        function getOrCreateRow(type) {
+            let idx = timelineRows.findIndex(r => r.type === type);
+            if (idx === -1) {
+                timelineRows.push({
+                    id: 'row_' + type + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+                    type,
+                    clips: [],
+                    selectedClipIndex: 0
+                });
+                idx = timelineRows.length - 1;
+            }
+            activeRowIndex = idx;
+            return timelineRows[idx];
+        }
+
+        function cleanupEmptyRows() {
+            const currentActiveId = timelineRows[activeRowIndex] ? timelineRows[activeRowIndex].id : null;
+            timelineRows = timelineRows.filter(r => r.clips && r.clips.length > 0);
+            if (timelineRows.length === 0) {
+                activeRowIndex = 0;
+            } else if (currentActiveId) {
+                const found = timelineRows.findIndex(r => r.id === currentActiveId);
+                activeRowIndex = found >= 0 ? found : Math.min(activeRowIndex, timelineRows.length - 1);
+            } else {
+                activeRowIndex = Math.max(0, Math.min(activeRowIndex, timelineRows.length - 1));
+            }
+        }
+
+        function renderTimelineUI() {
+            updatePlayheadUIOnly();
+            serializeProjectSilently(false);
+
+            if (timelineRows.length === 0) {
+                timelineRowsContainer.innerHTML = '<p id="empty-timeline-msg" style="margin: 4px 0; font-size: 13.5px; color: #b8c2d6;">अभी टाइमलाइन खाली है। वीडियो, ओवरले वीडियो, म्यूजिक, लेयर, वॉइस या फोटो जोड़ें — जो पहले जुड़ेगा वह ऊपर रहेगा और बाकी उसके नीचे आते जाएंगे।</p>';
+                return;
+            }
+
+            timelineRowsContainer.innerHTML = timelineRows.map((row, rIdx) => {
+                const isRowActive = rIdx === activeRowIndex;
+                let seqCursor = 0;
+                const badgesHtml = row.clips.map((c, cIdx) => {
+                    const dur = Math.max(0, c.end - c.start);
+                    const startSec = typeof c.offset === 'number' ? c.offset : seqCursor;
+                    const endSec = startSec + dur;
+                    seqCursor = Math.max(seqCursor, endSec);
+
+                    const typeClass = row.type === 'music' ? 'music-block'
+                        : (row.type === 'layer' ? 'layer-block'
+                        : (row.type === 'photo' ? 'photo-block'
+                        : (row.type === 'voice' ? 'voice-block'
+                        : (row.type === 'overlay' ? 'overlay-block' : ''))));
+                    const selClass = (isRowActive && cIdx === row.selectedClipIndex) ? 'clip-selected' : '';
+                    const muteClass = c.muted ? 'muted-clip' : '';
+                    const echoClass = c.echo ? 'echo-clip' : '';
+                    const powerClass = c.powerSound ? 'power-clip' : '';
+                    const cutoutClass = c.aiCutout ? 'cutout-clip' : '';
+                    const echoPct = Math.round((c.echoLevel ?? 0.75) * 100);
+                    const tags = [
+                        c.echo ? `इको ${echoPct}%` : '',
+                        c.powerSound ? 'दमदार साउंड' : '',
+                        c.aiCutout ? 'AI कटआउट' : ''
+                    ].filter(Boolean).join(', ');
+                    const tagText = tags ? ` [${tags}]` : '';
+                    return `<span class="clip-badge ${typeClass} ${selClass} ${muteClass} ${echoClass} ${powerClass} ${cutoutClass}">भाग ${cIdx + 1}: ${c.label}${tagText} (${startSec.toFixed(1)}s–${endSec.toFixed(1)}s)</span>`;
+                }).join('');
+
+                return `
+                    <div class="track-box ${isRowActive ? 'track-active' : ''}">
+                        <strong>${rIdx + 1}. ${getRowTitleHindi(row.type)}</strong>
+                        <div class="km-track-rail">${badgesHtml}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function setSpeakerMonitorEnabled(enabled) {
+            if (audioCtx && speakerGainNode) {
+                speakerGainNode.gain.setValueAtTime(enabled ? 1.0 : 0.0, audioCtx.currentTime);
+            }
+        }
+
+        function ensureAudioGraph() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                dest = audioCtx.createMediaStreamDestination();
+                speakerGainNode = audioCtx.createGain();
+                speakerGainNode.gain.value = 1.0;
+
+                recordGainNode = audioCtx.createGain();
+                recordGainNode.gain.value = 1.0;
+
+                eqFilterNode = audioCtx.createBiquadFilter();
+                powerHighShelfNode = audioCtx.createBiquadFilter();
+                powerHighShelfNode.type = 'highshelf';
+                powerHighShelfNode.frequency.value = 2600;
+                powerHighShelfNode.gain.value = 0;
+
+                powerCompressorNode = audioCtx.createDynamicsCompressor();
+                powerCompressorNode.threshold.value = 0;
+                powerCompressorNode.knee.value = 12;
+                powerCompressorNode.ratio.value = 1;
+                powerCompressorNode.attack.value = 0.005;
+                powerCompressorNode.release.value = 0.15;
+
+                powerBoostGainNode = audioCtx.createGain();
+                powerBoostGainNode.gain.value = 1.0;
+
+                hallDelay1Node = audioCtx.createDelay(2.0);
+                hallDelay2Node = audioCtx.createDelay(2.0);
+                hallFeedback1Node = audioCtx.createGain();
+                hallFeedback2Node = audioCtx.createGain();
+                hallConvolverNode = audioCtx.createConvolver();
+                hallConvolverNode.buffer = createBigHallImpulse(audioCtx, 2.6, 3.1);
+                hallEchoWetGainNode = audioCtx.createGain();
+
+                hallDelay1Node.delayTime.value = 0.28;
+                hallDelay2Node.delayTime.value = 0.46;
+                hallFeedback1Node.gain.value = 0.0;
+                hallFeedback2Node.gain.value = 0.0;
+                hallEchoWetGainNode.gain.value = 0.0;
+
+                eqFilterNode.connect(powerHighShelfNode);
+                powerHighShelfNode.connect(powerCompressorNode);
+                powerCompressorNode.connect(powerBoostGainNode);
+                powerBoostGainNode.connect(recordGainNode);
+                powerBoostGainNode.connect(speakerGainNode);
+
+                hallDelay1Node.connect(hallFeedback1Node);
+                hallFeedback1Node.connect(hallDelay1Node);
+                hallDelay1Node.connect(hallEchoWetGainNode);
+
+                hallDelay2Node.connect(hallFeedback2Node);
+                hallFeedback2Node.connect(hallDelay2Node);
+                hallDelay2Node.connect(hallEchoWetGainNode);
+
+                hallConvolverNode.connect(hallEchoWetGainNode);
+
+                hallEchoWetGainNode.connect(recordGainNode);
+                hallEchoWetGainNode.connect(speakerGainNode);
+
+                recordGainNode.connect(dest);
+                speakerGainNode.connect(audioCtx.destination);
+            }
+
+            if (!videoSourceNode) {
+                videoSourceNode = audioCtx.createMediaElementSource(videoPlayer);
+                videoDryGain = audioCtx.createGain();
+                videoEchoSend = audioCtx.createGain();
+                videoEchoSend.gain.value = 0;
+                videoSourceNode.connect(videoDryGain);
+                videoDryGain.connect(eqFilterNode);
+                videoSourceNode.connect(videoEchoSend);
+                videoEchoSend.connect(hallDelay1Node);
+                videoEchoSend.connect(hallDelay2Node);
+                videoEchoSend.connect(hallConvolverNode);
+            }
+            if (!overlayVideoSourceNode) {
+                overlayVideoSourceNode = audioCtx.createMediaElementSource(overlayVideoPlayer);
+                overlayDryGain = audioCtx.createGain();
+                overlayEchoSend = audioCtx.createGain();
+                overlayEchoSend.gain.value = 0;
+                overlayVideoSourceNode.connect(overlayDryGain);
+                overlayDryGain.connect(eqFilterNode);
+                overlayVideoSourceNode.connect(overlayEchoSend);
+                overlayEchoSend.connect(hallDelay1Node);
+                overlayEchoSend.connect(hallDelay2Node);
+                overlayEchoSend.connect(hallConvolverNode);
+            }
+            if (!musicSourceNode) {
+                musicSourceNode = audioCtx.createMediaElementSource(musicPlayer);
+                musicDryGain = audioCtx.createGain();
+                musicEchoSend = audioCtx.createGain();
+                musicEchoSend.gain.value = 0;
+                musicSourceNode.connect(musicDryGain);
+                musicDryGain.connect(eqFilterNode);
+                musicSourceNode.connect(musicEchoSend);
+                musicEchoSend.connect(hallDelay1Node);
+                musicEchoSend.connect(hallDelay2Node);
+                musicEchoSend.connect(hallConvolverNode);
+            }
+            if (!voiceSourceNode) {
+                voiceSourceNode = audioCtx.createMediaElementSource(voicePlayer);
+                voiceDryGain = audioCtx.createGain();
+                voiceEchoSend = audioCtx.createGain();
+                voiceEchoSend.gain.value = 0;
+                voiceSourceNode.connect(voiceDryGain);
+                voiceDryGain.connect(eqFilterNode);
+                voiceSourceNode.connect(voiceEchoSend);
+                voiceEchoSend.connect(hallDelay1Node);
+                voiceEchoSend.connect(hallDelay2Node);
+                voiceEchoSend.connect(hallConvolverNode);
+            }
+
+            applyAudioEffectsGraph();
+            updateAudioNodesForCurrentState();
+        }
+
+        function applyAudioEffectsGraph() {
+            if (!audioCtx || !eqFilterNode) return;
+            if (soundEffectMode === 'motivational') {
+                eqFilterNode.type = 'lowshelf';
+                eqFilterNode.frequency.value = 190;
+                eqFilterNode.gain.value = 8;
+            } else if (soundEffectMode === 'bass') {
+                eqFilterNode.type = 'lowshelf';
+                eqFilterNode.frequency.value = 220;
+                eqFilterNode.gain.value = 12;
+            } else if (soundEffectMode === 'treble') {
+                eqFilterNode.type = 'highshelf';
+                eqFilterNode.frequency.value = 3000;
+                eqFilterNode.gain.value = 10;
+            } else {
+                eqFilterNode.type = 'allpass';
+                eqFilterNode.gain.value = 0;
+            }
+            updateAudioNodesForCurrentState();
+        }
+
+        playFinalVideoBtn.addEventListener('click', async () => {
+            if (getProjectMaxDuration() <= 0) {
+                speak("पहले टाइमलाइन में कुछ जोड़ें।");
+                return;
+            }
+            clearTimeout(scrubTimeout);
+            soloPlaying = false;
+            isExporting = false;
+            isConvertingMp3 = false;
+            ensureAudioGraph();
+            if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+            setSpeakerMonitorEnabled(true);
+
+            virtualTime = 0;
+            isPlaying = true;
+            syncPlayersToVirtualTime(0, true, null);
+            renderTimelineUI();
+            exportStatus.textContent = "फाइनल प्ले चल रहा है...";
+            speak("फाइनल प्रीव्यू शुरू हो गया है।", true, 780);
+        });
+
+        // Encode genuine 16-bit PCM WAV file so WhatsApp and all mobile/desktop players accept and send it cleanly
+        function encodeFloat32ChunksToWavBlob(leftChunks, rightChunks, sampleRate) {
+            const totalSamples = leftChunks.reduce((acc, arr) => acc + arr.length, 0);
+            const numChannels = 2;
+            const bytesPerSample = 2;
+            const blockAlign = numChannels * bytesPerSample;
+            const byteRate = sampleRate * blockAlign;
+            const dataSize = totalSamples * blockAlign;
+            const buffer = new ArrayBuffer(44 + dataSize);
+            const view = new DataView(buffer);
+
+            function writeStr(offset, str) {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(offset + i, str.charCodeAt(i));
+                }
+            }
+
+            writeStr(0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true);
+            writeStr(8, 'WAVE');
+            writeStr(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // PCM
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true);
+            writeStr(36, 'data');
+            view.setUint32(40, dataSize, true);
+
+            let offset = 44;
+            for (let c = 0; c < leftChunks.length; c++) {
+                const L = leftChunks[c];
+                const R = rightChunks[c];
+                for (let i = 0; i < L.length; i++) {
+                    const sL = Math.max(-1, Math.min(1, L[i]));
+                    const sR = Math.max(-1, Math.min(1, R[i]));
+                    view.setInt16(offset, sL < 0 ? sL * 0x8000 : sL * 0x7FFF, true);
+                    view.setInt16(offset + 2, sR < 0 ? sR * 0x8000 : sR * 0x7FFF, true);
+                    offset += 4;
+                }
+            }
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        videoToMp3Btn.addEventListener('click', async () => {
+            const totalDur = getProjectMaxDuration();
+            if (totalDur <= 0 || isExporting || isConvertingMp3) return;
+
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            isConvertingMp3 = true;
+            stopAllMediaPlayers();
+            virtualTime = 0;
+
+            mp3Status.textContent = "WhatsApp ऑडियो (.wav) तैयार हो रहा है...";
+            ensureAudioGraph();
+            if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+            setSpeakerMonitorEnabled(false);
+
+            const leftSamples = [];
+            const rightSamples = [];
+            const captureNode = audioCtx.createScriptProcessor(4096, 2, 2);
+            const silentSink = audioCtx.createGain();
+            silentSink.gain.value = 0;
+
+            captureNode.onaudioprocess = (ev) => {
+                if (!isConvertingMp3) return;
+                leftSamples.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+                rightSamples.push(new Float32Array(ev.inputBuffer.getChannelData(1)));
+            };
+
+            recordGainNode.connect(captureNode);
+            captureNode.connect(silentSink);
+            silentSink.connect(audioCtx.destination);
+
+            syncPlayersToVirtualTime(0, true, null);
+            isPlaying = true;
+
+            const startPerf = performance.now();
+            function monitorWavExport() {
+                if (!isConvertingMp3 || !isPlaying) {
+                    finalizeWav();
+                    return;
+                }
+                const elapsed = ((performance.now() - startPerf) / 1000) * currentSpeed;
+                if (elapsed >= totalDur + 0.15) {
+                    isPlaying = false;
+                    stopAllMediaPlayers();
+                    finalizeWav();
+                    return;
+                }
+                requestAnimationFrame(monitorWavExport);
+            }
+
+            let finalized = false;
+            function finalizeWav() {
+                if (finalized) return;
+                finalized = true;
+                isConvertingMp3 = false;
+                try {
+                    recordGainNode.disconnect(captureNode);
+                    captureNode.disconnect();
+                    silentSink.disconnect();
+                } catch (e) {}
+                setSpeakerMonitorEnabled(true);
+                updateAudioNodesForCurrentState();
+
+                const wavBlob = encodeFloat32ChunksToWavBlob(leftSamples, rightSamples, audioCtx.sampleRate);
+                const url = URL.createObjectURL(wavBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(currentProjectName || 'sadre-edited-audio').replace(/\s+/g, '_')}.wav`;
+                a.click();
+                mp3Status.textContent = "WhatsApp ऑडियो (.wav) डाउनलोड हो गया!";
+                speak("WhatsApp के लिए ऑडियो फ़ाइल सेव हो गई है।", true, 880);
+            }
+
+            requestAnimationFrame(monitorWavExport);
+        });
+
+        exportBtn.addEventListener('click', async () => {
+            const totalExportDur = getProjectMaxDuration();
+            if (totalExportDur <= 0) {
+                speak("एक्सपोर्ट के लिए पहले टाइमलाइन में कुछ जोड़ें।");
+                return;
+            }
+            if (isExporting || isConvertingMp3) return;
+
+            clearTimeout(scrubTimeout);
+            isPlaying = false;
+            soloPlaying = false;
+            isExporting = true;
+            stopAllMediaPlayers();
+            virtualTime = 0;
+
+            exportStatus.textContent = "एक्सपोर्ट हो रहा है...";
+            speak("एक्सपोर्ट शुरू हो गया है।");
+
+            ensureAudioGraph();
+            if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+            setSpeakerMonitorEnabled(false);
+            syncPlayersToVirtualTime(0, true, null);
+
+            const canvasStream = previewCanvas.captureStream(30);
+            const audioTracks = dest ? dest.stream.getAudioTracks() : [];
+            const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
+
+            const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+                ? 'video/webm;codecs=vp9,opus'
+                : 'video/webm';
+            const recorder = new MediaRecorder(combinedStream, { mimeType });
+            const chunks = [];
+
+            recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+            recorder.onstop = () => {
+                isExporting = false;
+                isPlaying = false;
+                stopAllMediaPlayers();
+                setSpeakerMonitorEnabled(true);
+                updateAudioNodesForCurrentState();
+                serializeProjectSilently(true);
+                const blob = new Blob(chunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${(currentProjectName || 'sadre-studio-video').replace(/\s+/g, '_')}.webm`;
+                a.click();
+                exportStatus.textContent = "एक्सपोर्ट पूरा हुआ!";
+                speak("वीडियो सेव हो गया है।", true, 880);
+            };
+
+            recorder.start();
+            isPlaying = true;
+
+            const exportStartTime = performance.now();
+            function monitorExport() {
+                if (!isExporting || !isPlaying) {
+                    if (recorder.state === 'recording') recorder.stop();
+                    return;
+                }
+                const elapsed = ((performance.now() - exportStartTime) / 1000) * currentSpeed;
+                if (elapsed >= totalExportDur + 0.15) {
+                    isPlaying = false;
+                    stopAllMediaPlayers();
+                    if (recorder.state === 'recording') recorder.stop();
+                    return;
+                }
+                requestAnimationFrame(monitorExport);
+            }
+            requestAnimationFrame(monitorExport);
+        });
+
+        // Initial load: Show Front Launcher Screen with Saved/Exported Projects
+        renderSavedProjectsList();
+        showScreenView('front');
+    </script>
+</body>
+</html>

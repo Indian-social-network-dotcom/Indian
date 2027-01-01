@@ -3089,7 +3089,9 @@
                 if (nextStart >= oldEnd - 0.001) next.offset = Math.max(0, nextStart + durationDelta);
             }
 
+            const keepSelectedIndex = row.selectedClipIndex;
             syncPlayersToVirtualTime(virtualTime, isPlaying, row.type);
+            row.selectedClipIndex = keepSelectedIndex;
             renderTimelineUI();
             speak(`स्पीड ${nextSpeed} गुना`);
         }
@@ -3217,14 +3219,14 @@
                     end: Math.max(first.end, second.end)
                 });
             } else {
-                const combinedDur = getClipTimelineDuration(first) + getClipTimelineDuration(second);
+                const combinedTimelineDur = getClipTimelineDuration(first) + getClipTimelineDuration(second);
                 row.clips.splice(mergeIdx, 2, {
                     ...first,
                     id: Date.now(),
                     label: `${first.label} + ${second.label}`,
                     offset: mergedOffset,
                     start: 0,
-                    end: combinedDur
+                    end: combinedTimelineDur * getClipSpeed(first)
                 });
             }
             row.selectedClipIndex = mergeIdx;
@@ -3613,6 +3615,7 @@
                     const cutoutClass = c.aiCutout ? 'cutout-clip' : '';
                     const echoPct = Math.round((c.echoLevel ?? 0.75) * 100);
                     const tags = [
+                        c.speed && getClipSpeed(c) !== 1 ? `स्पीड ${getClipSpeed(c)}x` : '',
                         c.echo ? `इको ${echoPct}%` : '',
                         c.powerSound ? 'दमदार साउंड' : '',
                         c.aiCutout ? 'AI कटआउट' : ''

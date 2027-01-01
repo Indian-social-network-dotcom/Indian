@@ -1086,6 +1086,7 @@
                     end: c.end,
                     muted: !!c.muted,
                     volume: typeof c.volume === 'number' ? c.volume : 1.0,
+                    speed: typeof c.speed === 'number' ? c.speed : 1.0,
                     echo: !!c.echo,
                     echoLevel: typeof c.echoLevel === 'number' ? c.echoLevel : 0.75,
                     powerSound: !!c.powerSound,
@@ -1707,12 +1708,20 @@
             return `${m} मिनट ${s} सेकंड`;
         }
 
+        function getClipSpeed(clip) {
+            return Math.max(0.25, Math.min(3.0, Number(clip && clip.speed) || 1.0));
+        }
+
+        function getClipTimelineDuration(clip) {
+            return Math.max(0, clip.end - clip.start) / getClipSpeed(clip);
+        }
+
         function getRowTotalDuration(row) {
             if (!row || !row.clips || row.clips.length === 0) return 0;
             let cursor = 0;
             let maxEnd = 0;
             row.clips.forEach(c => {
-                const len = Math.max(0, c.end - c.start);
+                const len = getClipTimelineDuration(c);
                 const startOnTimeline = typeof c.offset === 'number' ? c.offset : cursor;
                 const endOnTimeline = startOnTimeline + len;
                 if (endOnTimeline > maxEnd) maxEnd = endOnTimeline;
@@ -1732,7 +1741,7 @@
             if (typeof c.offset === 'number') return c.offset;
             let offset = 0;
             for (let i = 0; i < clipIndex; i++) {
-                offset += Math.max(0, row.clips[i].end - row.clips[i].start);
+                offset += getClipTimelineDuration(row.clips[i]);
             }
             return offset;
         }
@@ -1740,7 +1749,7 @@
         function getClipVirtualEnd(row, clipIndex) {
             if (!row || !row.clips[clipIndex]) return 0;
             const c = row.clips[clipIndex];
-            return getClipVirtualStart(row, clipIndex) + Math.max(0, c.end - c.start);
+            return getClipVirtualStart(row, clipIndex) + getClipTimelineDuration(c);
         }
 
         function getActiveClipAtTime(row, vTime) {
@@ -1753,7 +1762,9 @@
             let sequentialCursor = 0;
             for (let i = 0; i < row.clips.length; i++) {
                 const c = row.clips[i];
-                const len = Math.max(0, c.end - c.start);
+                const sourceLen = Math.max(0, c.end - c.start);
+                const speed = getClipSpeed(c);
+                const len = sourceLen / speed;
                 const clipStart = typeof c.offset === 'number' ? c.offset : sequentialCursor;
                 const clipEnd = clipStart + len;
                 if (t >= clipStart && t < clipEnd - 0.005) {
@@ -2654,7 +2665,7 @@
                     }
                     player.muted = !!hit.clip.muted;
                     player.volume = Math.max(0, Math.min(1, (hit.clip.volume ?? 1) * fadeMult));
-                    player.playbackRate = currentSpeed;
+                    player.playbackRate = getClipSpeed(hit.clip);
                     setPlayerSourceIfNeeded(player, srcKey, hit.clip.srcUrl, hit.mediaTime, shouldPlay && !hit.clip.muted);
                 } else {
                     player.pause();
@@ -2688,16 +2699,17 @@
             statusDisplay.textContent = `सक्रिय लाइन: ${rowName} | समय: ${virtualTime.toFixed(1)} सेकंड`;
 
             const activeClip = activeRow && activeRow.clips[activeRow.selectedClipIndex];
+            const speedText = activeClip ? getClipSpeed(activeClip) : 1.0;
             const volPct = activeClip ? Math.round((activeClip.volume ?? 1) * 100) : 100;
             const echoPct = activeClip ? Math.round((activeClip.echoLevel ?? 0.75) * 100) : 75;
             const echoText = activeClip && activeClip.echo ? `चालू (${echoPct}%)` : `बंद (${echoPct}%)`;
             const powerText = activeClip && activeClip.powerSound ? 'चालू' : 'बंद';
-            extraStatus.textContent = `स्पीड: ${currentSpeed}x | सक्रिय स्तर: ${volPct}% | इको: ${echoText} | दमदार साउंड: ${powerText} | लूप: ${musicLoop ? 'चालू' : 'बंद'}`;
+            extraStatus.textContent = `स्पीड: ${speedText}x | सक्रिय स्तर: ${volPct}% | इको: ${echoText} | दमदार साउंड: ${powerText} | लूप: ${musicLoop ? 'चालू' : 'बंद'}`;
         }
 
         let lastFramePerfTime = performance.now();
         function advanceVirtualClock(now) {
-            const dt = ((now - lastFramePerfTime) / 1000) * currentSpeed;
+            const dt = (now - lastFramePerfTime) / 1000;
             lastFramePerfTime = now;
 
             // Export owns its own clock so the preview loop cannot advance the
@@ -3023,7 +3035,7 @@
             row.selectedClipIndex = nextIdx;
             virtualTime = getClipVirtualStart(row, nextIdx);
             const clip = row.clips[nextIdx];
-            const clipLen = Math.max(0, clip.end - clip.start);
+            const clipLen = getClipTimelineDuration(clip);
 
             syncPlayersToVirtualTime(virtualTime, false, row.type);
             renderTimelineUI();
@@ -3055,23 +3067,46 @@
         }
 
         function changeSpeed(delta) {
-            currentSpeed = Math.max(0.25, Math.min(3.0, Number((currentSpeed + delta).toFixed(2))));
-            videoPlayer.playbackRate = currentSpeed;
-            overlayVideoPlayer.playbackRate = currentSpeed;
-            musicPlayer.playbackRate = currentSpeed;
-            voicePlayer.playbackRate = currentSpeed;
+            const row = timelineRows[activeRowIndex];
+            const clip = row && row.clips[row.selectedClipIndex];
+            if (!clip) {
+                speak("स्पीड बदलने के लिए पहले टाइमलाइन की क्लिप चुनें।");
+                return;
+            }
+
+            saveSnapshot();
+            const oldDuration = getClipTimelineDuration(clip);
+            const oldEnd = getClipVirtualStart(row, row.selectedClipIndex) + oldDuration;
+            const nextSpeed = Math.max(0.25, Math.min(3.0, Number((getClipSpeed(clip) + delta).toFixed(2))));
+            clip.speed = nextSpeed;
+            const newDuration = getClipTimelineDuration(clip);
+            const durationDelta = newDuration - oldDuration;
+
+            // Keep later sequential clips connected while preserving earlier overlaps.
+            for (let i = row.selectedClipIndex + 1; i < row.clips.length; i++) {
+                const next = row.clips[i];
+                const nextStart = getClipVirtualStart(row, i);
+                if (nextStart >= oldEnd - 0.001) next.offset = Math.max(0, nextStart + durationDelta);
+            }
+
+            syncPlayersToVirtualTime(virtualTime, isPlaying, row.type);
             renderTimelineUI();
-            speak(`स्पीड ${currentSpeed} गुना`);
+            speak(`स्पीड ${nextSpeed} गुना`);
         }
 
         function resetSpeed() {
-            currentSpeed = 1.0;
-            videoPlayer.playbackRate = 1.0;
-            overlayVideoPlayer.playbackRate = 1.0;
-            musicPlayer.playbackRate = 1.0;
-            voicePlayer.playbackRate = 1.0;
-            renderTimelineUI();
-            speak("स्पीड 1.0 गुना");
+            const row = timelineRows[activeRowIndex];
+            const clip = row && row.clips[row.selectedClipIndex];
+            if (!clip) {
+                speak("स्पीड रीसेट करने के लिए पहले टाइमलाइन की क्लिप चुनें।");
+                return;
+            }
+            const oldSpeed = getClipSpeed(clip);
+            if (oldSpeed === 1) {
+                speak("क्लिप की स्पीड पहले से 1.0 गुना है।");
+                return;
+            }
+            changeSpeed(1.0 - oldSpeed);
         }
 
         // Volume adjusts by 2% (0.02) per press
@@ -3153,7 +3188,7 @@
             let runningOffset = typeof row.clips[0].offset === 'number' ? row.clips[0].offset : 0;
             row.clips.forEach((c) => {
                 c.offset = runningOffset;
-                runningOffset += Math.max(0, c.end - c.start);
+                runningOffset += getClipTimelineDuration(c);
             });
 
             row.selectedClipIndex = targetIdx;
@@ -3182,7 +3217,7 @@
                     end: Math.max(first.end, second.end)
                 });
             } else {
-                const combinedDur = Math.max(0, first.end - first.start) + Math.max(0, second.end - second.start);
+                const combinedDur = getClipTimelineDuration(first) + getClipTimelineDuration(second);
                 row.clips.splice(mergeIdx, 2, {
                     ...first,
                     id: Date.now(),
@@ -3216,14 +3251,15 @@
             const clip = row.clips[idx];
             const clipVStart = getClipVirtualStart(row, idx);
             const offsetInClip = virtualTime - clipVStart;
-            const len = Math.max(0, clip.end - clip.start);
+            const len = getClipTimelineDuration(clip);
+            const sourceOffset = offsetInClip * getClipSpeed(clip);
 
             if (offsetInClip <= 0.15 || offsetInClip >= len - 0.15) {
                 speak("क्लिप या भाग के अंदर कर्सर रखें।");
                 return;
             }
             saveSnapshot();
-            const splitPoint = clip.start + offsetInClip;
+            const splitPoint = clip.start + sourceOffset;
             const firstHalf = { ...clip, id: Date.now(), offset: clipVStart, end: splitPoint };
             const secondHalf = { ...clip, id: Date.now() + 1, offset: clipVStart + offsetInClip, start: splitPoint };
             row.clips.splice(idx, 1, firstHalf, secondHalf);
@@ -3240,11 +3276,11 @@
             const clip = row.clips[idx];
             const clipVStart = getClipVirtualStart(row, idx);
             const offsetInClip = virtualTime - clipVStart;
-            const len = Math.max(0, clip.end - clip.start);
+            const len = getClipTimelineDuration(clip);
 
             if (offsetInClip <= 0.1 || offsetInClip >= len - 0.1) return;
             saveSnapshot();
-            clip.start += offsetInClip;
+            clip.start += offsetInClip * getClipSpeed(clip);
             virtualTime = clipVStart;
             syncPlayersToVirtualTime(virtualTime, false, row.type);
             renderTimelineUI();
@@ -3258,11 +3294,11 @@
             const clip = row.clips[idx];
             const clipVStart = getClipVirtualStart(row, idx);
             const offsetInClip = virtualTime - clipVStart;
-            const len = Math.max(0, clip.end - clip.start);
+            const len = getClipTimelineDuration(clip);
 
             if (offsetInClip <= 0.1 || offsetInClip >= len - 0.1) return;
             saveSnapshot();
-            clip.end = clip.start + offsetInClip;
+            clip.end = clip.start + offsetInClip * getClipSpeed(clip);
             syncPlayersToVirtualTime(virtualTime, false, row.type);
             renderTimelineUI();
             speak("राइट ट्रिम हो गया", true, 640);
@@ -3281,7 +3317,7 @@
             const delIdx = row.selectedClipIndex;
             const deletedClip = row.clips[delIdx];
             const deletedStart = getClipVirtualStart(row, delIdx);
-            const deletedDur = Math.max(0, deletedClip.end - deletedClip.start);
+            const deletedDur = getClipTimelineDuration(deletedClip);
 
             row.clips.splice(delIdx, 1);
 
@@ -3560,7 +3596,7 @@
                 const isRowActive = rIdx === activeRowIndex;
                 let seqCursor = 0;
                 const badgesHtml = row.clips.map((c, cIdx) => {
-                    const dur = Math.max(0, c.end - c.start);
+                    const dur = getClipTimelineDuration(c);
                     const startSec = typeof c.offset === 'number' ? c.offset : seqCursor;
                     const endSec = startSec + dur;
                     seqCursor = Math.max(seqCursor, endSec);
@@ -3846,7 +3882,7 @@
                     finalizeWav();
                     return;
                 }
-                const elapsed = ((performance.now() - startPerf) / 1000) * currentSpeed;
+                const elapsed = (performance.now() - startPerf) / 1000;
                 if (elapsed >= totalDur + 0.15) {
                     isPlaying = false;
                     stopAllMediaPlayers();
@@ -3950,7 +3986,7 @@
                 // Drive export from one monotonic clock and explicitly redraw
                 // every frame. This keeps photo clips visible for their full
                 // timeline duration, independent of preview-loop timing.
-                const elapsed = ((performance.now() - exportStartTime) / 1000) * currentSpeed;
+                const elapsed = (performance.now() - exportStartTime) / 1000;
                 virtualTime = Math.min(totalExportDur, elapsed);
                 syncPlayersToVirtualTime(virtualTime, true, null);
                 renderCanvasScene(performance.now());
